@@ -54,6 +54,10 @@ service AgentService {
   rpc CheckUpdates (google.protobuf.Empty) returns (UpdateInfo);
   rpc InstallUpdate (google.protobuf.Empty) returns (UpdateInfo);
 
+  // Mode du processeur (frais, équilibré, jeu, réglages d'origine), modifiable à tout moment.
+  rpc GetProcessorMode (google.protobuf.Empty) returns (ProcessorModeReply);
+  rpc SetProcessorMode (ProcessorModeRequest) returns (ProcessorModeReply);
+
   // Captures du système : points de restauration Windows.
   rpc ListSnapshots (google.protobuf.Empty) returns (SnapshotList);
   rpc CreateSnapshot (google.protobuf.Empty) returns (SnapshotReply);
@@ -325,6 +329,23 @@ message SimpleModeRequest {
   bool enabled = 1;
   // Le nouveau code pour activer le mode, le code actuel pour le désactiver.
   string technician_code = 2;
+}
+
+message ProcessorModeInfo {
+  string id = 1;
+  string label = 2;
+  string description = 3;
+}
+
+message ProcessorModeReply {
+  bool supported = 1;
+  string mode = 2;              // frais, equilibre, jeu, origine, personnalise
+  repeated ProcessorModeInfo modes = 3;
+  string message = 4;
+}
+
+message ProcessorModeRequest {
+  string mode = 1;
 }
 
 message SnapshotInfo {

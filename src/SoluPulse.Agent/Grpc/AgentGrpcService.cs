@@ -31,6 +31,7 @@ internal sealed class AgentGrpcService(
     TechnicianLock technician,
     WeeklySummaryService summaries,
     UpdateService updates,
+    ProcessorModeService processorModes,
     IHostApplicationLifetime lifetime,
     ILogger<AgentGrpcService> logger) : AgentService.AgentServiceBase
 {
@@ -364,6 +365,34 @@ internal sealed class AgentGrpcService(
             ? "Mode simplifié : cette opération est réservée à un technicien. Saisissez son code."
             : TechnicianLock.Message(check);
         throw new RpcException(new Status(StatusCode.PermissionDenied, message));
+    }
+
+    public override Task<ProcessorModeReply> GetProcessorMode(Empty request, ServerCallContext context)
+    {
+        authenticator.Authenticate(context);
+        return Task.FromResult(ProcessorModeReply(processorModes.Current(), ""));
+    }
+
+    public override async Task<ProcessorModeReply> SetProcessorMode(ProcessorModeRequest request, ServerCallContext context)
+    {
+        var caller = authenticator.Authenticate(context);
+        try
+        {
+            var mode = await GuardAsync(() => processorModes.SetAsync(request.Mode, caller, context.CancellationToken));
+            return ProcessorModeReply(mode, "");
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogWarning(ex, "Mode du processeur non appliqué.");
+            return ProcessorModeReply(processorModes.Current(), ex.Message);
+        }
+    }
+
+    private static ProcessorModeReply ProcessorModeReply(string? mode, string message)
+    {
+        var reply = new ProcessorModeReply { Supported = mode is not null, Mode = mode ?? "", Message = message };
+        reply.Modes.AddRange(Core.Power.ProcessorModes.All.Select(m => new ProcessorModeInfo { Id = m.Id, Label = m.Label, Description = m.Description }));
+        return reply;
     }
 
     public override async Task<SnapshotList> ListSnapshots(Empty request, ServerCallContext context)

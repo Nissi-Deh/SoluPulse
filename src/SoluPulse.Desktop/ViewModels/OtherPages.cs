@@ -441,11 +441,66 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
 
     private string _updatePage = "";
 
+    public ObservableCollection<ProcessorModeItem> ProcessorModes { get; } = [];
+
+    [ObservableProperty]
+    private ProcessorModeItem? _processorMode;
+
+    [ObservableProperty]
+    private bool _processorModeSupported;
+
+    [ObservableProperty]
+    private string _processorModeText = "";
+
+    // Vrai pendant que la page affiche la réponse du service : la sélection ne repart pas vers le service.
+    private bool _applyingProcessorMode;
+
     public override Task RefreshAsync() => RunAsync(async () =>
     {
         Apply(await client.Api.GetSettingsAsync(AgentClient.Empty));
         ApplyUpdate(await client.Api.GetUpdateInfoAsync(AgentClient.Empty));
+        ApplyProcessorMode(await client.Api.GetProcessorModeAsync(AgentClient.Empty));
     });
+
+    partial void OnProcessorModeChanged(ProcessorModeItem? value)
+    {
+        if (_applyingProcessorMode || value is null)
+        {
+            return;
+        }
+
+        _ = RunAsync(async () =>
+        {
+            ProcessorModeText = "Application du mode…";
+            ApplyProcessorMode(await client.Api.SetProcessorModeAsync(new ProcessorModeRequest { Mode = value.Id }));
+        });
+    }
+
+    private void ApplyProcessorMode(ProcessorModeReply reply)
+    {
+        _applyingProcessorMode = true;
+        try
+        {
+            ProcessorModeSupported = reply.Supported;
+            if (ProcessorModes.Count == 0)
+            {
+                foreach (var mode in reply.Modes)
+                {
+                    ProcessorModes.Add(new ProcessorModeItem(mode.Id, mode.Label, mode.Description));
+                }
+            }
+
+            ProcessorMode = ProcessorModes.FirstOrDefault(m => m.Id == reply.Mode);
+            ProcessorModeText = reply.Message.Length > 0 ? reply.Message
+                : !reply.Supported ? "Ce PC ne permet pas de régler le turbo du processeur."
+                : reply.Mode == "personnalise" ? "Réglages personnalisés : le turbo a été modifié en dehors de SoluPulse."
+                : "Le mode s'applique tout de suite, sans redémarrage. Vous pouvez en changer à tout moment, aussi depuis l'icône de SoluPulse près de l'horloge.";
+        }
+        finally
+        {
+            _applyingProcessorMode = false;
+        }
+    }
 
     [RelayCommand]
     private Task CheckUpdatesAsync() => RunAsync(async () =>
@@ -555,3 +610,6 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
         }
     }
 }
+
+/// <summary>Un mode du processeur proposé dans les paramètres.</summary>
+public sealed record ProcessorModeItem(string Id, string Label, string Description);

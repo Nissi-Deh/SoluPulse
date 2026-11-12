@@ -42,6 +42,24 @@
 
         <Border Classes="card">
           <StackPanel Spacing="12">
+            <TextBlock Classes="h2" Text="Mode du processeur" />
+            <TextBlock TextWrapping="Wrap" Text="Choisissez comment le processeur utilise son turbo : moins de chaleur et de bruit, ou le maximum de vitesse pour jouer." />
+            <ListBox ItemsSource="{Binding ProcessorModes}" SelectedItem="{Binding ProcessorMode}" IsVisible="{Binding ProcessorModeSupported}" IsEnabled="{Binding !Busy}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ProcessorModeItem">
+                  <StackPanel Spacing="2" Margin="0,4">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" FontSize="12" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ProcessorModeText}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
             <TextBlock Classes="h2" Text="Corrections" />
             <ToggleSwitch IsChecked="{Binding AutomaticCorrections}" OnContent="Lancer seul les corrections sans risque" OffContent="Toujours me demander avant de corriger" />
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="Sans risque : supprimer les fichiers temporaires, les installeurs de mises à jour déjà téléchargés et le cache de distribution de Windows, au plus une fois par jour, quand une alerte le justifie. Chaque action est inscrite au journal. Tout le reste demande toujours votre validation." />

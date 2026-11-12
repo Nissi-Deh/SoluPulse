@@ -87,6 +87,7 @@ builder.Services.AddSingleton<TechnicianLock>();
 builder.Services.AddSingleton<WeeklySummaryService>();
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<UpdateService>();
+builder.Services.AddSingleton<ProcessorModeService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WeeklySummaryService>());
 builder.Services.AddSingleton<SettingsService>();
