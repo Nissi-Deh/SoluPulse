@@ -14,8 +14,8 @@
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageVersion Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
-    <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
-    <PackageVersion Include="Grpc.Tools" Version="2.85.0" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
+    <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
     <!-- Windows -->
     <PackageVersion Include="System.Management" Version="10.0.14" />
     <PackageVersion Include="System.Diagnostics.EventLog" Version="10.0.14" />
