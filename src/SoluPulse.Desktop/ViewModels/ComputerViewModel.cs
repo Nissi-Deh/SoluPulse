@@ -221,6 +221,7 @@ internal static class ComponentCards
             Computer(hardware, snapshots["windows"], metrics),
             Security(snapshots["securite"], metrics),
             Processor(hardware, metrics),
+            Cooling(snapshots["capteurs"], metrics),
             Memory(hardware, metrics),
         };
         cards.AddRange(Graphics(hardware, metrics));
@@ -380,6 +381,54 @@ internal static class ComponentCards
         Add(card, "Support", processor.Str("support"));
         return card;
     }
+
+    /// <summary>
+    /// Les ventilateurs, visibles sans ouvrir la liste des capteurs. Si le PC ne donne pas leur vitesse, la fiche
+    /// le dit : une fiche absente laisserait croire à un oubli.
+    /// </summary>
+    private static ComponentCard? Cooling(JsonElement sensors, MetricValues metrics)
+    {
+        var fans = Fans(sensors, metrics).ToList();
+        if (fans.Count == 0 && sensors.ValueKind != JsonValueKind.Array)
+        {
+            return null; // Les capteurs n'ont pas encore été lus.
+        }
+
+        var card = new ComponentCard(Icons.Fan, "Refroidissement", "Vitesse des ventilateurs");
+        foreach (var (name, speed) in fans)
+        {
+            card.Gauges.Add(new GaugeItem(name, speed, null, Palette.Information));
+        }
+
+        if (fans.Count > 0)
+        {
+            return card;
+        }
+
+        card.Hint = "Ce PC ne communique pas la vitesse de ses ventilateurs à Windows. Surveillez plutôt la température du processeur : elle monte si un ventilateur s'encrasse ou tombe en panne.";
+        return card;
+    }
+
+    internal static IEnumerable<(string Name, string Speed)> Fans(JsonElement sensors, MetricValues metrics)
+    {
+        foreach (var family in new[] { "ventilateur", "ventilateur_gpu", "ventilateur_boitier" })
+        {
+            foreach (var fan in metrics.Subjects($"{family}.").Order(StringComparer.Ordinal))
+            {
+                if (metrics[$"{family}.{fan}.tours_min"] is { } speed)
+                {
+                    yield return (MetricLabels.Fan(family, fan) ?? FanName(sensors, fan) ?? "Ventilateur", speed < 1 ? "à l'arrêt" : $"{Number(speed)} tr/min");
+                }
+            }
+        }
+    }
+
+    /// <summary>Nom donné par le capteur : la mesure ne garde que « composant + capteur » sous forme abrégée.</summary>
+    private static string? FanName(JsonElement sensors, string subject) => sensors.Items()
+        .SelectMany(c => c.Items("capteurs").Select(s => (Component: c.Str("composant"), Name: s.Str("nom"))))
+        .Where(s => Format.Segment($"{s.Component} {s.Name}") == subject)
+        .Select(s => s.Name)
+        .FirstOrDefault();
 
     private static ComponentCard? Memory(JsonElement hardware, MetricValues metrics)
     {
@@ -755,12 +804,26 @@ internal static class MetricLabels
         ["heures_fonctionnement"] = "heures de fonctionnement",
     };
 
+    /// <summary>Nom clair d'un ventilateur que sa famille ou le BIOS HP identifie, sinon null.</summary>
+    public static string? Fan(string family, string subject) => family switch
+    {
+        "ventilateur" when subject == "hp_cpu_fan" => "Ventilateur du processeur",
+        "ventilateur_gpu" => "Ventilateur de la carte graphique",
+        "ventilateur_boitier" => "Ventilateur du boîtier",
+        _ => null,
+    };
+
     public static string Describe(string metric)
     {
         var parts = metric.Split('.');
         if (parts.Length < 2)
         {
             return metric;
+        }
+
+        if (parts.Length == 3 && Fan(parts[0], parts[1]) is { } fan)
+        {
+            return $"{Loc.T(fan)} : {Loc.T(Measures.GetValueOrDefault(parts[2], parts[2]))}";
         }
 
         var component = Loc.T(Components.GetValueOrDefault(parts[0], parts[0].Replace('_', ' ')));

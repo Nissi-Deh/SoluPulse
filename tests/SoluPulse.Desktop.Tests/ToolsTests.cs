@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
+using System.Text.Json;
+using SoluPulse.Contracts;
 using SoluPulse.Desktop.Services;
 using SoluPulse.Desktop.ViewModels;
 
@@ -116,5 +118,26 @@ public sealed class ToolsTests
         Assert.Null(ComponentCards.Forecast(1825, 1825));
         Assert.Equal("dès maintenant", ComponentCards.Forecast(0, 1825));
         Assert.StartsWith("vers ", ComponentCards.Forecast(60, 1825), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NamesEveryFan()
+    {
+        using var sensors = JsonDocument.Parse("""[{"composant":"Nuvoton NCT6798D","type":"Carte mère","capteurs":[{"nom":"Fan #2","mesure":"Ventilateur","valeur":900,"unite":"tr/min"}]}]""");
+        var fans = ComponentCards.Fans(sensors.RootElement, Metrics(
+            ("ventilateur.hp_cpu_fan.tours_min", 2255), ("ventilateur.nuvoton_nct6798d_fan_2.tours_min", 900), ("ventilateur_gpu.hp_gpu_fan.tours_min", 0)));
+
+        Assert.Equal(
+            [("Ventilateur du processeur", "2255 tr/min"), ("Fan #2", "900 tr/min"), ("Ventilateur de la carte graphique", "à l'arrêt")],
+            fans);
+        Assert.Empty(ComponentCards.Fans(default, Metrics()));
+        Assert.Equal("Ventilateur du processeur : vitesse", MetricLabels.Describe("ventilateur.hp_cpu_fan.tours_min"));
+    }
+
+    private static MetricValues Metrics(params (string Name, double Value)[] values)
+    {
+        var list = new MetricList();
+        list.Metrics.AddRange(values.Select(v => new MetricInfo { Metric = v.Name, LastValue = v.Value }));
+        return new MetricValues(list);
     }
 }

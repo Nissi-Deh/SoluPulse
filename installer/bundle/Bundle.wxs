@@ -10,6 +10,7 @@
     <BootstrapperApplication>
       <bal:WixStandardBootstrapperApplication Theme="rtfLicense"
                                               LicenseFile="notice.rtf"
+                                              LocalizationFile="theme.fr.wxl"
                                               LogoFile="..\..\src\SoluPulse.Desktop\Assets\solupulse.png"
                                               ShowVersion="yes"
                                               SuppressOptionsUI="yes" />

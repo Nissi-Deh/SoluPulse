@@ -22,6 +22,7 @@ public static class Icons
     public static readonly Geometry Refresh = Parse("M19.5 12 A7.5 7.5 0 1 1 17.3 6.7 M19.5 4 V8 H15.5");
     public static readonly Geometry Shield = Parse("M12 3 L19 6 V11 C19 15.5 16 19 12 21 C8 19 5 15.5 5 11 V6 Z M9 12 L11 14 L15 10");
     public static readonly Geometry Processor = Parse("M7 7 H17 V17 H7 Z M10 10 H14 V14 H10 Z M9.5 3.5 V7 M14.5 3.5 V7 M9.5 17 V20.5 M14.5 17 V20.5 M3.5 9.5 H7 M3.5 14.5 H7 M17 9.5 H20.5 M17 14.5 H20.5");
+    public static readonly Geometry Fan = Parse("M10 12 A2 2 0 1 0 14 12 A2 2 0 1 0 10 12 M12 10 C9.5 7.5 10 3.5 13.5 3.5 C16 3.5 16 7 13.4 10.6 M13.7 13 C17.2 12.1 20.4 14.6 18.6 17.6 C17.4 19.8 14.3 18 12.6 13.9 M10.3 13 C9.3 16.4 5.5 17.9 3.8 14.9 C2.6 12.7 5.7 11 10.1 11.5");
     public static readonly Geometry Memory = Parse("M3 7 H21 V15 H3 Z M7 10 V12 M11 10 V12 M15 10 V12 M6 15 V18 M10 15 V18 M14 15 V18 M18 15 V18");
     public static readonly Geometry Graphics = Parse("M3 6 H18 V17 H3 Z M18 9 H21 M18 13 H21 M7.5 11.5 A3 3 0 1 0 13.5 11.5 A3 3 0 1 0 7.5 11.5 M6 17 V20 M10 17 V20");
     public static readonly Geometry Disk = Parse("M4 5 H20 V19 H4 Z M4 14 H20 M15.5 16.5 H16.5 M7.5 16.5 H11");

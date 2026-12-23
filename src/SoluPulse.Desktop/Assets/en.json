@@ -2310,5 +2310,8 @@
  "samedi {0}": "Saturday {0}",
  "dimanche {0}": "Sunday {0}",
  "actif": "enabled",
- "{0} points · min {1} · max {2} · dernière {3}": "{0} points · min {1} · max {2} · latest {3}"
+ "{0} points · min {1} · max {2} · dernière {3}": "{0} points · min {1} · max {2} · latest {3}",
+ "Vitesse des ventilateurs": "Fan speed",
+ "à l'arrêt": "stopped",
+ "Ce PC ne communique pas la vitesse de ses ventilateurs à Windows. Surveillez plutôt la température du processeur : elle monte si un ventilateur s'encrasse ou tombe en panne.": "This PC does not report its fan speed to Windows. Watch the processor temperature instead: it rises if a fan clogs up or fails."
 }
