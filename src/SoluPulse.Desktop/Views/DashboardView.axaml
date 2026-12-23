@@ -14,7 +14,7 @@
       </StackPanel>
 
       <!-- Bandeau de santé : le logo devenu instrument. Sa couleur et le rythme du tracé suivent le score ; le verdict le dit en toutes lettres. -->
-      <Border CornerRadius="24" ClipToBounds="False" BoxShadow="{DynamicResource HeroShadow}"
+      <Border Name="Score" CornerRadius="24" ClipToBounds="False" BoxShadow="{DynamicResource HeroShadow}"
               Background="{Binding ScoreBrush, Converter={x:Static c:HeroBrushConverter.Instance}}">
         <Panel>
           <c:PulseTrace Height="66" VerticalAlignment="Bottom" Margin="216,0,0,10" Stroke="#4DFFFFFF" Head="#5EEAD4" StrokeThickness="2.5" Period="170"
@@ -56,7 +56,7 @@
       </Border>
       <c:Notice Text="{Binding Error}" />
 
-      <StackPanel Spacing="12">
+      <StackPanel Name="Shortcuts" Spacing="12">
         <TextBlock Classes="h2" Text="Que voulez-vous faire ?" />
         <ItemsControl ItemsSource="{Binding Shortcuts}" Margin="0,0,-12,-12">
           <ItemsControl.ItemsPanel>

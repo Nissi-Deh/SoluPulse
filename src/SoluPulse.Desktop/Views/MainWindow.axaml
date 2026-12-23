@@ -39,7 +39,7 @@
       </StackPanel>
 
       <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,8,14,0">
-        <Button Classes="onhero" HorizontalAlignment="Stretch" Padding="12,10" Command="{Binding RunDiagnosticCommand}">
+        <Button Name="Diagnostic" Classes="onhero" HorizontalAlignment="Stretch" Padding="12,10" Command="{Binding RunDiagnosticCommand}">
           <Classes.busy>
             <MultiBinding Converter="{x:Static BoolConverters.Or}">
               <Binding Path="Dashboard.DiagnosticRunning" />
@@ -102,6 +102,8 @@
                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </DockPanel>
     </Border>
+
+    <v:TourView Grid.ColumnSpan="2" DataContext="{Binding Tour}" IsVisible="{Binding Running}" />
 
     <!-- Bande de titre : déplace la fenêtre, un double clic l'agrandit. -->
     <Border Name="TitleStrip" Grid.ColumnSpan="2" Height="36" VerticalAlignment="Top" Background="Transparent" />

@@ -88,6 +88,7 @@ public sealed partial class MainViewModel : ObservableObject
             new("Paramètres", "Notifications, langue, seuils", Icons.Settings, Settings),
         ];
         _selectedNavigation = Navigation[0];
+        Tour = new TourViewModel(() => Navigate(Dashboard), () => RunDiagnosticCommand.ExecuteAsync(null), TourViewModel.DefaultMarker);
 
         // Valeurs en direct du tableau de bord : relues tant qu'il est affiché et que la fenêtre est ouverte.
         _liveTimer.Tick += (_, _) =>
@@ -103,6 +104,8 @@ public sealed partial class MainViewModel : ObservableObject
         client.ConnectionChanged += (_, connected) => Dispatcher.UIThread.Post(() => OnConnectionChanged(connected));
         notifications.Activated += (_, activation) => Dispatcher.UIThread.Post(() => _ = OpenAlertAsync(activation.AlertId, activation.Action == NotificationService.FixAction));
     }
+
+    public TourViewModel Tour { get; }
 
     public DashboardViewModel Dashboard { get; }
 
@@ -212,6 +215,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task OpenAlertAsync(string alertId, bool fix)
     {
+        Tour.Postpone();
         BringToFront?.Invoke();
         Navigate(Alerts);
         var alert = await Alerts.SelectAsync(alertId);

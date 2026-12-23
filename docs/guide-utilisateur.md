@@ -12,6 +12,10 @@ L'installeur ajoute aussi le pilote **PawnIO**, qui permet de lire la températu
 
 Configuration requise : Windows 10 22H2 ou Windows 11, 64 bits, 4 Go de mémoire.
 
+## La visite guidée
+
+À la première ouverture, une visite d'une minute montre les parties importantes de l'écran. **Suivant** et **Précédent** changent d'étape, **Passer** (ou la touche Échap) l'arrête. Pour la revoir : *Paramètres*, puis **Revoir la visite guidée**.
+
 ## La page Accueil
 
 - **Le score sur 100** résume l'état du PC. Vert à partir de 80, orange de 50 à 79, rouge en dessous. La phrase à côté dit ce qui le fait baisser. Une *information* est un conseil : elle ne retire aucun point. Sans problème critique, le score reste à 80 ou plus.

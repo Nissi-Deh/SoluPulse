@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
 
         // Le réglage « Effets d'animation » de Windows peut avoir changé pendant que SoluPulse était en arrière-plan.
         Motion.Follow(this);
+        Opened += (_, _) => (DataContext as MainViewModel)?.Tour.StartIfFirstTime();
         Activated += (_, _) => Motion.Refresh();
         if (this.FindControl<Border>("TitleStrip") is { } strip)
         {

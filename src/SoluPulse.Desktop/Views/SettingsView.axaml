@@ -103,6 +103,7 @@
           <!-- Mentions légales appropriées (GPL-3.0, article 0). -->
           <StackPanel Spacing="8">
             <TextBlock Classes="h2" Text="À propos de SoluPulse" />
+            <Button Content="Revoir la visite guidée" Command="{Binding StartTourCommand}" />
             <TextBlock Text="{Binding Version}" />
             <TextBlock TextWrapping="Wrap" Text="© 2026 Solutech. SoluPulse est un logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la licence GNU GPL version 3 ou ultérieure." />
             <TextBlock TextWrapping="Wrap" Text="SoluPulse est fourni SANS AUCUNE GARANTIE, dans les limites permises par la loi." />

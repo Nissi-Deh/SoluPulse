@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
+             x:Class="SoluPulse.Desktop.Views.TourView"
+             x:DataType="vm:TourViewModel">
+  <Canvas Name="Stage" ClipToBounds="True">
+    <!-- Le voile a un trou autour de la partie expliquée ; il arrête les clics, même dans le trou. -->
+    <Border Name="Shield" Background="Transparent" />
+    <Path Name="Shade" Fill="#B30A1626" IsHitTestVisible="False" />
+    <Border Name="Halo" BorderBrush="#5EEAD4" BorderThickness="3" CornerRadius="16" IsHitTestVisible="False" />
+    <Border Name="Card" Width="380" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1"
+            CornerRadius="{StaticResource RadiusCard}" Padding="24,22" BoxShadow="0 18 40 -12 #80000000"
+            KeyboardNavigation.TabNavigation="Cycle">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="label" Text="{Binding Progress}" IsVisible="{Binding CanGoBack}" />
+        <TextBlock Name="Heading" Classes="h2" FontSize="22" Text="{Binding Step.Title}" TextWrapping="Wrap" />
+        <TextBlock Name="Body" Text="{Binding Step.Text}" TextWrapping="Wrap" LineHeight="22" FontSize="15" AutomationProperties.LiveSetting="Assertive" />
+        <Button Name="Diagnose" Classes="primary" HorizontalAlignment="Stretch" Command="{Binding DiagnoseCommand}" IsVisible="{Binding IsLast}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <v:IconView Data="{x:Static s:Icons.Search}" />
+            <TextBlock Text="Lancer mon premier diagnostic" />
+          </StackPanel>
+        </Button>
+        <DockPanel Margin="0,4,0,0">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+            <Button Content="Précédent" Command="{Binding PreviousCommand}" IsVisible="{Binding CanGoBack}" />
+            <Button Name="Forward" Classes="primary" Command="{Binding NextCommand}" IsVisible="{Binding !IsLast}">
+              <TextBlock Name="ForwardText" Text="Suivant" />
+            </Button>
+            <Button Content="Terminer" Command="{Binding FinishCommand}" IsVisible="{Binding IsLast}" />
+          </StackPanel>
+          <Button Content="Passer" HorizontalAlignment="Left" Command="{Binding FinishCommand}" IsVisible="{Binding !IsLast}" />
+        </DockPanel>
+      </StackPanel>
+    </Border>
+  </Canvas>
+</UserControl>

@@ -394,6 +394,9 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
 {
     public override string Title => "Paramètres";
 
+    [RelayCommand]
+    private void StartTour() => main.Tour.Start();
+
     public IReadOnlyList<string> Severities { get; } = ["information", "attention", "critique"];
 
     public string Version { get; } = $"Version {typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3)}";
