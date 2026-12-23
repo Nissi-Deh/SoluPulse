@@ -86,6 +86,7 @@ internal sealed class AgentGrpcService(
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Paramètre inconnu pour cette action."));
         }
 
+        RequireAdministrator(action.Descriptor.RequiresAdministrator, caller, $"choix de {request.ActionId}");
         var choices = await source.GetChoicesAsync(request.Parameter, caller, context.CancellationToken);
         var reply = new ChoicesReply();
         reply.Choices.AddRange(choices.Select(c => new Choice { Value = c.Value, Label = c.Label, Detail = c.Detail ?? "" }));
@@ -95,6 +96,7 @@ internal sealed class AgentGrpcService(
     [Requires(RpcAccess.Utilisateur)]
     public override async Task<CorrectionCard> PrepareCorrection(PrepareRequest request, ServerCallContext context)
     {
+        RequireReady();
         var caller = AccessInterceptor.Caller(context);
         Guid? alertId = Guid.TryParse(request.AlertId, out var id) ? id : null;
         var parameters = request.Parameters.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
@@ -128,12 +130,13 @@ internal sealed class AgentGrpcService(
     [Requires(RpcAccess.Utilisateur)]
     public override async Task<CorrectionReply> ConfirmCorrection(TokenRequest request, ServerCallContext context)
     {
+        RequireReady();
         var caller = AccessInterceptor.Caller(context);
         logger.LogInformation("Validation de correction reçue de {User}.", caller.UserName);
         var result = await GuardAsync(() => executor.ExecuteAsync(request.Token, caller, context.CancellationToken));
-        await runner.EvaluateAsync(context.CancellationToken);
+        await runner.EvaluateAsync(lifetime.ApplicationStopping);
         if (result.State == ExecutionState.Reussie && result.ExecutionId is { } executionId
-            && await journal.GetAsync(executionId, context.CancellationToken) is { } record)
+            && await journal.GetAsync(executionId, lifetime.ApplicationStopping) is { } record)
         {
             runner.RefreshDiskUsageAfter(record.ActionId, lifetime.ApplicationStopping);
         }
@@ -152,6 +155,7 @@ internal sealed class AgentGrpcService(
     [Requires(RpcAccess.Utilisateur)]
     public override async Task<CorrectionReply> UndoCorrection(UndoRequest request, ServerCallContext context)
     {
+        RequireReady();
         var caller = AccessInterceptor.Caller(context);
         if (!Guid.TryParse(request.ExecutionId, out var id))
         {
@@ -165,6 +169,13 @@ internal sealed class AgentGrpcService(
             if (descriptor.PersonalFiles && !string.Equals(execution.ValidatedBy.UserSid, caller.UserSid, StringComparison.OrdinalIgnoreCase))
             {
                 throw new RpcException(new Status(StatusCode.PermissionDenied, "Cette correction concerne les fichiers d'un autre compte : seul ce compte peut l'annuler."));
+            }
+
+            // Comme pour la lancer : sinon le mode simplifié laisserait défaire le travail du technicien.
+            await settings.GetAsync(context.CancellationToken);
+            if (technician.IsTechnicianOnly(descriptor))
+            {
+                await RequireTechnicianAsync(request.TechnicianCode, caller, $"annulation {execution.ActionId}", context.CancellationToken);
             }
         }
 
@@ -290,9 +301,10 @@ internal sealed class AgentGrpcService(
         {
             if (current.SimpleMode)
             {
-                await RequireTechnicianAsync(request.TechnicianCode, caller, "changement du code", context.CancellationToken);
+                throw new RpcException(new Status(StatusCode.FailedPrecondition, "Pour changer le code du technicien, désactivez d'abord le mode simplifié."));
             }
-            else if (!TechnicianLock.IsValidFormat(request.TechnicianCode))
+
+            if (!TechnicianLock.IsValidFormat(request.TechnicianCode))
             {
                 throw new RpcException(new Status(StatusCode.InvalidArgument, "Le code du technicien doit compter de 6 à 12 chiffres."));
             }
@@ -403,6 +415,15 @@ internal sealed class AgentGrpcService(
         throw new RpcException(new Status(StatusCode.PermissionDenied, message));
     }
 
+    /// <summary>Au démarrage, une correction interrompue est d'abord annulée : rien d'autre n'agit avant.</summary>
+    private void RequireReady()
+    {
+        if (!state.Ready)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "SoluPulse démarre encore. Réessayez dans quelques instants."));
+        }
+    }
+
     /// <summary>Pour les méthodes ouvertes à tous dont certaines demandes agissent sur tout le PC.</summary>
     private void RequireAdministrator(bool required, CallerIdentity caller, string what)
     {
@@ -428,6 +449,7 @@ internal sealed class AgentGrpcService(
     [Requires(RpcAccess.Administrateur)]
     public override async Task<DiskTestList> StartDiskTest(DiskTestRequest request, ServerCallContext context)
     {
+        RequireReady();
         var caller = AccessInterceptor.Caller(context);
         try
         {
@@ -442,7 +464,7 @@ internal sealed class AgentGrpcService(
     [Requires(RpcAccess.Administrateur)]
     public override Task<DiskTestList> CancelDiskTest(DiskTestRequest request, ServerCallContext context)
     {
-        return Task.FromResult(externalDisks.Cancel(request.Disk));
+        return Task.FromResult(externalDisks.Cancel(request.Fingerprint));
     }
 
     [Requires(RpcAccess.Utilisateur)]
@@ -527,7 +549,7 @@ internal sealed class AgentGrpcService(
     public override async Task<AuditReply> VerifyAudit(Empty request, ServerCallContext context)
     {
         var result = await audit.VerifyAsync(context.CancellationToken);
-        return new AuditReply { Intact = result.Intact, Entries = result.Entries, FirstBroken = result.FirstBroken ?? 0, Anchors = result.Anchors };
+        return new AuditReply { Intact = result.Intact, Entries = result.Entries, FirstBroken = result.FirstBroken ?? 0, Anchors = result.Anchors, Unrecognized = result.Unrecognized };
     }
 
     [Requires(RpcAccess.Utilisateur)]

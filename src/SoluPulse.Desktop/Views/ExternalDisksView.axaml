@@ -1,21 +1,41 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              x:Class="SoluPulse.Desktop.Views.ExternalDisksView"
              x:DataType="vm:ExternalDisksViewModel">
   <ScrollViewer>
-    <StackPanel Spacing="16">
+    <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Classes="h1" Text="Disques branchés" />
-        <Button Grid.Column="1" Content="Actualiser" Command="{Binding ReloadCommand}" IsEnabled="{Binding !Busy}" VerticalAlignment="Center" />
+        <TextBlock Classes="h1" Text="Disques et clés USB" />
+        <Button Grid.Column="1" Classes.busy="{Binding Busy}" Command="{Binding ReloadCommand}" IsEnabled="{Binding !Busy}" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <v:IconView Data="{x:Static s:Icons.Refresh}" />
+            <TextBlock Text="Actualiser" />
+          </StackPanel>
+        </Button>
       </Grid>
-      <TextBlock Classes="muted" TextWrapping="Wrap" Text="Disques externes, SSD, clés USB et cartes mémoire branchés sur ce PC : leur santé, des tests complets, et la réparation d'un Windows qui ne démarre plus. Pour réparer un PC en panne, retirez son disque, mettez-le dans un boîtier USB, branchez-le ici puis cliquez sur « Actualiser »." />
-      <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Classes="lead" Text="Vérifiez la santé d'un disque externe, d'une clé ou d'une carte mémoire, ou réparez le disque d'un autre PC qui ne démarre plus." />
+      <c:Notice Text="{Binding Error}" />
       <ProgressBar IsIndeterminate="True" Width="160" HorizontalAlignment="Left" IsVisible="{Binding Busy}" />
 
       <Border Classes="card" IsVisible="{Binding Empty}">
-        <TextBlock TextWrapping="Wrap" Text="Aucun disque branché en dehors de celui de Windows. Branchez un disque, une clé USB ou une carte mémoire, puis cliquez sur « Actualiser »." />
+        <Grid ColumnDefinitions="Auto,*">
+          <Border Classes="chip" VerticalAlignment="Top"><v:IconView Data="{x:Static s:Icons.Disk}" /></Border>
+          <TextBlock Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Text="Aucun disque branché en dehors de celui de Windows. Branchez un disque, une clé USB ou une carte mémoire, puis cliquez sur « Actualiser »." />
+        </Grid>
       </Border>
+
+      <Expander Header="Un autre PC ne démarre plus ?" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="8">
+          <TextBlock TextWrapping="Wrap" Text="SoluPulse peut examiner et réparer son Windows depuis ce PC-ci, sans l'allumer." />
+          <TextBlock TextWrapping="Wrap" Text="1. Éteignez le PC en panne, retirez son disque et mettez-le dans un boîtier USB." />
+          <TextBlock TextWrapping="Wrap" Text="2. Branchez ce boîtier ici, puis cliquez sur « Actualiser », en haut de la page." />
+          <TextBlock TextWrapping="Wrap" Text="3. Sur le volume où Windows est trouvé, cliquez sur « Diagnostiquer ce Windows » : le diagnostic lit le disque sans rien modifier, puis propose les réparations." />
+        </StackPanel>
+      </Expander>
 
       <ItemsControl ItemsSource="{Binding Disks}">
         <ItemsControl.ItemTemplate>
@@ -23,41 +43,44 @@
             <Border Classes="card" Margin="0,0,0,16">
               <StackPanel Spacing="14">
                 <!-- En-tête : modèle, taille, liaison et verdict de santé -->
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="2">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Disk}" /></Border>
+                  <StackPanel Grid.Column="1" Spacing="2" Margin="14,0,12,0">
                     <TextBlock Classes="h2" Text="{Binding Title}" TextWrapping="Wrap" />
                     <TextBlock Classes="muted" Text="{Binding Subtitle}" TextWrapping="Wrap" />
                   </StackPanel>
-                  <Border Grid.Column="1" Classes="badge" Background="{Binding HealthBrush}">
-                    <TextBlock Text="{Binding HealthLabel}" />
-                  </Border>
+                  <c:StateBadge Grid.Column="2" State="{Binding HealthBrush}" Text="{Binding HealthLabel}" />
                 </Grid>
                 <TextBlock Text="{Binding HealthSummary}" TextWrapping="Wrap" FontWeight="SemiBold" />
                 <ItemsControl ItemsSource="{Binding Findings}" IsVisible="{Binding HasFindings}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
-                      <TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Margin="0,2" />
+                      <v:BulletLine Text="{Binding}" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <ItemsControl ItemsSource="{Binding Details}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:DetailItem">
-                      <Grid ColumnDefinitions="240,*" Margin="0,2">
-                        <TextBlock Classes="muted" Text="{Binding Label}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Expander Header="Détails techniques du disque" IsVisible="{Binding Details.Count}" HorizontalAlignment="Stretch">
+                  <ItemsControl ItemsSource="{Binding Details}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:DetailItem">
+                        <Grid ColumnDefinitions="240,*" Margin="0,2">
+                          <TextBlock Classes="muted" Text="{Binding Label}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Expander>
 
                 <!-- Tests -->
-                <TextBlock Classes="label" Text="TESTS" />
-                <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasVolumes}">
-                  <TextBlock Text="Volume pour les tests de fichiers et d'écriture" VerticalAlignment="Center" />
+                <Border Classes="rule" />
+                <TextBlock Classes="label" Text="TESTER CE DISQUE" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Un seul test à la fois. Vos fichiers ne sont jamais modifiés ni effacés par un test." />
+                <WrapPanel IsVisible="{Binding HasVolumes}">
+                  <TextBlock Text="Volume à utiliser pour les tests d'écriture et de fichiers" VerticalAlignment="Center" Margin="0,4,10,4" />
                   <ComboBox ItemsSource="{Binding LetteredVolumes}" SelectedItem="{Binding SelectedVolume}" MinWidth="220" />
-                </StackPanel>
+                </WrapPanel>
                 <ItemsControl ItemsSource="{Binding Tests}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:TestButton">
@@ -73,12 +96,10 @@
                 <Border Classes="gauge" IsVisible="{Binding HasTestResult}">
                   <StackPanel Spacing="6">
                     <StackPanel Orientation="Horizontal" Spacing="10">
-                      <Border Classes="badge" Background="{Binding TestBrush}">
-                        <TextBlock Text="{Binding TestVerdict}" />
-                      </Border>
+                      <c:StateBadge State="{Binding TestBrush}" Text="{Binding TestVerdict}" />
                       <TextBlock Text="{Binding TestTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding TestRunning}">
+                    <StackPanel Orientation="Horizontal" Spacing="14" IsVisible="{Binding TestRunning}">
                       <ProgressBar Value="{Binding TestProgress}" Maximum="100" Width="300" />
                       <Button Content="Arrêter le test"
                               Command="{Binding $parent[UserControl].((vm:ExternalDisksViewModel)DataContext).CancelTestCommand}" CommandParameter="{Binding}" />
@@ -88,7 +109,8 @@
                 </Border>
 
                 <!-- Volumes, Windows trouvé et réparations -->
-                <TextBlock Classes="label" Text="VOLUMES ET RÉPARATIONS" />
+                <Border Classes="rule" />
+                <TextBlock Classes="label" Text="CE QUE CONTIENT CE DISQUE" />
                 <ItemsControl ItemsSource="{Binding Volumes}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:VolumeRow">
@@ -97,7 +119,7 @@
                           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                           <TextBlock Classes="muted" FontSize="12" Text="{Binding Description}" TextWrapping="Wrap" />
                           <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsWindows}">
-                            <Button Classes="primary" Content="Diagnostiquer ce Windows"
+                            <Button Classes="primary" Content="Diagnostiquer ce Windows" Classes.busy="{Binding Analyzing}"
                                     Command="{Binding $parent[UserControl].((vm:ExternalDisksViewModel)DataContext).AnalyzeCommand}" CommandParameter="{Binding}" IsEnabled="{Binding !Analyzing}" />
                             <ProgressBar IsIndeterminate="True" Width="120" IsVisible="{Binding Analyzing}" />
                           </StackPanel>
@@ -132,9 +154,7 @@
                                   <DataTemplate x:DataType="vm:FindingItem">
                                     <StackPanel Spacing="4" Margin="0,4,0,8">
                                       <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Border Classes="badge" Background="{Binding SeverityBrush}">
-                                          <TextBlock Text="{Binding SeverityLabel}" />
-                                        </Border>
+                                        <c:StateBadge State="{Binding SeverityBrush}" Text="{Binding SeverityLabel}" />
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                                       </StackPanel>
                                       <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
@@ -147,7 +167,8 @@
                             </StackPanel>
                           </Border>
 
-                          <ItemsControl ItemsSource="{Binding Repairs}" IsVisible="{Binding HasRepairs}">
+                          <Expander Header="Pour les techniciens : réparations possibles" IsVisible="{Binding HasRepairs}" HorizontalAlignment="Stretch">
+                          <ItemsControl ItemsSource="{Binding Repairs}">
                             <ItemsControl.ItemsPanel>
                               <ItemsPanelTemplate>
                                 <WrapPanel />
@@ -160,6 +181,7 @@
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
+                          </Expander>
                         </StackPanel>
                       </Border>
                     </DataTemplate>

@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using SoluPulse.Desktop.Controls;
 using SoluPulse.Desktop.ViewModels;
 
 namespace SoluPulse.Desktop.Views;
@@ -84,7 +85,7 @@ public sealed partial class DeviceTestsView : UserControl
     {
         var pressed = new HashSet<Key>();
         var keys = new WrapPanel { Orientation = Orientation.Horizontal };
-        var count = new TextBlock { Text = "Appuyez sur chaque touche du clavier.", FontSize = 16 };
+        var count = new TextBlock { Text = "Appuyez sur chaque touche du clavier.", Classes = { "h2" } };
         var close = new Button { Content = "Fermer", HorizontalAlignment = HorizontalAlignment.Right };
         var window = new Window
         {
@@ -94,15 +95,16 @@ public sealed partial class DeviceTestsView : UserControl
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = new DockPanel
             {
-                Margin = new Thickness(20),
+                Margin = new Thickness(28, 24),
                 Children =
                 {
-                    new StackPanel { Spacing = 6, [DockPanel.DockProperty] = Dock.Top, Children = { count, new TextBlock { Text = "Échap compte comme une touche : fermez avec le bouton.", Opacity = 0.7 } } },
+                    new StackPanel { Spacing = 6, [DockPanel.DockProperty] = Dock.Top, Children = { count, new TextBlock { Text = "Échap compte comme une touche : fermez avec le bouton.", Classes = { "muted" } } } },
                     new Panel { [DockPanel.DockProperty] = Dock.Bottom, Children = { close } },
                     new ScrollViewer { Margin = new Thickness(0, 12), Content = keys },
                 },
             },
         };
+        Motion.Follow(window);
         close.Click += (_, _) => window.Close();
         window.KeyDown += (_, e) =>
         {
@@ -112,14 +114,7 @@ public sealed partial class DeviceTestsView : UserControl
                 return;
             }
 
-            keys.Children.Add(new Border
-            {
-                Background = new SolidColorBrush(Color.FromRgb(14, 116, 144)),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10, 6),
-                Margin = new Thickness(4),
-                Child = new TextBlock { Text = Label(e.Key), Foreground = Brushes.White },
-            });
+            keys.Children.Add(new Border { Classes = { "keycap" }, Child = new TextBlock { Text = Label(e.Key), FontWeight = FontWeight.SemiBold } });
             count.Text = $"{pressed.Count} touche(s) différentes détectées.";
         };
         return window;

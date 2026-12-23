@@ -34,6 +34,9 @@ public sealed class DetailRow(string label, string value, Color? state = null)
     public IBrush StateBrush { get; } = new SolidColorBrush(state ?? Palette.Unknown);
 }
 
+/// <summary>Bouton d'une fiche : ouvre une correction du catalogue, ou la page « Applications » sans <paramref name="ActionId"/>.</summary>
+public sealed record CardAction(string Label, string ActionId);
+
 public sealed class ComponentCard(Geometry icon, string title, string? subtitle = null)
 {
     public Geometry Icon { get; } = icon;
@@ -47,6 +50,10 @@ public sealed class ComponentCard(Geometry icon, string title, string? subtitle 
     public List<GaugeItem> Gauges { get; } = [];
 
     public List<DetailRow> Details { get; } = [];
+
+    public List<CardAction> Actions { get; } = [];
+
+    public bool HasActions => Actions.Count > 0;
 
     public string Hint { get; set; } = "";
 
@@ -67,7 +74,7 @@ public sealed class SensorGroup(string title, IReadOnlyList<DetailRow> rows)
 }
 
 /// <summary>« Mon PC » : chaque composant détecté, ses caractéristiques et ses mesures en direct.</summary>
-public sealed partial class ComputerViewModel(AgentClient client) : PageViewModel
+public sealed partial class ComputerViewModel(AgentClient client, MainViewModel main) : PageViewModel
 {
     public override string Title => "Mon PC";
 
@@ -107,8 +114,24 @@ public sealed partial class ComputerViewModel(AgentClient client) : PageViewMode
         Empty = Cards.Count == 0;
     });
 
+    /// <summary>Demandé par « Libérer de l'espace » : la vue amène la fiche de l'espace disque à l'écran, une fois.</summary>
+    public bool OpenOnDiskSpace { get; set; }
+
     [RelayCommand]
     private Task ReloadAsync() => RefreshAsync();
+
+    /// <summary>Rien n'est lancé ici : la fiche de correction explique et demande la validation.</summary>
+    [RelayCommand]
+    private async Task RunCardActionAsync(CardAction action)
+    {
+        if (action.ActionId.Length == 0)
+        {
+            main.Navigate(main.Apps);
+            return;
+        }
+
+        await RunAsync(() => main.OpenActionAsync(action.ActionId));
+    }
 }
 
 /// <summary>Dernières valeurs des métriques ; une valeur vieille de plus d'un jour est ignorée.</summary>
@@ -188,6 +211,8 @@ internal static class JsonRead
 /// <summary>Construit les fiches des composants à partir de l'inventaire et des dernières mesures.</summary>
 internal static class ComponentCards
 {
+    public const string DiskSpace = "Espace disque";
+
     public static IEnumerable<ComponentCard> Build(Snapshots snapshots, MetricValues metrics)
     {
         var hardware = snapshots["materiel"];
@@ -525,7 +550,16 @@ internal static class ComponentCards
             return null;
         }
 
-        var card = new ComponentCard(Icons.Volumes, "Espace disque", $"{list.Count} volume{(list.Count > 1 ? "s" : "")}");
+        var card = new ComponentCard(Icons.Volumes, DiskSpace, $"{list.Count} volume{(list.Count > 1 ? "s" : "")}")
+        {
+            Actions =
+            {
+                new("Supprimer les fichiers temporaires…", "ACT-CLEAN-TEMP"),
+                new("Vider la corbeille…", "ACT-CLEAN-RECYCLE-BIN"),
+                new("Trouver les gros fichiers…", "ACT-DISK-LARGE-FILES"),
+                new("Voir les applications inutilisées", ""),
+            },
+        };
         double? systemFreePercent = null;
         foreach (var volume in list)
         {
@@ -688,6 +722,8 @@ internal static class MetricLabels
         ["alimentation"] = "Alimentation",
         ["reseau"] = "Réseau",
         ["ventilateur"] = "Ventilateur",
+        ["ventilateur_gpu"] = "Ventilateur de la carte graphique",
+        ["ventilateur_boitier"] = "Ventilateur du boîtier",
         ["carte_mere"] = "Carte mère",
         ["securite"] = "Sécurité",
         ["systeme"] = "Système",

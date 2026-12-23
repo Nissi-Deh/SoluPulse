@@ -37,7 +37,7 @@ public sealed partial class HistoryViewModel(AgentClient client) : PageViewModel
         ["systeme.duree_demarrage_s"] = "Durée du démarrage",
     };
 
-    public override string Title => "Historique";
+    public override string Title => "Évolution des mesures";
 
     public ObservableCollection<MetricChoice> Metrics { get; } = [];
 
@@ -127,8 +127,16 @@ public sealed partial class JournalViewModel(AgentClient client) : PageViewModel
     [ObservableProperty]
     private bool _isEmpty;
 
+    /// <summary>Mode simplifié : annuler une correction réservée au technicien demande aussi son code.</summary>
+    [ObservableProperty]
+    private bool _simpleMode;
+
+    [ObservableProperty]
+    private string _technicianCode = "";
+
     public override Task RefreshAsync() => RunAsync(async () =>
     {
+        SimpleMode = (await client.Api.GetSettingsAsync(AgentClient.Empty)).SimpleMode;
         var list = await client.Api.ListExecutionsAsync(new ListRequest { Limit = 100 });
         Items.Clear();
         foreach (var execution in list.Executions)
@@ -142,7 +150,8 @@ public sealed partial class JournalViewModel(AgentClient client) : PageViewModel
     [RelayCommand]
     private Task UndoAsync(ExecutionItem item) => RunAsync(async () =>
     {
-        var reply = await client.Api.UndoCorrectionAsync(new UndoRequest { ExecutionId = item.Info.Id }, deadline: DateTime.UtcNow.AddMinutes(30));
+        var reply = await client.Api.UndoCorrectionAsync(new UndoRequest { ExecutionId = item.Info.Id, TechnicianCode = TechnicianCode.Trim() }, deadline: DateTime.UtcNow.AddMinutes(30));
+        TechnicianCode = "";
         AuditStatus = reply.Message;
         await RefreshAsync();
     });
@@ -156,10 +165,14 @@ public sealed partial class JournalViewModel(AgentClient client) : PageViewModel
                 ? $"Journal d'audit intact ({reply.Entries} entrées vérifiées)."
                 : $"Aucune modification trouvée dans les {reply.Entries} entrées, mais leurs empreintes de contrôle manquent dans le journal de Windows : il a peut-être été effacé."
             : $"Attention : le journal d'audit a été modifié à partir de l'entrée {reply.FirstBroken}.";
+        if (reply.Unrecognized > 0)
+        {
+            AuditStatus += $" {reply.Unrecognized} empreintes du journal de Windows ne viennent pas de cette base : c'est normal après une réinstallation de SoluPulse, à vérifier sinon.";
+        }
     });
 }
 
-/// <summary>Inventaire système : programmes au démarrage, services, processus, mises à jour… Le matériel est sur « Mon PC ».</summary>
+/// <summary>Détails de Windows : programmes au démarrage, services, processus, mises à jour… Le matériel est sur « Mon PC ».</summary>
 public sealed partial class InventoryViewModel(AgentClient client) : PageViewModel
 {
     private static readonly Dictionary<string, string> Titles = new(StringComparer.Ordinal)
@@ -174,6 +187,7 @@ public sealed partial class InventoryViewModel(AgentClient client) : PageViewMod
         ["cartes_reseau"] = "Cartes réseau actives",
         ["disques"] = "Disques",
         ["volumes"] = "Volumes",
+        ["occupation_disque"] = "Ce qui occupe le disque",
         ["batterie"] = "Batterie",
         ["onduleur"] = "Onduleur",
         ["protection"] = "Protection, sauvegardes et fins de support",
@@ -188,9 +202,12 @@ public sealed partial class InventoryViewModel(AgentClient client) : PageViewMod
     // Affichés sous forme de fiches sur la page « Mon PC ».
     private static readonly HashSet<string> ShownOnComputerPage = new(StringComparer.Ordinal) { "materiel", "securite", "capteurs", "applications" };
 
-    public override string Title => "Inventaire système";
+    public override string Title => "Détails de Windows";
 
     public ObservableCollection<InventoryEntry> Items { get; } = [];
+
+    [ObservableProperty]
+    private bool _isEmpty;
 
     public override Task RefreshAsync() => RunAsync(async () =>
     {
@@ -213,6 +230,8 @@ public sealed partial class InventoryViewModel(AgentClient client) : PageViewMod
 
             Items.Add(new InventoryEntry(Titles.GetValueOrDefault(item.Kind, item.Kind), $"Relevé {Format.Ago(item.At)}", text));
         }
+
+        IsEmpty = Items.Count == 0;
     });
 }
 

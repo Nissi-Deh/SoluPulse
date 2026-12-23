@@ -38,12 +38,13 @@ internal static class AccessControl
     /// Le dossier de données (base SQLite, journaux) n'est lisible que par SYSTEM et les administrateurs :
     /// l'interface y accède uniquement à travers le service.
     /// </summary>
-    public static void ProtectDataDirectory(string directory)
+    /// <returns>Dossiers et fichiers mis de côté parce qu'ils appartenaient à un autre compte.</returns>
+    public static IReadOnlyList<string> ProtectDataDirectory(string directory)
     {
-        var info = Directory.CreateDirectory(directory);
         if (!IsSystemOrElevated())
         {
-            return; // Développement sans élévation : rien à protéger.
+            Directory.CreateDirectory(directory);
+            return []; // Développement sans élévation : rien à protéger.
         }
 
         var security = new DirectorySecurity();
@@ -52,7 +53,10 @@ internal static class AccessControl
         security.AddAccessRule(new FileSystemAccessRule(LocalSystem, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
         security.AddAccessRule(new FileSystemAccessRule(Administrators, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
         security.SetOwner(Administrators);
-        info.SetAccessControl(security);
+
+        // Lancé à la main par un administrateur (développement) : ses propres fichiers sont acceptés aussi.
+        using var self = WindowsIdentity.GetCurrent();
+        return new DataDirectory(directory, [LocalSystem, Administrators, self.User!], TimeProvider.System).Prepare(security);
     }
 
     public static bool IsSystemOrElevated()

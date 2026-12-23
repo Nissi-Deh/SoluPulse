@@ -5,6 +5,10 @@ using System.Text.RegularExpressions;
 
 namespace SoluPulse.Core.Audit;
 
+/// <param name="At">Date donnée par Windows à la copie, pas par SoluPulse.</param>
+/// <param name="Text">Texte écrit par <see cref="AuditSeal.Format"/>, ou par un autre programme.</param>
+public readonly record struct AuditCopy(DateTimeOffset At, string Text);
+
 /// <summary>Un second endroit, hors de la base, où l'empreinte de chaque entrée du journal est recopiée.</summary>
 public interface IAuditAnchor
 {
@@ -12,12 +16,12 @@ public interface IAuditAnchor
     void Write(string text);
 
     /// <summary>Les copies encore présentes, dans n'importe quel ordre ; vide si elles sont illisibles.</summary>
-    IReadOnlyList<string> Read();
+    IReadOnlyList<AuditCopy> Read();
 }
 
 /// <summary>
 /// Texte recopié dans le journal d'événements de Windows. N'importe quel programme peut y écrire : le sceau
-/// HMAC, calculé avec un secret gardé dans la base protégée, permet d'ignorer les fausses copies.
+/// HMAC, calculé avec un secret gardé dans la base protégée, distingue les vraies copies des autres, qui sont comptées à part.
 /// </summary>
 public static partial class AuditSeal
 {

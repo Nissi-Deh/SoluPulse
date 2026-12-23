@@ -154,11 +154,14 @@ public sealed class StorageTests : IAsyncLifetime
 
     private sealed class MemoryAnchor : IAuditAnchor
     {
-        public List<string> Lines { get; } = [];
+        public List<AuditCopy> Lines { get; } = [];
 
-        public void Write(string text) => Lines.Add(text);
+        /// <summary>Date que Windows donnerait à la copie.</summary>
+        public DateTimeOffset Now { get; set; } = T0;
 
-        public IReadOnlyList<string> Read() => Lines;
+        public void Write(string text) => Lines.Add(new AuditCopy(Now, text));
+
+        public IReadOnlyList<AuditCopy> Read() => Lines;
     }
 
     private static AuditEntry Entry(DateTimeOffset at) => new(at, "Execution", ActionIds.FlushDns, Guid.NewGuid(), null, "Utilisateur", "alice", at, "Reussie", null);
@@ -191,9 +194,9 @@ public sealed class StorageTests : IAsyncLifetime
         await audit.AppendAsync(Entry(T0), default);
         await audit.AppendAsync(Entry(T0.AddMinutes(1)), default);
 
-        // N'importe quel programme peut écrire dans le journal Application : sans le secret, sa copie ne compte pas.
-        anchor.Lines.Add(AuditSeal.Format(2, new string('a', 64), new byte[32]));
-        Assert.Equal(new AuditVerification(null, 2, 2), await audit.VerifyAsync(default));
+        // N'importe quel programme peut écrire dans le journal Application : sans le secret, sa copie est comptée à part.
+        anchor.Write(AuditSeal.Format(2, new string('a', 64), new byte[32]));
+        Assert.Equal(new AuditVerification(null, 2, 2, Unrecognized: 1), await audit.VerifyAsync(default));
 
         await using (var connection = await _database.OpenAsync())
         {
@@ -209,10 +212,8 @@ public sealed class StorageTests : IAsyncLifetime
     public async Task OldAuditEntriesArePurgedAndTheChainStaysVerifiable()
     {
         var anchor = new MemoryAnchor();
-        using var audit = new SqliteAuditLog(_database, anchor);
-        await audit.AppendAsync(Entry(T0.AddDays(-800)), default);
-        await audit.AppendAsync(Entry(T0.AddDays(-790)), default);
-        await audit.AppendAsync(Entry(T0.AddDays(-10)), default);
+        using var audit = new SqliteAuditLog(_database, anchor, new FixedTime(T0));
+        await AppendOldEntriesAsync(audit, anchor);
 
         Assert.Equal(2, await audit.PurgeAsync(T0.AddDays(-730), T0, default));
         Assert.Equal(0, await audit.PurgeAsync(T0.AddDays(-730), T0, default));
@@ -229,6 +230,70 @@ public sealed class StorageTests : IAsyncLifetime
         }
 
         Assert.Equal(3, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    private static async Task AppendOldEntriesAsync(SqliteAuditLog audit, MemoryAnchor anchor)
+    {
+        foreach (var days in new[] { -800, -790, -10 })
+        {
+            anchor.Now = T0.AddDays(days);
+            await audit.AppendAsync(Entry(anchor.Now), default);
+        }
+
+        anchor.Now = T0;
+    }
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
+    public async Task AStartingPointWithoutItsPurgeIsNeverIntact()
+    {
+        using var audit = new SqliteAuditLog(_database);
+        for (var i = 0; i < 3; i++)
+        {
+            await audit.AppendAsync(Entry(T0.AddMinutes(i)), default);
+        }
+
+        await RemoveFirstTwoAsync();
+
+        Assert.Equal(2, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    [Fact]
+    public async Task APurgeCannotHideRecentEntries()
+    {
+        var anchor = new MemoryAnchor();
+        using var audit = new SqliteAuditLog(_database, anchor, new FixedTime(T0.AddDays(1)));
+        for (var i = 0; i < 3; i++)
+        {
+            await audit.AppendAsync(Entry(T0.AddMinutes(i)), default);
+        }
+
+        // Même avec sa trace, une purge ne peut pas porter sur des entrées de la veille.
+        Assert.Equal(2, await audit.PurgeAsync(T0.AddMinutes(2), T0, default));
+
+        Assert.Equal(1, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    [Fact]
+    public async Task ARegularPurgeStaysIntactLater()
+    {
+        var anchor = new MemoryAnchor();
+        using var audit = new SqliteAuditLog(_database, anchor, new FixedTime(T0));
+        await AppendOldEntriesAsync(audit, anchor);
+
+        Assert.Equal(2, await audit.PurgeAsync(T0 - SqliteAuditLog.Retention, T0, default));
+
+        Assert.Equal(new AuditVerification(null, 2, 2), await audit.VerifyAsync(default));
+    }
+
+    private async Task RemoveFirstTwoAsync()
+    {
+        await using var connection = await _database.OpenAsync();
+        await connection.ExecuteAsync("INSERT INTO audit_checkpoint (id, seq, hash) SELECT 1, seq, hash FROM audit WHERE seq = 2; DELETE FROM audit WHERE seq <= 2;");
     }
 
     [Fact]

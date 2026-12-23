@@ -1,4 +1,4 @@
-# Intégration continue (cahier des charges §6.5) : compilation, tests et couverture,
+# Intégration continue : compilation, tests et couverture,
 # puis installeur MSI, signé si le certificat est configuré dans les secrets du dépôt.
 # Une étiquette v<version> publie en plus la version sur la page des versions GitHub.
 # Les actions sont désignées par l'empreinte de leur commit : une étiquette peut être déplacée, pas une
@@ -99,6 +99,8 @@ jobs:
           "thumbprint=$($certificate.Thumbprint)" >> $env:GITHUB_OUTPUT
 
       # Numéro de l'étiquette pour une publication (v1.2.0 → 1.2.0), sinon 1.0.<numéro d'exécution>.
+      # Le script télécharge PawnIO et compare son empreinte et son éditeur à build/pawnio.json. Pour une
+      # étiquette, il échoue si PawnIO manque ; pour un simple commit, il produit alors le MSI seul.
       - name: Construction de l'installeur
         shell: pwsh
         env:
@@ -107,7 +109,6 @@ jobs:
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "1.0.${{ github.run_number }}" }
           ./build/build-installer.ps1 -Version $version
 
-      # Le script télécharge l'installeur officiel de PawnIO et vérifie sa signature Authenticode.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
@@ -164,6 +165,12 @@ jobs:
           if [ "$SIGNED" = "true" ]; then name=installeur-signe; fi
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir dist
           ls -l dist
+          # La page de version annonce cet installeur : sans lui, rien n'est publié.
+          setup="dist/SoluPulse-Setup-${GITHUB_REF_NAME#v}.exe"
+          if [ ! -s "$setup" ]; then
+            echo "::error::Installeur complet absent : $setup"
+            exit 1
+          fi
 
       - name: Création de la version
         env:

@@ -226,6 +226,131 @@ public sealed class CorrectionExecutorTests : IDisposable
     }
 
     [Fact]
+    public async Task ClosingTheApplicationDoesNotStopAStartedCorrection()
+    {
+        using var call = new CancellationTokenSource();
+        _lowRisk.Work = async token =>
+        {
+            await call.CancelAsync();
+            token.ThrowIfCancellationRequested();
+        };
+        var card = await _executor.PrepareAsync("ACT-LOW", Guid.NewGuid(), NoParameters, Alice, default);
+
+        var result = await _executor.ExecuteAsync(card.Token, Alice, call.Token);
+
+        Assert.Equal(ExecutionState.Reussie, result.State);
+        Assert.Equal(ExecutionState.Reussie, _journal.Records[result.ExecutionId!.Value].State);
+        Assert.Single(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task AFailedBackupEndsTheCorrectionWithATrace()
+    {
+        _lowRisk.BackupError = new IOException("disque plein");
+        var card = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);
+
+        var result = await _executor.ExecuteAsync(card.Token, Alice, default);
+
+        Assert.Equal(ExecutionState.Echouee, result.State);
+        Assert.Equal(0, _lowRisk.Executions);
+        Assert.Contains("disque plein", Assert.Single(_audit.Entries).Details, StringComparison.Ordinal);
+        Assert.Empty(await _journal.ListInProgressAsync(default));
+    }
+
+    [Fact]
+    public async Task AnImpossibleVerificationDoesNotTurnASuccessIntoAFailure()
+    {
+        _verifier.VerifyAsync(default, default).ReturnsForAnyArgs(Task.FromException<VerificationResult>(new InvalidOperationException("capteur absent")));
+        var card = await _executor.PrepareAsync("ACT-LOW", Guid.NewGuid(), NoParameters, Alice, default);
+
+        var result = await _executor.ExecuteAsync(card.Token, Alice, default);
+
+        Assert.Equal(ExecutionState.Reussie, result.State);
+        Assert.Equal(VerificationResult.Indeterminee, result.Verification);
+        Assert.Equal(0, _lowRisk.Undos);
+    }
+
+    [Fact]
+    public async Task StoppingTheServiceLeavesTheCorrectionToBeResumed()
+    {
+        using var shutdown = new CancellationTokenSource();
+        var action = new RecordingAction(RecordingAction.Describe("ACT-LONG"))
+        {
+            Work = async token =>
+            {
+                await shutdown.CancelAsync();
+                token.ThrowIfCancellationRequested();
+            },
+        };
+        using var stopping = new CorrectionExecutor(new ActionCatalog([action]), _journal, _audit, _restorePoints, _verifier, _time, shutdown: shutdown.Token);
+        var card = await stopping.PrepareAsync("ACT-LONG", null, NoParameters, Alice, default);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopping.ExecuteAsync(card.Token, Alice, default));
+
+        Assert.NotNull(Assert.Single(await _journal.ListInProgressAsync(default)).Backup);
+        using var restarted = new CorrectionExecutor(new ActionCatalog([action]), _journal, _audit, _restorePoints, _verifier, _time);
+        Assert.Equal(1, await restarted.RecoverInterruptedAsync(default));
+        Assert.Equal(1, action.Undos);
+    }
+
+    [Fact]
+    public async Task ARecoveryThatMustWaitIsTriedAgainLater()
+    {
+        var id = Guid.NewGuid();
+        await _journal.BeginAsync(new ExecutionRecord(id, "ACT-LOW", null, ExecutionOrigin.Utilisateur, NoParameters, Alice, Measurements.T0, Measurements.T0, null, ExecutionState.EnCours, "{}", null, VerificationResult.NonApplicable, null), default);
+        _lowRisk.UndoError = new RecoveryPostponedException("session fermée");
+
+        Assert.Equal(0, await _executor.RecoverInterruptedAsync(default));
+        Assert.True(_executor.RecoveryPending);
+        Assert.Equal(ExecutionState.EnCours, _journal.Records[id].State);
+
+        _lowRisk.UndoError = null;
+        Assert.Equal(1, await _executor.RecoverInterruptedAsync(default));
+        Assert.False(_executor.RecoveryPending);
+    }
+
+    [Fact]
+    public async Task ARecoveryNeverTouchesARunningCorrection()
+    {
+        var started = new TaskCompletionSource();
+        var finish = new TaskCompletionSource();
+        _lowRisk.Work = _ =>
+        {
+            started.SetResult();
+            return finish.Task;
+        };
+        var card = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);
+        var running = _executor.ExecuteAsync(card.Token, Alice, default);
+        await started.Task;
+
+        var recovery = _executor.RecoverInterruptedAsync(default);
+        Assert.False(recovery.IsCompleted);
+        finish.SetResult();
+
+        Assert.Equal(ExecutionState.Reussie, (await running).State);
+        Assert.Equal(0, await recovery);
+        Assert.Equal(0, _lowRisk.Undos);
+    }
+
+    [Fact]
+    public async Task ADiskIsNotRepairedDuringATest()
+    {
+        var repair = new RecordingAction(RecordingAction.Describe("ACT-EXT-TEST"));
+        var disks = new DiskActivity();
+        using var executor = new CorrectionExecutor(new ActionCatalog([repair]), _journal, _audit, _restorePoints, _verifier, _time, disks);
+        Assert.True(disks.TryBeginTest());
+        var card = await executor.PrepareAsync("ACT-EXT-TEST", null, NoParameters, Alice, default);
+
+        await Assert.ThrowsAsync<CorrectionRejectedException>(() => executor.ExecuteAsync(card.Token, Alice, default));
+        Assert.Equal(0, repair.Executions);
+
+        disks.EndTest();
+        card = await executor.PrepareAsync("ACT-EXT-TEST", null, NoParameters, Alice, default);
+        Assert.Equal(ExecutionState.Reussie, (await executor.ExecuteAsync(card.Token, Alice, default)).State);
+        Assert.True(disks.TryBeginTest());
+    }
+
+    [Fact]
     public async Task RefusingACardDestroysItsToken()
     {
         var card = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);

@@ -37,6 +37,7 @@ internal sealed class InMemoryJournal : IExecutionJournal
 
     public Task BeginAsync(ExecutionRecord record, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Records[record.Id] = record;
         return Task.CompletedTask;
     }
@@ -49,6 +50,7 @@ internal sealed class InMemoryJournal : IExecutionJournal
 
     public Task CompleteAsync(Guid executionId, ExecutionState state, string message, VerificationResult verification, DateTimeOffset finishedAt, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Records[executionId] = Records[executionId] with { State = state, Message = message, Verification = verification, FinishedAt = finishedAt };
         return Task.CompletedTask;
     }
@@ -75,6 +77,7 @@ internal sealed class InMemoryAudit : IAuditLog
 
     public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Entries.Add(entry);
         return Task.CompletedTask;
     }
@@ -94,19 +97,31 @@ internal sealed class RecordingAction(ActionDescriptor descriptor) : SystemActio
 
     public bool Fail { get; set; }
 
-    public override Task<string?> BackupAsync(ActionContext context, CancellationToken cancellationToken) =>
-        Task.FromResult<string?>("{\"avant\":1}");
+    public Exception? BackupError { get; set; }
 
-    public override Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
+    /// <summary>Remplace le travail de l'action ; reçoit le jeton que lui donne l'exécuteur.</summary>
+    public Func<CancellationToken, Task>? Work { get; set; }
+
+    public Exception? UndoError { get; set; }
+
+    public override Task<string?> BackupAsync(ActionContext context, CancellationToken cancellationToken) =>
+        BackupError is null ? Task.FromResult<string?>("{\"avant\":1}") : Task.FromException<string?>(BackupError);
+
+    public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
         Executions++;
-        return Task.FromResult(Fail ? ActionOutcome.Failed("Échec simulé.") : ActionOutcome.Ok("Fait."));
+        if (Work is not null)
+        {
+            await Work(cancellationToken);
+        }
+
+        return Fail ? ActionOutcome.Failed("Échec simulé.") : ActionOutcome.Ok("Fait.");
     }
 
     public override Task<ActionOutcome> UndoAsync(ActionContext context, string backup, CancellationToken cancellationToken)
     {
         Undos++;
-        return Task.FromResult(ActionOutcome.Ok("Restauré."));
+        return UndoError is not null ? Task.FromException<ActionOutcome>(UndoError) : Task.FromResult(ActionOutcome.Ok("Restauré."));
     }
 
     public static ActionDescriptor Describe(string id, RiskLevel risk = RiskLevel.Faible, bool reversible = true) =>

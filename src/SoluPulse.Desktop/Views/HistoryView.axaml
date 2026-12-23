@@ -1,34 +1,35 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
              x:Class="SoluPulse.Desktop.Views.HistoryView"
              x:DataType="vm:HistoryViewModel">
   <DockPanel>
-    <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,16">
-      <TextBlock Classes="h1" Text="Historique" />
-      <TextBlock Classes="muted" TextWrapping="Wrap" Text="L'évolution de chaque mesure dans le temps, conservée sur votre PC." />
-      <StackPanel Orientation="Horizontal" Spacing="12">
-        <ComboBox ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}" MinWidth="420" PlaceholderText="Mesure">
+    <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="8,4,28,16">
+      <TextBlock Classes="h1" Text="Évolution des mesures" />
+      <TextBlock Classes="lead" Text="Votre PC chauffe-t-il plus qu'avant ? Le disque se remplit-il ? Choisissez une mesure et une période : la courbe répond. Tout reste sur votre PC." />
+      <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="12" HorizontalAlignment="Left">
+        <ComboBox ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}" MinWidth="340" PlaceholderText="Mesure">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:MetricChoice">
               <TextBlock Text="{Binding Label}" />
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}" MinWidth="140">
+        <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}" MinWidth="140" Grid.Column="1">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:PeriodChoice">
               <TextBlock Text="{Binding Label}" />
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-      </StackPanel>
-      <TextBlock Classes="muted" Text="{Binding Summary}" />
-      <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </Grid>
+      <TextBlock Classes="figure" FontSize="15" Text="{Binding Summary}" TextWrapping="Wrap" />
+      <c:Notice Text="{Binding Error}" />
     </StackPanel>
-    <Border Classes="card">
-      <lvc:CartesianChart Series="{Binding Series}" XAxes="{Binding XAxes}" ZoomMode="X" />
+    <Border Classes="card" Margin="8,0,28,32">
+      <lvc:CartesianChart Name="Chart" Series="{Binding Series}" XAxes="{Binding XAxes}" ZoomMode="X" />
     </Border>
   </DockPanel>
 </UserControl>

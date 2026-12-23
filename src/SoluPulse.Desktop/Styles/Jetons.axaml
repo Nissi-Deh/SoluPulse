@@ -1,0 +1,178 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Jetons du design SoluPulse : tout part du logo (anneau, tracé de pouls, dégradé du sarcelle au bleu, point menthe).
+    Les pages n'utilisent que ces noms, jamais une couleur écrite en dur. Textes : au moins 4,5:1 dans les deux thèmes.
+  -->
+
+  <!-- Polices de Windows, sans téléchargement : Bahnschrift pour les titres et les mesures, Segoe UI pour lire. -->
+  <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+  <FontFamily x:Key="DisplayFont">Bahnschrift, Segoe UI Variable Display, Segoe UI</FontFamily>
+
+  <!-- Rayons : un par taille d'objet. -->
+  <CornerRadius x:Key="RadiusControl">10</CornerRadius>
+  <CornerRadius x:Key="RadiusTile">14</CornerRadius>
+  <CornerRadius x:Key="RadiusCard">18</CornerRadius>
+  <CornerRadius x:Key="RadiusSheet">26,0,0,26</CornerRadius>
+  <CornerRadius x:Key="ControlCornerRadius">10</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
+
+  <!-- Marges : pas de 4. PageInset laisse la place aux ombres et à la barre de défilement. -->
+  <Thickness x:Key="PageInset">8,4,28,36</Thickness>
+  <Thickness x:Key="CardPadding">22,20</Thickness>
+
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="PageBackground" Color="#EDF3F4" />
+      <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="CardBorder" Color="#D8E3E6" />
+      <SolidColorBrush x:Key="CardBorderHover" Color="#93BCC4" />
+      <SolidColorBrush x:Key="TileBackground" Color="#F1F6F7" />
+      <SolidColorBrush x:Key="Track" Color="#D3DFE2" />
+      <SolidColorBrush x:Key="Ink" Color="#0B2430" />
+      <SolidColorBrush x:Key="MutedText" Color="#4B626C" />
+      <SolidColorBrush x:Key="Accent" Color="#0B6876" />
+      <SolidColorBrush x:Key="AccentHover" Color="#085461" />
+      <SolidColorBrush x:Key="AccentForeground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#DAEFF0" />
+      <LinearGradientBrush x:Key="AccentGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0" Color="#0C727C" />
+        <GradientStop Offset="1" Color="#15548A" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="FocusRing" Color="#0B6876" />
+      <SolidColorBrush x:Key="SidebarFocus" Color="#8AEBDF" />
+      <SolidColorBrush x:Key="ScrollThumbFill" Color="#738A93" />
+
+      <!-- Boutons -->
+      <SolidColorBrush x:Key="ActionBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ActionBorder" Color="#BFD0D5" />
+      <SolidColorBrush x:Key="ActionVeil" Color="#0B6876" Opacity="0.09" />
+      <SolidColorBrush x:Key="PrimaryVeil" Color="#FFFFFF" Opacity="0.08" />
+      <SolidColorBrush x:Key="ActionDisabled" Color="#E2EAEC" />
+      <SolidColorBrush x:Key="ActionDisabledText" Color="#6A7E87" />
+      <SolidColorBrush x:Key="DangerBackground" Color="#B3261E" />
+      <BoxShadows x:Key="ActionShadow">0 1 2 0 #140B2430</BoxShadows>
+      <BoxShadows x:Key="ActionShadowHover">0 4 10 -2 #290B2430</BoxShadows>
+      <BoxShadows x:Key="PrimaryShadow">0 2 6 -1 #400B5A73</BoxShadows>
+      <BoxShadows x:Key="PrimaryShadowHover">0 8 18 -4 #660B5A73</BoxShadows>
+
+      <!-- Coque : navigation, toujours sombre -->
+      <LinearGradientBrush x:Key="SidebarBackground" StartPoint="0%,0%" EndPoint="30%,100%">
+        <GradientStop Offset="0" Color="#0B4550" />
+        <GradientStop Offset="0.55" Color="#0B3049" />
+        <GradientStop Offset="1" Color="#10234A" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="SidebarText" Color="#E3EEF0" />
+      <SolidColorBrush x:Key="SidebarHelp" Color="#AFC8CE" />
+      <SolidColorBrush x:Key="SidebarSelectedText" Color="#0B2430" />
+
+      <SolidColorBrush x:Key="BannerBackground" Color="#FBE9E7" />
+      <SolidColorBrush x:Key="BannerText" Color="#8A1C14" />
+      <BoxShadows x:Key="CardShadow">0 1 2 0 #0F0B2430, 0 6 16 -6 #140B2430</BoxShadows>
+      <BoxShadows x:Key="CardShadowHover">0 2 4 0 #120B2430, 0 14 28 -10 #330B2430</BoxShadows>
+      <BoxShadows x:Key="HeroShadow">0 18 36 -18 #730B2A4A</BoxShadows>
+
+      <!-- Clés du thème Fluent reprises par nos couleurs -->
+      <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="#728992" />
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#0B6876" />
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#0B6876" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#5A7079" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#5A7079" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#5A7079" />
+      <SolidColorBrush x:Key="ComboBoxBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#F1F8F8" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#E4F1F2" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#728992" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#0B6876" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#0B6876" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#BFD0D5" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#EDF5F6" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#DAEFF0" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#CDE8EA" />
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#0B2430" />
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedPointerOver" Color="#0B2430" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#0B2F3F" />
+      <SolidColorBrush x:Key="ToolTipForeground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#0B2F3F" />
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="PageBackground" Color="#0E191E" />
+      <SolidColorBrush x:Key="CardBackground" Color="#16252B" />
+      <SolidColorBrush x:Key="CardBorder" Color="#24383F" />
+      <SolidColorBrush x:Key="CardBorderHover" Color="#3F6A70" />
+      <SolidColorBrush x:Key="TileBackground" Color="#1C2F36" />
+      <SolidColorBrush x:Key="Track" Color="#304850" />
+      <SolidColorBrush x:Key="Ink" Color="#E7F1F2" />
+      <SolidColorBrush x:Key="MutedText" Color="#A3B8BE" />
+      <SolidColorBrush x:Key="Accent" Color="#5EDFCF" />
+      <SolidColorBrush x:Key="AccentHover" Color="#8AEBDF" />
+      <SolidColorBrush x:Key="AccentForeground" Color="#04231F" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#173A3E" />
+      <LinearGradientBrush x:Key="AccentGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0" Color="#66E6D3" />
+        <GradientStop Offset="1" Color="#45BFD6" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="FocusRing" Color="#8AEBDF" />
+      <SolidColorBrush x:Key="SidebarFocus" Color="#8AEBDF" />
+      <SolidColorBrush x:Key="ScrollThumbFill" Color="#5E7982" />
+
+      <SolidColorBrush x:Key="ActionBackground" Color="#1E333A" />
+      <SolidColorBrush x:Key="ActionBorder" Color="#3B565E" />
+      <SolidColorBrush x:Key="ActionVeil" Color="#5EDFCF" Opacity="0.12" />
+      <SolidColorBrush x:Key="PrimaryVeil" Color="#FFFFFF" Opacity="0.24" />
+      <SolidColorBrush x:Key="ActionDisabled" Color="#1B2A30" />
+      <SolidColorBrush x:Key="ActionDisabledText" Color="#80959C" />
+      <SolidColorBrush x:Key="DangerBackground" Color="#B3261E" />
+      <BoxShadows x:Key="ActionShadow">0 1 2 0 #33000000</BoxShadows>
+      <BoxShadows x:Key="ActionShadowHover">0 4 10 -2 #59000000</BoxShadows>
+      <BoxShadows x:Key="PrimaryShadow">0 2 6 -1 #4D000000</BoxShadows>
+      <BoxShadows x:Key="PrimaryShadowHover">0 8 20 -4 #5945BFD6</BoxShadows>
+
+      <LinearGradientBrush x:Key="SidebarBackground" StartPoint="0%,0%" EndPoint="30%,100%">
+        <GradientStop Offset="0" Color="#083038" />
+        <GradientStop Offset="0.55" Color="#081F2E" />
+        <GradientStop Offset="1" Color="#0A162C" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="SidebarText" Color="#D3E2E6" />
+      <SolidColorBrush x:Key="SidebarHelp" Color="#9DB6BD" />
+      <SolidColorBrush x:Key="SidebarSelectedText" Color="#8AEBDF" />
+
+      <SolidColorBrush x:Key="BannerBackground" Color="#472120" />
+      <SolidColorBrush x:Key="BannerText" Color="#FFD3CE" />
+      <BoxShadows x:Key="CardShadow">0 1 2 0 #33000000, 0 6 16 -6 #40000000</BoxShadows>
+      <BoxShadows x:Key="CardShadowHover">0 2 4 0 #40000000, 0 14 28 -10 #80000000</BoxShadows>
+      <BoxShadows x:Key="HeroShadow">0 18 36 -18 #B3000000</BoxShadows>
+
+      <SolidColorBrush x:Key="TextControlBackground" Color="#111F25" />
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#111F25" />
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#111F25" />
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="#6C868E" />
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#5EDFCF" />
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#5EDFCF" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#93A8AF" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#93A8AF" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#93A8AF" />
+      <SolidColorBrush x:Key="ComboBoxBackground" Color="#111F25" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#182B32" />
+      <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#1D343B" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#6C868E" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#5EDFCF" />
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#5EDFCF" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#1A2C33" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#3B565E" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#223A42" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#1F474A" />
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#265457" />
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#E7F1F2" />
+      <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedPointerOver" Color="#E7F1F2" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#2A424A" />
+      <SolidColorBrush x:Key="ToolTipForeground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#3B565E" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

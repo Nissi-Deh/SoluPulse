@@ -1,5 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              x:Class="SoluPulse.Desktop.Views.AppsView"
              x:DataType="vm:AppsViewModel">
@@ -13,7 +16,7 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding CanUninstall}">
           <Button Content="Désinstaller…" IsVisible="{Binding !Confirming}"
                   Command="{Binding $parent[UserControl].((vm:AppsViewModel)DataContext).UninstallCommand}" CommandParameter="{Binding}" />
-          <Button Classes="primary" Content="Confirmer la désinstallation" IsVisible="{Binding Confirming}"
+          <Button Classes="danger" Content="Confirmer la désinstallation" IsVisible="{Binding Confirming}"
                   Command="{Binding $parent[UserControl].((vm:AppsViewModel)DataContext).UninstallCommand}" CommandParameter="{Binding}" />
         </StackPanel>
       </Grid>
@@ -21,19 +24,24 @@
   </UserControl.Resources>
 
   <ScrollViewer>
-    <StackPanel Spacing="16">
+    <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
       <TextBlock Classes="h1" Text="Applications" />
-      <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Classes="lead" Margin="0,-8,0,4" Text="Gardez vos logiciels à jour et retirez ceux qui ne servent plus : moins de failles et plus de place." />
+      <c:Notice Text="{Binding Error}" />
+      <c:Notice Text="{Binding Message}" State="{x:Static s:Palette.InformationBrush}" />
 
       <Border Classes="card">
-        <StackPanel Spacing="10">
-          <TextBlock Classes="h2" Text="Mises à jour des logiciels" />
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="14">
+            <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Download}" /></Border>
+            <TextBlock Classes="h2" Text="Mettre à jour mes logiciels" VerticalAlignment="Center" />
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <Button Content="Chercher les mises à jour" Command="{Binding SearchUpgradesCommand}" IsEnabled="{Binding !Busy}" />
+            <Button Classes="primary" Content="Chercher les mises à jour" Classes.busy="{Binding SearchUpgradesCommand.IsRunning}" Command="{Binding SearchUpgradesCommand}" IsEnabled="{Binding !Busy}" />
             <ProgressBar IsIndeterminate="True" Width="120" IsVisible="{Binding Busy}" />
           </StackPanel>
           <TextBlock Text="{Binding UpgradesStatus}" Classes="muted" TextWrapping="Wrap" />
+          <v:TestFacts Text="Environ une minute. Rien n'est installé tant que vous n'avez pas cliqué sur « Mettre à jour »." />
           <ItemsControl ItemsSource="{Binding Upgrades}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:UpgradeItem">
@@ -53,10 +61,13 @@
       </Border>
 
       <Border Classes="card">
-        <StackPanel Spacing="10">
+        <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="h2" Text="Applications qui ne servent plus" />
-            <Button Grid.Column="1" Content="Actualiser" Command="{Binding ReloadCommand}" IsEnabled="{Binding !Busy}" />
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Apps}" /></Border>
+              <TextBlock Classes="h2" Text="Retirer ce qui ne sert plus" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Actualiser" Classes.busy="{Binding ReloadCommand.IsRunning}" Command="{Binding ReloadCommand}" IsEnabled="{Binding !Busy}" />
           </Grid>
           <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
           <TextBlock Classes="muted" TextWrapping="Wrap" Text="La date vient des traces de lancement que garde Windows. Les pilotes, composants de Windows et antivirus ne sont jamais proposés. La désinstallation passe par le désinstalleur du logiciel, qui demande ses propres confirmations." />
@@ -64,7 +75,7 @@
         </StackPanel>
       </Border>
 
-      <Expander Header="Autres applications installées" HorizontalAlignment="Stretch">
+      <Expander Header="Toutes les autres applications installées" HorizontalAlignment="Stretch">
         <ItemsControl ItemsSource="{Binding Others}" ItemTemplate="{StaticResource AppTemplate}" />
       </Expander>
     </StackPanel>

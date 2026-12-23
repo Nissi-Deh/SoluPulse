@@ -32,6 +32,29 @@ public static class Icons
     public static readonly Geometry Windows = Parse("M4 4 H11 V11 H4 Z M13 4 H20 V11 H13 Z M4 13 H11 V20 H4 Z M13 13 H20 V20 H13 Z");
     public static readonly Geometry Check = Parse("M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 M8.5 12 L11 14.5 L15.5 9.5");
 
+    public static readonly Geometry Information = Parse("M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 M12 11.5 V16 M12 8.2 V8.3");
+    public static readonly Geometry Critical = Parse("M8.7 4 H15.3 L20 8.7 V15.3 L15.3 20 H8.7 L4 15.3 V8.7 Z M12 8 V12.6 M12 15.8 V15.9");
+    public static readonly Geometry Unknown = Parse("M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 M9 12 H15");
+    public static readonly Geometry Close = Parse("M6 6 L18 18 M18 6 L6 18");
+    public static readonly Geometry ChevronRight = Parse("M9.5 5.5 L16 12 L9.5 18.5");
+    public static readonly Geometry Keyboard = Parse("M3 6 H21 V18 H3 Z M7 10 V10.1 M10.3 10 V10.1 M13.7 10 V10.1 M17 10 V10.1 M8 14 H16");
+    public static readonly Geometry Speaker = Parse("M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z M15.5 9 A4.5 4.5 0 0 1 15.5 15 M18 6.5 A8 8 0 0 1 18 17.5");
+    public static readonly Geometry Microphone = Parse("M9 6.5 A3 3 0 0 1 15 6.5 V11.5 A3 3 0 0 1 9 11.5 Z M5.5 11.5 A6.5 6.5 0 0 0 18.5 11.5 M12 18 V21");
+    public static readonly Geometry Camera = Parse("M3 7.5 H7.5 L9 5 H15 L16.5 7.5 H21 V19 H3 Z M8.5 13 A3.5 3.5 0 1 0 15.5 13 A3.5 3.5 0 1 0 8.5 13");
+    public static readonly Geometry Speed = Parse("M4.5 17 A8.5 8.5 0 1 1 19.5 17 M12 13 L15.5 8.5");
+    public static readonly Geometry Download = Parse("M12 4 V14.5 M7.5 10.5 L12 15 L16.5 10.5 M4.5 19.5 H19.5");
+    public static readonly Geometry Duration = Parse("M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 M12 7.5 V12 L15 14");
+    public static readonly Geometry Undo = Parse("M8.5 5 L4 9.5 L8.5 14 M4 9.5 H14.5 A5 5 0 0 1 14.5 19.5 H10");
+    public static readonly Geometry Lock = Parse("M5.5 11 H18.5 V20 H5.5 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11 M12 14.5 V16.5");
+
+    /// <summary>Icône d'un état (couleurs de <see cref="Palette"/>) : une forme différente par gravité.</summary>
+    public static Geometry ForState(Color state) =>
+        state == Palette.Ok ? Check
+        : state == Palette.Information ? Information
+        : state == Palette.Attention ? Alert
+        : state == Palette.Critique ? Critical
+        : Unknown;
+
     /// <summary>Icône d'un domaine du score de santé.</summary>
     public static Geometry ForDomain(string domain) => domain switch
     {

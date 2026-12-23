@@ -1,40 +1,57 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              x:Class="SoluPulse.Desktop.Views.JournalView"
              x:DataType="vm:JournalViewModel">
   <DockPanel>
-    <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,16">
-      <TextBlock Classes="h1" Text="Journal des corrections" />
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Chaque correction est inscrite ici avec la personne qui l'a validée. Les corrections annulables gardent un bouton « Annuler »." />
+    <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="8,4,28,16">
+      <TextBlock Classes="h1" Text="Corrections effectuées" />
+      <TextBlock Classes="lead"
+                 Text="Le journal de tout ce que SoluPulse a corrigé, avec la personne qui l'a validé. Si un résultat ne vous convient pas, cliquez sur « Annuler cette correction » quand le bouton est proposé." />
       <StackPanel Orientation="Horizontal" Spacing="12">
-        <Button Content="Vérifier l'intégrité du journal" Command="{Binding VerifyAuditCommand}" />
+        <Button Classes.busy="{Binding VerifyAuditCommand.IsRunning}" Command="{Binding VerifyAuditCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <v:IconView Data="{x:Static s:Icons.Shield}" />
+            <TextBlock Text="Vérifier l'intégrité du journal" />
+          </StackPanel>
+        </Button>
         <TextBlock Text="{Binding AuditStatus}" VerticalAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
-      <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      <TextBlock Classes="muted" Text="Aucune correction pour le moment." IsVisible="{Binding IsEmpty}" />
+      <TextBox Text="{Binding TechnicianCode}" PasswordChar="•" Watermark="Code du technicien, pour annuler une correction à risque" Width="380" HorizontalAlignment="Left" IsVisible="{Binding SimpleMode}" />
+      <c:Notice Text="{Binding Error}" />
+      <Border Classes="card" IsVisible="{Binding IsEmpty}">
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Journal}" /></Border>
+          <TextBlock Text="Aucune correction pour le moment. Elles apparaîtront ici dès que vous en validerez une dans « Problèmes à régler »." TextWrapping="Wrap" VerticalAlignment="Center" />
+        </StackPanel>
+      </Border>
     </StackPanel>
     <ScrollViewer>
-      <ItemsControl ItemsSource="{Binding Items}">
+      <ItemsControl ItemsSource="{Binding Items}" Margin="{StaticResource PageInset}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ExecutionItem">
             <Border Classes="card" Margin="0,0,0,10">
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="4">
                   <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Border Classes="badge" Background="{Binding StateBrush}">
-                      <TextBlock Text="{Binding StateLabel}" />
-                    </Border>
+                    <c:StateBadge State="{Binding StateBrush}" Text="{Binding StateLabel}" />
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
                   </StackPanel>
                   <TextBlock Text="{Binding Date}" Classes="muted" />
                   <TextBlock Text="{Binding ValidatedBy}" Classes="muted" />
                   <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
                 </StackPanel>
-                <Button Grid.Column="1" Content="Annuler cette correction" VerticalAlignment="Center" Margin="12,0,0,0"
+                <Button Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0"
                         IsVisible="{Binding CanUndo}"
-                        Command="{Binding $parent[UserControl].((vm:JournalViewModel)DataContext).UndoCommand}" CommandParameter="{Binding}" />
+                        Command="{Binding $parent[UserControl].((vm:JournalViewModel)DataContext).UndoCommand}" CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <v:IconView Data="{x:Static s:Icons.Undo}" />
+                    <TextBlock Text="Annuler cette correction" />
+                  </StackPanel>
+                </Button>
               </Grid>
             </Border>
           </DataTemplate>

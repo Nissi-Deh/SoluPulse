@@ -140,10 +140,10 @@ public sealed class DiagnosticRunner : IDisposable
     public async Task RunFullDiagnosticAsync(CancellationToken cancellationToken)
     {
         await _fullDiagnosticLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        _state.DiagnosticRunning = true;
-        _events.Publish(new AgentEvent { Kind = "etat", Status = await StatusAsync(cancellationToken).ConfigureAwait(false) });
         try
         {
+            _state.DiagnosticRunning = true;
+            _events.Publish(new AgentEvent { Kind = "etat", Status = await StatusAsync(cancellationToken).ConfigureAwait(false) });
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
             await Task.WhenAll(_collectors

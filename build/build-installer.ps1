@@ -3,15 +3,19 @@
     Construit l'installeur de SoluPulse : le MSI, puis l'installeur complet (.exe) qui ajoute PawnIO.
 
 .DESCRIPTION
-    1. Publie le service et l'application en mode autonome (runtime .NET embarqué, ENF-COMP-03).
+    1. Publie le service et l'application en mode autonome (runtime .NET embarqué).
     2. Produit les avis des composants tiers livrés (build/generer-avis-tiers.ps1).
-    3. Signe les exécutables et bibliothèques SoluPulse si un certificat est fourni (ENF-SEC-04).
+    3. Signe les exécutables et bibliothèques SoluPulse si un certificat est fourni.
     4. Construit le MSI avec WiX.
-    5. Récupère l'installeur officiel de PawnIO, vérifie sa signature Authenticode, et construit
-       l'installeur complet SoluPulse-Setup-<version>.exe (PawnIO + MSI).
+    5. Construit l'installeur complet SoluPulse-Setup-<version>.exe (PawnIO + MSI).
 
     PawnIO est cherché dans cet ordre : -PawnIOSetup, installer\redist\PawnIO_setup.exe, puis
-    téléchargement depuis -PawnIOUrl (GitHub). Sans PawnIO, seul le MSI est produit.
+    téléchargement sur GitHub. La version, l'adresse, l'empreinte et l'éditeur attendus sont fixés dans
+    build\pawnio.json, et contrôlés par build\verifier-pawnio.ps1 (qui explique comment changer de
+    version). Un fichier différent arrête toujours la construction.
+
+    Si PawnIO est introuvable, seul le MSI est produit, avec un avertissement. En publication
+    (-Publication, automatique pour une étiquette dans l'intégration continue), c'est une erreur.
 
     La signature utilise un certificat du magasin de l'utilisateur, désigné par son empreinte :
     -CertificateThumbprint ou variable d'environnement SOLUPULSE_SIGN_THUMBPRINT. Pour les tests et
@@ -27,9 +31,8 @@ param(
     [string]$CertificateThumbprint = $env:SOLUPULSE_SIGN_THUMBPRINT,
     [string]$TimestampUrl = "http://timestamp.digicert.com",
     [string]$PawnIOSetup,
-    [string]$PawnIOUrl = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe",
-    # Signataire attendu de PawnIO : relevé sur la version officielle (CN=namazso.eu, O=namazso, Debrecen, HU)
-    [string]$PawnIOSigner = "CN=namazso.eu"
+    # Publication d'une version : refuse de continuer sans l'installeur complet
+    [switch]$Publication = ($env:GITHUB_REF_TYPE -eq "tag")
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,39 +64,53 @@ function Invoke-Sign([string[]]$Files) {
     Invoke-Checked $signtool (@("sign", "/sha1", $CertificateThumbprint, "/fd", "SHA256", "/tr", $TimestampUrl, "/td", "SHA256") + $Files)
 }
 
-# Installeur PawnIO : fichier fourni, copie locale, ou téléchargement. Sa signature Authenticode doit
-# être valide et émise pour son auteur ; sinon il n'est pas embarqué.
+# Installeur PawnIO : fichier fourni, copie locale, ou téléchargement. Il n'est rendu qu'après contrôle ;
+# un téléchargement refusé n'est pas gardé.
 function Resolve-PawnIO {
-    $candidate = if ($PawnIOSetup) { $PawnIOSetup } else { Join-Path $redist "PawnIO_setup.exe" }
-    if (-not (Test-Path $candidate)) {
-        Write-Host "Téléchargement de PawnIO depuis $PawnIOUrl…"
-        New-Item -ItemType Directory -Force $redist | Out-Null
-        $candidate = Join-Path $redist "PawnIO_setup.exe"
-        for ($i = 1; $i -le 3 -and -not (Test-Path $candidate); $i++) {
+    $verifier = Join-Path $PSScriptRoot "verifier-pawnio.ps1"
+    $local = Join-Path $redist "PawnIO_setup.exe"
+    if ($PawnIOSetup) {
+        & $verifier -Fichier $PawnIOSetup
+        return (Resolve-Path -LiteralPath $PawnIOSetup).Path
+    }
+    if (Test-Path -LiteralPath $local) {
+        try { & $verifier -Fichier $local }
+        catch { throw "$($_.Exception.Message)`nSi ce fichier est une ancienne version, supprimez-le et relancez." }
+        return $local
+    }
+
+    $url = (Get-Content (Join-Path $PSScriptRoot "pawnio.json") -Raw -Encoding UTF8 | ConvertFrom-Json).url
+    $recu = Join-Path $redist "telechargement-PawnIO_setup.exe"
+    New-Item -ItemType Directory -Force $redist | Out-Null
+    try {
+        for ($i = 1; $i -le 3; $i++) {
+            Write-Host "Téléchargement de PawnIO depuis $url…"
             try {
-                Invoke-WebRequest -Uri $PawnIOUrl -OutFile $candidate -UseBasicParsing -TimeoutSec 120
+                Invoke-WebRequest -Uri $url -OutFile $recu -UseBasicParsing -TimeoutSec 120
+                break
             } catch {
-                Remove-Item $candidate -ErrorAction SilentlyContinue
+                Remove-Item $recu -ErrorAction SilentlyContinue
                 Write-Warning "Tentative $i : $($_.Exception.Message)"
-                Start-Sleep -Seconds 5
+                if ($i -lt 3) { Start-Sleep -Seconds 5 }
             }
         }
+        if (Test-Path -LiteralPath $recu) {
+            & $verifier -Fichier $recu
+            Move-Item -LiteralPath $recu -Destination $local
+            return $local
+        }
+    } finally {
+        Remove-Item $recu -ErrorAction SilentlyContinue
     }
 
-    if (-not (Test-Path $candidate)) {
-        Write-Warning "PawnIO indisponible (réseau bloqué ?). Déposez PawnIO_setup.exe dans installer\redist ou passez -PawnIOSetup."
-        return $null
-    }
-
-    $signature = Get-AuthenticodeSignature $candidate
-    if ($signature.Status -ne "Valid" -or ($PawnIOSigner -and $signature.SignerCertificate.Subject -notmatch [regex]::Escape($PawnIOSigner))) {
-        throw "Signature de PawnIO invalide ou inattendue : $($signature.Status), $($signature.SignerCertificate.Subject)"
-    }
-
-    $hash = (Get-FileHash $candidate -Algorithm SHA256).Hash
-    Write-Host "PawnIO vérifié : signé par $($signature.SignerCertificate.Subject), SHA-256 $hash"
-    return (Resolve-Path $candidate).Path
+    $aide = "PawnIO n'a pas pu être téléchargé (réseau bloqué ?). Téléchargez $url depuis un autre réseau, puis déposez-le dans installer\redist\PawnIO_setup.exe ou passez -PawnIOSetup."
+    if ($Publication) { throw "Publication arrêtée, l'installeur complet est obligatoire. $aide" }
+    Write-Warning "Seul le MSI sera produit, sans SoluPulse-Setup.exe. $aide"
+    return $null
 }
+
+# Avant la compilation, qui est longue : un PawnIO refusé ou absent se sait tout de suite.
+$pawnio = Resolve-PawnIO
 
 Remove-Item $artifacts -Recurse -Force -ErrorAction SilentlyContinue
 
@@ -124,7 +141,6 @@ $msi = Get-ChildItem $installerOut -Filter "*.msi" | Select-Object -First 1
 Invoke-Sign @($msi.FullName)
 Write-Host "MSI : $($msi.FullName) ($([math]::Round($msi.Length / 1MB, 1)) Mo)"
 
-$pawnio = Resolve-PawnIO
 if ($pawnio) {
     Write-Host "Construction de l'installeur complet (PawnIO + SoluPulse)…"
     Invoke-Checked dotnet @("build", (Join-Path $root "installer\bundle\SoluPulse.Bundle.wixproj"), "-c", $Configuration,

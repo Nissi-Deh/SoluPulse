@@ -21,7 +21,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 
 var agentOptions = builder.Configuration.GetSection(AgentOptions.Section).Get<AgentOptions>() ?? new AgentOptions();
 builder.Services.Configure<AgentOptions>(builder.Configuration.GetSection(AgentOptions.Section));
-AccessControl.ProtectDataDirectory(agentOptions.DataDirectory);
+var setAside = AccessControl.ProtectDataDirectory(agentOptions.DataDirectory);
 
 // Journaux techniques en rotation : 10 Mo par fichier, 5 fichiers (ENF-MAIN-04).
 builder.Services.AddSerilog(logger => logger
@@ -80,7 +80,8 @@ builder.Services.AddSingleton(_ => new ActionCatalog(WindowsPlatform.Actions()))
 builder.Services.AddSingleton<RestorePointService>();
 builder.Services.AddSingleton<IRestorePointService>(sp => sp.GetRequiredService<RestorePointService>());
 builder.Services.AddSingleton<IAlertVerifier, AlertVerifier>();
-builder.Services.AddSingleton<CorrectionExecutor>();
+builder.Services.AddSingleton<DiskActivity>();
+builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CorrectionExecutor>(sp, sp.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping));
 
 builder.Services.AddSingleton<AgentState>();
 builder.Services.AddSingleton<EventHub>();
@@ -108,6 +109,11 @@ app.MapGrpcService<AgentGrpcService>();
 
 var log = app.Services.GetRequiredService<ILogger<Program>>();
 var options = app.Services.GetRequiredService<IOptions<AgentOptions>>().Value;
+foreach (var path in setAside)
+{
+    log.LogWarning("Mis de côté, car créé par un autre compte que SYSTEM ou les administrateurs : {Path}", path);
+}
+
 if (!options.RequireTrustedClient)
 {
     log.LogWarning("Mode développement : le client du canal nommé n'est pas vérifié.");

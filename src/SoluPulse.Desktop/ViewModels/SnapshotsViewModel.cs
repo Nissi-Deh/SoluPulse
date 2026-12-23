@@ -44,7 +44,7 @@ public sealed partial class SnapshotsViewModel(AgentClient client, MainViewModel
     private const string EnableProtectionAction = "ACT-SYS-RESTORE-ON";
     private bool _applying;
 
-    public override string Title => "Captures du système";
+    public override string Title => "Revenir en arrière";
 
     public ObservableCollection<SnapshotItem> Items { get; } = [];
 

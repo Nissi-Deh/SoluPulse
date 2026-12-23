@@ -107,6 +107,29 @@ public sealed class HardwareSensorsCollector(TimeProvider timeProvider) : IColle
                     });
                 }
 
+                _manufacturer ??= Manufacturer();
+                if (fans == 0 && _manufacturer == "HP")
+                {
+                    var readings = HpSensors.Read();
+                    foreach (var fan in readings.Where(r => r.IsFan))
+                    {
+                        result.Add(HpSensors.FanMetric(fan.Name), fan.Value, "tr/min");
+                        fans++;
+                    }
+
+                    if (readings.Count > 0)
+                    {
+                        table.Add(new
+                        {
+                            Composant = "Refroidissement (BIOS HP)",
+                            Type = TypeLabel(HardwareType.Cooler),
+                            Capteurs = readings
+                                .Select(r => new { Nom = HpSensors.Label(r.Name), Mesure = SensorLabel(r.IsFan ? SensorType.Fan : SensorType.Temperature), Valeur = r.Value, Unite = Unit(r.IsFan ? SensorType.Fan : SensorType.Temperature) })
+                                .ToList(),
+                        });
+                    }
+                }
+
                 if (_runs++ % SnapshotEvery == 0)
                 {
                     result.Snapshot("capteurs", table);
@@ -134,7 +157,7 @@ public sealed class HardwareSensorsCollector(TimeProvider timeProvider) : IColle
                 if (fans == 0)
                 {
                     var portable = computer.Hardware.Any(h => h.HardwareType == HardwareType.Battery);
-                    result.Issue("ventilateurs", FanMessage(_manufacturer ??= Manufacturer(), portable, cpuTemperatures.Count > 0));
+                    result.Issue("ventilateurs", FanMessage(_manufacturer, portable, cpuTemperatures.Count > 0));
                 }
             }
         });

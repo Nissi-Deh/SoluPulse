@@ -1,58 +1,97 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+        xmlns:v="using:SoluPulse.Desktop.Views"
+        xmlns:s="using:SoluPulse.Desktop.Services"
         xmlns:c="using:SoluPulse.Contracts"
+        xmlns:ui="using:SoluPulse.Desktop.Controls"
         x:Class="SoluPulse.Desktop.Views.CorrectionWindow"
         x:DataType="vm:CorrectionViewModel"
         Title="SoluPulse — Fiche de correction"
         Icon="avares://SoluPulse.Desktop/Assets/solupulse.ico"
-        Width="600" SizeToContent="Height" MaxHeight="760" CanResize="False"
+        Width="620" SizeToContent="Height" MaxHeight="780" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource PageBackground}">
-  <DockPanel Margin="24">
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12" Margin="0,18,0,0">
-      <Button Content="Ne rien faire" Command="{Binding CloseCommand}" IsVisible="{Binding !Finished}" IsEnabled="{Binding !Running}" />
-      <Button Classes="primary" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" IsVisible="{Binding !Finished}" />
-      <Button Classes="primary" Content="Fermer" Command="{Binding CloseCommand}" IsVisible="{Binding Finished}" />
-    </StackPanel>
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="28,16">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+        <Button Content="Ne rien faire" Command="{Binding CloseCommand}" IsVisible="{Binding !Finished}" IsEnabled="{Binding !Running}" />
+        <Button Classes="primary" Classes.busy="{Binding Running}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" IsVisible="{Binding !Finished}" />
+        <Button Classes="primary" Content="Fermer" Command="{Binding CloseCommand}" IsVisible="{Binding Finished}" />
+      </StackPanel>
+    </Border>
 
     <ScrollViewer>
-      <StackPanel Spacing="14">
-        <TextBlock Classes="h2" Text="{Binding Title}" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+      <StackPanel Spacing="16" Margin="28,24,28,26">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" FontSize="25" Text="{Binding Title}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Description}" TextWrapping="Wrap" LineHeight="21" />
+        </StackPanel>
 
-        <Border Classes="card" Padding="16">
+        <Border Classes="card" Padding="20,16">
           <StackPanel Spacing="6">
-            <TextBlock Text="Ce qui va être fait" FontWeight="SemiBold" />
+            <TextBlock Classes="label" Text="Ce qui va être fait" />
             <ItemsControl ItemsSource="{Binding Steps}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="x:String">
-                  <TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" />
+                  <v:BulletLine Text="{Binding}" />
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
         </Border>
 
-        <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto" >
-          <TextBlock Grid.Row="0" Text="Niveau de risque" FontWeight="SemiBold" Margin="0,0,0,6" />
-          <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding RiskText}" TextWrapping="Wrap" />
-          <TextBlock Grid.Row="1" Text="Durée estimée" FontWeight="SemiBold" Margin="0,0,0,6" />
-          <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DurationText}" />
-          <TextBlock Grid.Row="2" Text="Redémarrage" FontWeight="SemiBold" Margin="0,0,0,6" />
-          <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding RebootText}" />
-          <TextBlock Grid.Row="3" Text="Annulable" FontWeight="SemiBold" />
-          <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ReversibleText}" TextWrapping="Wrap" />
-        </Grid>
-        <TextBlock Text="{Binding RestorePointText}" IsVisible="{Binding HasRestorePoint}" TextWrapping="Wrap" FontWeight="SemiBold" />
+        <!-- Les quatre réponses qu'on cherche avant de valider. -->
+        <UniformGrid Columns="2" Margin="0,0,-10,-10">
+          <Border Classes="card fact">
+            <Grid ColumnDefinitions="30,*">
+              <v:IconView Data="{x:Static s:Icons.Shield}" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Classes="label" Text="Niveau de risque" />
+                <TextBlock Text="{Binding RiskText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Classes="card fact">
+            <Grid ColumnDefinitions="30,*">
+              <v:IconView Data="{x:Static s:Icons.Duration}" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Classes="label" Text="Durée estimée" />
+                <TextBlock Text="{Binding DurationText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Classes="card fact">
+            <Grid ColumnDefinitions="30,*">
+              <v:IconView Data="{x:Static s:Icons.Refresh}" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Classes="label" Text="Redémarrage" />
+                <TextBlock Text="{Binding RebootText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Classes="card fact">
+            <Grid ColumnDefinitions="30,*">
+              <v:IconView Data="{x:Static s:Icons.Undo}" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Classes="label" Text="Annulable" />
+                <TextBlock Text="{Binding ReversibleText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </UniformGrid>
+        <ui:Notice Text="{Binding RestorePointText}" State="{x:Static s:Palette.InformationBrush}" />
 
-        <Border Classes="card" Padding="16" IsVisible="{Binding Locked}">
-          <StackPanel Spacing="8">
-            <TextBlock Text="Réservé au technicien" FontWeight="SemiBold" />
+        <Border Classes="card" Padding="20,16" IsVisible="{Binding Locked}">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <v:IconView Data="{x:Static s:Icons.Lock}" Width="20" Height="20" Foreground="{DynamicResource Accent}" />
+              <TextBlock Text="Réservé au technicien" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
             <TextBlock TextWrapping="Wrap" Text="Ce PC est en mode simplifié : les corrections qui modifient Windows avec un risque ne peuvent être lancées que par le technicien. Demandez-lui de saisir son code." />
             <StackPanel Orientation="Horizontal" Spacing="10">
               <TextBox Text="{Binding TechnicianCode}" PasswordChar="•" Watermark="Code du technicien" Width="200" />
-              <Button Content="Déverrouiller" Command="{Binding UnlockCommand}" />
+              <Button Content="Déverrouiller" Classes.busy="{Binding UnlockCommand.IsRunning}" Command="{Binding UnlockCommand}" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -60,7 +99,7 @@
         <ItemsControl ItemsSource="{Binding Parameters}" IsVisible="{Binding HasParameters}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ParameterItem">
-              <StackPanel Spacing="4" Margin="0,0,0,10">
+              <StackPanel Spacing="6" Margin="0,0,0,10">
                 <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
                 <ComboBox IsVisible="{Binding IsSingle}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" PlaceholderText="Choisir…">
                   <ComboBox.ItemTemplate>
@@ -73,7 +112,7 @@
                   </ComboBox.ItemTemplate>
                 </ComboBox>
                 <StackPanel IsVisible="{Binding IsMulti}" Spacing="6">
-                  <Border Classes="card" Padding="10,6" MaxHeight="300">
+                  <Border Classes="card" Padding="14,8" MaxHeight="300">
                     <ScrollViewer>
                       <ItemsControl ItemsSource="{Binding Options}">
                         <ItemsControl.ItemTemplate>
@@ -97,17 +136,17 @@
         </ItemsControl>
 
         <TextBlock Text="{Binding Estimate}" IsVisible="{Binding Estimate, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" TextWrapping="Wrap" />
-        <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <ui:Notice Text="{Binding Error}" />
 
-        <StackPanel IsVisible="{Binding Running}" Spacing="4">
-          <ProgressBar IsIndeterminate="True" Height="6" />
+        <StackPanel IsVisible="{Binding Running}" Spacing="6">
+          <ProgressBar IsIndeterminate="True" Height="34" />
           <TextBlock Classes="muted" Text="Correction en cours. Vous pouvez continuer à utiliser votre PC." />
         </StackPanel>
 
-        <Border Classes="card" IsVisible="{Binding Finished}">
-          <StackPanel Spacing="6">
-            <TextBlock FontWeight="SemiBold" Text="Correction terminée" IsVisible="{Binding Success}" />
-            <TextBlock FontWeight="SemiBold" Text="La correction n'a pas abouti" IsVisible="{Binding !Success}" />
+        <Border Classes="card appear" Padding="20,16" IsVisible="{Binding Finished}">
+          <StackPanel Spacing="8">
+            <ui:StateBadge State="{x:Static s:Palette.OkBrush}" Text="Correction terminée" IsVisible="{Binding Success}" />
+            <ui:StateBadge State="{x:Static s:Palette.CritiqueBrush}" Text="La correction n'a pas abouti" IsVisible="{Binding !Success}" />
             <TextBlock Text="{Binding ResultMessage}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>

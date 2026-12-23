@@ -25,7 +25,7 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
         _poll.Tick += async (_, _) => await PollTestsAsync();
     }
 
-    public override string Title => "Disques branchés";
+    public override string Title => "Disques et clés USB";
 
     public ObservableCollection<DiskCard> Disks { get; } = [];
 
@@ -69,12 +69,12 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
             throw new InvalidOperationException("Choisissez d'abord un volume du disque.");
         }
 
-        ApplyTests(await _client.Api.StartDiskTestAsync(new DiskTestRequest { Disk = card.Number, Kind = button.Kind, Volume = volume ?? "" }));
+        ApplyTests(await _client.Api.StartDiskTestAsync(new DiskTestRequest { Disk = card.Number, Fingerprint = card.Fingerprint, Kind = button.Kind, Volume = volume ?? "" }));
     });
 
     [RelayCommand]
     private Task CancelTestAsync(DiskCard card) => RunAsync(async () =>
-        ApplyTests(await _client.Api.CancelDiskTestAsync(new DiskTestRequest { Disk = card.Number })));
+        ApplyTests(await _client.Api.CancelDiskTestAsync(new DiskTestRequest { Disk = card.Number, Fingerprint = card.Fingerprint })));
 
     [RelayCommand]
     private async Task AnalyzeAsync(VolumeRow volume)
@@ -132,7 +132,7 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
     {
         foreach (var card in Disks)
         {
-            card.Apply(tests.Tests.FirstOrDefault(t => t.Disk == card.Number));
+            card.Apply(tests.Tests.FirstOrDefault(t => t.Fingerprint == card.Fingerprint));
         }
 
         if (tests.Tests.Any(t => t.State == DiskTestState.EnCours))
@@ -184,6 +184,7 @@ public sealed partial class DiskCard : ObservableObject
     public DiskCard(ExternalDiskInfo disk)
     {
         Number = disk.Number;
+        Fingerprint = disk.Fingerprint;
         Title = disk.Model;
         Subtitle = $"{ExternalDisksViewModel.Size(disk.Size)} · {disk.Media} · {disk.Bus}" + (disk.Serial.Length > 0 ? $" · n° {disk.Serial}" : "");
         HealthLabel = ExternalDisksViewModel.VerdictLabel(disk.Health);
@@ -207,6 +208,8 @@ public sealed partial class DiskCard : ObservableObject
     }
 
     public int Number { get; }
+
+    public string Fingerprint { get; }
 
     public string Title { get; }
 

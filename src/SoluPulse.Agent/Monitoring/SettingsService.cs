@@ -64,13 +64,23 @@ public sealed class SettingsService(SettingsStore store, NetworkProbeOptions net
     /// <summary>Active le mode simplifié avec un nouveau code (haché), ou le désactive et efface le code.</summary>
     public async Task SetSimpleModeAsync(bool enabled, string? technicianCodeHash, CancellationToken cancellationToken = default)
     {
-        await store.SetAsync(new Dictionary<string, string?>(StringComparer.Ordinal)
+        // Une vérification en cours ne doit pas réécrire son compteur d'erreurs après la remise à zéro.
+        await _technicianGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            [SimpleModeKey] = enabled ? "true" : "false",
-            [TechnicianCodeKey] = enabled ? technicianCodeHash : null,
-            [TechnicianFailuresKey] = null,
-            [TechnicianLockedKey] = null,
-        }, cancellationToken).ConfigureAwait(false);
+            await store.SetAsync(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [SimpleModeKey] = enabled ? "true" : "false",
+                [TechnicianCodeKey] = enabled ? technicianCodeHash : null,
+                [TechnicianFailuresKey] = null,
+                [TechnicianLockedKey] = null,
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _technicianGate.Release();
+        }
+
         await GetAsync(cancellationToken).ConfigureAwait(false);
     }
 
