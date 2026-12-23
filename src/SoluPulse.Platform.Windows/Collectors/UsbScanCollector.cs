@@ -1,5 +1,6 @@
 using System.Text;
 using SoluPulse.Core.Collection;
+using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Platform.Windows.Collectors;
 
@@ -56,6 +57,7 @@ public sealed class UsbScanCollector(TimeProvider timeProvider) : ICollector
 
 public static class UsbThreats
 {
+    private const int MaxFileSize = 65_536;
     private static readonly string[] ScriptExtensions = [".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".bat", ".cmd", ".ps1", ".hta", ".scr", ".pif"];
     private static readonly string[] ShortcutPayloads = ["cmd.exe", "%comspec%", "wscript", "cscript", "rundll32", "powershell", "mshta", "regsvr32", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".bat"];
     private static readonly string[] SystemFolders = ["System Volume Information", "$RECYCLE.BIN", "RECYCLER", "Recycled"];
@@ -125,7 +127,7 @@ public static class UsbThreats
     }
 
     /// <summary>Le raccourci désigne un interpréteur ou un script : on cherche ces noms dans le fichier, en ASCII et en UTF-16.</summary>
-    internal static bool LaunchesScript(FileInfo shortcut) => shortcut.Length <= 65_536 && ContainsPayload(File.ReadAllBytes(shortcut.FullName));
+    internal static bool LaunchesScript(FileInfo shortcut) => SafeFiles.Read(shortcut.FullName, MaxFileSize) is { } bytes && ContainsPayload(bytes);
 
     internal static bool ContainsPayload(byte[] bytes)
     {
@@ -139,12 +141,12 @@ public static class UsbThreats
     /// </summary>
     private static bool LaunchesHiddenOrScript(FileInfo autorun, IReadOnlyList<FileInfo> files)
     {
-        if (autorun.Length > 65_536)
+        if (SafeFiles.Read(autorun.FullName, MaxFileSize) is not { } bytes)
         {
             return false;
         }
 
-        foreach (var line in File.ReadAllLines(autorun.FullName).Select(l => l.Trim()))
+        foreach (var line in Encoding.Latin1.GetString(bytes).Split('\n').Select(l => l.Trim()))
         {
             var separator = line.IndexOf('=');
             var key = separator > 0 ? line[..separator].Trim().ToLowerInvariant() : "";

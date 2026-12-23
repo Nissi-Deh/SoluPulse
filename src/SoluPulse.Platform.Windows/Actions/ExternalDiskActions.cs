@@ -55,6 +55,28 @@ internal static partial class ExternalTargets
             : throw new ActionParameterException($"Aucun Windows trouvé sur {letter} : le disque a peut-être été débranché.");
     }
 
+    /// <summary>Ce qui désigne ce Windows sans ambiguïté, à garder dans une sauvegarde : la lettre peut passer à un autre disque.</summary>
+    public static DiskIdentity Identify(ExternalDisk disk, DiskVolume volume, DiskVolume? boot = null) =>
+        volume.VolumePath is { Length: > 0 } path
+            ? new DiskIdentity(path, disk.Serial, boot?.VolumePath)
+            : throw new ActionParameterException($"Le disque {volume.Letter} n'a pas pu être identifié : rien n'a été modifié.");
+
+    /// <summary>Arrête l'opération si le disque branché n'est pas celui de la sauvegarde.</summary>
+    public static void RequireSame(DiskIdentity? saved, DiskIdentity current)
+    {
+        if (saved is null)
+        {
+            throw new ActionParameterException("Cette sauvegarde date d'une version précédente, qui ne notait pas de quel disque il s'agissait : par sécurité, elle ne peut pas être remise en place. Rien n'a été modifié.");
+        }
+
+        if (!string.Equals(saved.Volume, current.Volume, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(saved.Boot, current.Boot, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(saved.Serial, current.Serial, StringComparison.Ordinal))
+        {
+            throw new ActionParameterException("Le disque branché n'est pas celui de la sauvegarde : rien n'a été modifié. Branchez le bon disque, puis réessayez.");
+        }
+    }
+
     public static bool SameBuildAsThisPc(string version) =>
         version.Split('.') is { Length: >= 3 } parts
         && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var build)
@@ -63,6 +85,11 @@ internal static partial class ExternalTargets
     [GeneratedRegex(@"^[A-Z]:oem\d{1,4}\.inf$", RegexOptions.CultureInvariant)]
     public static partial Regex DriverValue();
 }
+
+/// <param name="Volume">Identifiant du volume de Windows (\\?\Volume{…}\).</param>
+/// <param name="Serial">Numéro de série du disque ; vide si son boîtier ne le donne pas.</param>
+/// <param name="Boot">Identifiant du volume de démarrage, pour une réparation du démarrage.</param>
+internal sealed record DiskIdentity(string Volume, string Serial, string? Boot = null);
 
 /// <summary>Répare le système de fichiers d'un disque branché (chkdsk /f) : clé, disque externe ou disque d'un autre PC.</summary>
 public sealed class RepairExternalFileSystemAction : SystemActionBase, IActionParameterChoices
@@ -196,7 +223,7 @@ public sealed class RevertOfflinePendingAction : OfflineWindowsAction
         TouchesSystem: false);
 
     protected override Func<DiskVolume, bool> Filter =>
-        v => File.Exists(Path.Combine(v.Letter + @"\", "Windows", "WinSxS", "pending.xml"));
+        v => LocalPaths.IsFile(Path.Combine(v.Letter + @"\", "Windows", "WinSxS", "pending.xml"));
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
@@ -214,6 +241,9 @@ public sealed class RevertOfflinePendingAction : OfflineWindowsAction
 /// </summary>
 public sealed class RepairOfflineBootAction : OfflineWindowsAction
 {
+    /// <summary>Une configuration de démarrage pèse moins de 1 Mo ; elle est gardée dans la base de SoluPulse.</summary>
+    internal const int MaxBcdSize = 16 << 20;
+
     public override ActionDescriptor Descriptor { get; } = new(
         ActionIds.RepairOfflineBoot, ExternalTargets.Family,
         "Réparer le démarrage d'un Windows qui ne démarre plus",
@@ -236,9 +266,8 @@ public sealed class RepairOfflineBootAction : OfflineWindowsAction
     {
         var (disk, volume) = ExternalTargets.RequireWindows(Letter(context));
         var target = BootTarget(disk, volume);
-        var bcd = BcdPath(target);
-        var bytes = bcd is not null && File.Exists(bcd) ? File.ReadAllBytes(bcd) : null;
-        return Task.FromResult<string?>(JsonSerializer.Serialize(new Backup(bcd, bytes is null ? null : Convert.ToBase64String(bytes))));
+        var identity = ExternalTargets.Identify(disk, volume, target.Volume);
+        return Task.FromResult<string?>(JsonSerializer.Serialize(Save(target.Volume.VolumePath!, target.Firmware, identity)));
     }
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
@@ -246,18 +275,21 @@ public sealed class RepairOfflineBootAction : OfflineWindowsAction
         var letter = Letter(context);
         var (disk, volume) = ExternalTargets.RequireWindows(letter);
         var target = BootTarget(disk, volume);
-        var temporary = target.Volume.Letter.Length == 0 ? FreeLetter() : null;
-        if (temporary is not null)
-        {
-            var mount = await SystemTools.RunAsync("mountvol.exe", [temporary, target.Volume.VolumePath!], TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
-            if (!mount.Succeeded)
-            {
-                return ActionOutcome.Failed($"Impossible d'accéder à la partition de démarrage (code {mount.ExitCode}).");
-            }
-        }
 
+        // Entre la sauvegarde et la réparation, un autre disque a pu prendre cette lettre.
+        ExternalTargets.RequireSame(Read(context.Backup ?? "null")?.Identity, ExternalTargets.Identify(disk, volume, target.Volume));
+        var temporary = target.Volume.Letter.Length == 0 ? FreeLetter() : null;
         try
         {
+            if (temporary is not null)
+            {
+                var mount = await SystemTools.RunAsync("mountvol.exe", [temporary, target.Volume.VolumePath!], TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
+                if (!mount.Succeeded)
+                {
+                    return ActionOutcome.Failed($"Impossible d'accéder à la partition de démarrage (code {mount.ExitCode}).");
+                }
+            }
+
             var system = temporary ?? target.Volume.Letter;
             var result = await SystemTools.RunAsync("bcdboot.exe", [$"{letter}\\Windows", "/s", system, "/f", target.Firmware], TimeSpan.FromMinutes(5), cancellationToken).ConfigureAwait(false);
             return result.Succeeded
@@ -275,15 +307,49 @@ public sealed class RepairOfflineBootAction : OfflineWindowsAction
 
     public override Task<ActionOutcome> UndoAsync(ActionContext context, string backup, CancellationToken cancellationToken)
     {
-        var saved = JsonSerializer.Deserialize<Backup>(backup) ?? throw new InvalidDataException("Sauvegarde illisible.");
-        if (saved.Path is null || saved.Content is null)
+        var saved = Read(backup) ?? throw new InvalidDataException("Sauvegarde illisible.");
+        var (disk, volume) = ExternalTargets.RequireWindows(Letter(context));
+        var target = BootTarget(disk, volume);
+        return Task.FromResult(Restore(saved, target.Volume.VolumePath!, target.Firmware, ExternalTargets.Identify(disk, volume, target.Volume)));
+    }
+
+    /// <summary>
+    /// Lit la configuration de démarrage actuelle. Si elle existe sans être lisible, la réparation s'arrête :
+    /// elle ne pourrait pas être annulée.
+    /// </summary>
+    /// <param name="root">Racine de la partition de démarrage, par son identifiant et non par sa lettre.</param>
+    internal static Backup Save(string root, string firmware, DiskIdentity identity)
+    {
+        var bcd = BcdPath(root, firmware);
+        var bytes = SafeFiles.Read(bcd, MaxBcdSize);
+        return bytes is not null || !File.Exists(bcd)
+            ? new Backup(bytes is null ? null : Convert.ToBase64String(bytes), identity)
+            : throw new IOException("La configuration de démarrage actuelle n'a pas pu être sauvegardée (illisible, trop grosse ou remplacée par un lien) : rien n'a été modifié.");
+    }
+
+    /// <summary>
+    /// Remet la configuration sur le disque d'où elle vient. L'emplacement est recalculé à partir du disque
+    /// branché, jamais repris de la sauvegarde.
+    /// </summary>
+    internal static ActionOutcome Restore(Backup saved, string root, string firmware, DiskIdentity current)
+    {
+        ExternalTargets.RequireSame(saved.Identity, current);
+        if (saved.Content is null)
         {
-            return Task.FromResult(ActionOutcome.Failed("Il n'y avait pas de configuration de démarrage avant la réparation : rien à remettre."));
+            return ActionOutcome.Failed("Il n'y avait pas de configuration de démarrage avant la réparation : rien à remettre.");
         }
 
-        File.WriteAllBytes(saved.Path, Convert.FromBase64String(saved.Content));
-        return Task.FromResult(ActionOutcome.Ok("Configuration de démarrage précédente remise en place."));
+        var content = Convert.FromBase64String(saved.Content);
+        if (content.Length is 0 or > MaxBcdSize)
+        {
+            throw new InvalidDataException("Sauvegarde illisible.");
+        }
+
+        SafeFiles.Write(BcdPath(root, firmware), content);
+        return ActionOutcome.Ok("Configuration de démarrage précédente remise en place.");
     }
+
+    private static Backup? Read(string backup) => JsonSerializer.Deserialize<Backup>(backup);
 
     private static (DiskVolume Volume, string Firmware) BootTarget(ExternalDisk disk, DiskVolume windows)
     {
@@ -298,13 +364,9 @@ public sealed class RepairOfflineBootAction : OfflineWindowsAction
         return (reserved ?? windows, "BIOS");
     }
 
-    private static string? BcdPath((DiskVolume Volume, string Firmware) target)
-    {
-        var root = target.Volume.Letter.Length > 0 ? target.Volume.Letter + @"\" : target.Volume.VolumePath;
-        return root is null ? null : target.Firmware == "UEFI"
-            ? Path.Combine(root, "EFI", "Microsoft", "Boot", "BCD")
-            : Path.Combine(root, "Boot", "BCD");
-    }
+    internal static string BcdPath(string root, string firmware) => firmware == "UEFI"
+        ? Path.Combine(root, "EFI", "Microsoft", "Boot", "BCD")
+        : Path.Combine(root, "Boot", "BCD");
 
     private static string FreeLetter()
     {
@@ -320,7 +382,7 @@ public sealed class RepairOfflineBootAction : OfflineWindowsAction
         throw new InvalidOperationException("Aucune lettre de lecteur libre.");
     }
 
-    private sealed record Backup(string? Path, string? Content);
+    internal sealed record Backup(string? Content, DiskIdentity? Identity = null);
 }
 
 /// <summary>
@@ -356,26 +418,27 @@ public sealed class RemoveOfflineDriverAction : SystemActionBase, IActionParamet
 
     public override Task<string?> BackupAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var (letter, driver) = Find(context);
+        var (letter, driver, identity) = Find(context);
         if (OfflineWindows.DriverStoreFolder(letter, driver) is not { } source)
         {
             return Task.FromResult<string?>(null);
         }
 
         var destination = Path.Combine(BackupRoot, Guid.NewGuid().ToString("N"));
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target);
-        }
-
-        return Task.FromResult<string?>(JsonSerializer.Serialize(new Backup(letter, Path.Combine(destination, driver.OriginalName))));
+        OfflineWindows.CopyDriver(source, destination, new DriveInfo(Path.GetPathRoot(destination)!).AvailableFreeSpace);
+        return Task.FromResult<string?>(JsonSerializer.Serialize(new Backup(letter, Path.Combine(destination, driver.OriginalName), identity)));
     }
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var (letter, driver) = Find(context);
+        var (letter, driver, identity) = Find(context);
+
+        // Sans sauvegarde (pilote absent du magasin), il n'y a rien à comparer : le pilote vient d'être retrouvé.
+        if (context.Backup is { } backup)
+        {
+            ExternalTargets.RequireSame(JsonSerializer.Deserialize<Backup>(backup)?.Identity, identity);
+        }
+
         var result = await SystemTools.RunAsync("dism.exe", [$"/Image:{letter}\\", "/Remove-Driver", $"/Driver:{driver.PublishedName}", $"/ScratchDir:{ExternalTargets.ScratchDirectory}"], TimeSpan.FromMinutes(30), cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok($"Pilote {driver.Provider} ({driver.OriginalName}) retiré du Windows sur {letter}. Remettez le disque dans son PC et démarrez-le.")
@@ -385,14 +448,20 @@ public sealed class RemoveOfflineDriverAction : SystemActionBase, IActionParamet
     public override async Task<ActionOutcome> UndoAsync(ActionContext context, string backup, CancellationToken cancellationToken)
     {
         var saved = JsonSerializer.Deserialize<Backup>(backup) ?? throw new InvalidDataException("Sauvegarde illisible.");
-        ExternalTargets.RequireWindows(saved.Letter);
+        var (disk, volume) = ExternalTargets.RequireWindows(saved.Letter);
+        ExternalTargets.RequireSame(saved.Identity, ExternalTargets.Identify(disk, volume));
+        if (!MoveUserFolderAction.IsInside(saved.Inf, BackupRoot) || !LocalPaths.IsFile(saved.Inf))
+        {
+            return ActionOutcome.Failed("La copie du pilote n'est plus sur ce PC : réinstallez-le depuis le site du fabricant.");
+        }
+
         var result = await SystemTools.RunAsync("dism.exe", [$"/Image:{saved.Letter}\\", "/Add-Driver", $"/Driver:{saved.Inf}", $"/ScratchDir:{ExternalTargets.ScratchDirectory}"], TimeSpan.FromMinutes(30), cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok($"Pilote remis sur le Windows de {saved.Letter}.")
             : ActionOutcome.Failed($"Le pilote n'a pas pu être remis (code {result.ExitCode}).");
     }
 
-    private static (string Letter, OfflineDriver Driver) Find(ActionContext context)
+    private static (string Letter, OfflineDriver Driver, DiskIdentity Identity) Find(ActionContext context)
     {
         var value = context.Get(ExternalTargets.DriverParameter);
         if (!ExternalTargets.DriverValue().IsMatch(value))
@@ -401,13 +470,13 @@ public sealed class RemoveOfflineDriverAction : SystemActionBase, IActionParamet
         }
 
         var letter = value[..2];
-        ExternalTargets.RequireWindows(letter);
+        var (disk, volume) = ExternalTargets.RequireWindows(letter);
         var driver = OfflineWindows.Drivers(letter).FirstOrDefault(d => string.Equals(d.PublishedName, value[2..], StringComparison.OrdinalIgnoreCase))
             ?? throw new ActionParameterException("Ce pilote n'est plus sur ce Windows.");
-        return (letter, driver);
+        return (letter, driver, ExternalTargets.Identify(disk, volume));
     }
 
-    private sealed record Backup(string Letter, string Inf);
+    private sealed record Backup(string Letter, string Inf, DiskIdentity? Identity = null);
 }
 
 /// <summary>Recommandations pour un disque branché : récupérer les fichiers, déverrouiller BitLocker.</summary>

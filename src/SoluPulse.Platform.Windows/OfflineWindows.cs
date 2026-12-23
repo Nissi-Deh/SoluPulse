@@ -2,9 +2,12 @@ using System.Buffers.Binary;
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
 using System.Text;
+using System.Xml;
 using System.Xml.Linq;
 using SoluPulse.Core.Corrections;
+using SoluPulse.Platform.Windows.Actions;
 using SoluPulse.Platform.Windows.Collectors;
+using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Platform.Windows;
 
@@ -32,9 +35,22 @@ public sealed record OfflineReport(
 /// Diagnostic d'un Windows installé sur un disque branché (retiré d'un PC qui ne démarre plus) :
 /// on lit ses journaux, ses fichiers de vidage et ses dossiers, sans rien y modifier.
 /// </summary>
+/// <remarks>
+/// Rien de ce qui vient de ce disque n'est sûr : tailles et nombres sont limités, les liens ignorés, et un
+/// élément illisible ne fait pas perdre le reste du diagnostic.
+/// </remarks>
 public static class OfflineWindows
 {
     private const int MaxEvents = 400;
+    private const long MaxJournal = 512L << 20;
+    private const int MaxInf = 8 << 20;
+    private const long MaxInfTotal = 256L << 20;
+    private const int MaxDrivers = 2000;
+    private const int MaxDriverFolders = 200;
+    private const int MaxDriverFiles = 5000;
+    private const long MaxDriverSize = 4L << 30;
+    private const int MaxDumps = 500;
+    private const int MaxName = 100;
 
     public static OfflineReport Analyze(string letter, string? efiVolumePath)
     {
@@ -45,7 +61,7 @@ public static class OfflineWindows
         var details = new List<(string, string)> { ("Système", ExternalDisks.WindowsName(version)) };
 
         var system = Path.Combine(windows, "System32", "winevt", "Logs", "System.evtx");
-        var events = File.Exists(system) ? ReadEvents(system) : [];
+        var events = LocalPaths.IsFile(system) && new FileInfo(system).Length <= MaxJournal ? ReadEvents(system) : [];
         var lastRun = events.Count > 0 ? events.Max(e => e.When) : (DateTime?)null;
         if (lastRun is { } last)
         {
@@ -125,46 +141,102 @@ public static class OfflineWindows
     public static IReadOnlyList<OfflineDriver> Drivers(string letter)
     {
         var folder = Path.Combine(letter + @"\", "Windows", "INF");
-        if (!Directory.Exists(folder))
+        var drivers = new List<OfflineDriver>();
+        long total = 0;
+        foreach (var path in LocalPaths.List(folder, "oem*.inf", MaxDrivers))
         {
-            return [];
+            if (total > MaxInfTotal)
+            {
+                break;
+            }
+
+            if (ReadInf(path, out var size) is { } driver)
+            {
+                drivers.Add(driver);
+            }
+
+            total += size;
         }
 
-        return Directory.EnumerateFiles(folder, "oem*.inf")
-            .Select(path => ReadInf(path))
-            .OfType<OfflineDriver>()
-            .OrderByDescending(d => d.Installed)
-            .ToList();
+        return drivers.OrderByDescending(d => d.Installed).ToList();
     }
 
     /// <summary>Le dossier du magasin de pilotes qui contient ce pilote : sa copie de sauvegarde.</summary>
     public static string? DriverStoreFolder(string letter, OfflineDriver driver)
     {
         var repository = Path.Combine(letter + @"\", "Windows", "System32", "DriverStore", "FileRepository");
-        if (!Directory.Exists(repository))
+        if (SafeFiles.Read(Path.Combine(letter + @"\", "Windows", "INF", driver.PublishedName), MaxInf) is not { } published)
         {
             return null;
         }
 
-        var published = File.ReadAllBytes(Path.Combine(letter + @"\", "Windows", "INF", driver.PublishedName));
-        return Directory.EnumerateDirectories(repository, Path.GetFileNameWithoutExtension(driver.OriginalName) + ".inf_*")
-            .FirstOrDefault(dir => File.Exists(Path.Combine(dir, driver.OriginalName))
-                && File.ReadAllBytes(Path.Combine(dir, driver.OriginalName)).AsSpan().SequenceEqual(published));
+        return LocalPaths.List(repository, Path.GetFileNameWithoutExtension(driver.OriginalName) + ".inf_*", MaxDriverFolders, directories: true)
+            .FirstOrDefault(dir => SafeFiles.Read(Path.Combine(dir, driver.OriginalName), MaxInf) is { } original && original.AsSpan().SequenceEqual(published));
     }
 
-    internal static OfflineDriver? ReadInf(string path)
+    /// <summary>
+    /// Copie un pilote sur ce PC, sans ses liens. La copie doit être complète pour servir à l'annulation : à la
+    /// moindre erreur, elle est supprimée et l'opération s'arrête.
+    /// </summary>
+    internal static void CopyDriver(string source, string destination, long free)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 10, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint };
+        var files = new DirectoryInfo(source).EnumerateFiles("*", options).Take(MaxDriverFiles + 1).ToList();
+        var size = files.Sum(f => f.Length);
+        if (files.Count > MaxDriverFiles || size > MaxDriverSize)
+        {
+            throw new IOException("Ce pilote est anormalement gros : il n'a pas été copié et rien n'a été retiré.");
+        }
+
+        if (size > free - (1L << 30))
+        {
+            throw new IOException("Pas assez de place sur ce PC pour copier le pilote avant de le retirer : rien n'a été modifié.");
+        }
+
+        try
+        {
+            SafeFiles.CreateDirectory(destination);
+            foreach (var file in files)
+            {
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file.FullName));
+                SafeFiles.CreateDirectory(Path.GetDirectoryName(target)!);
+                if (!SafeFiles.Copy(file.FullName, target, file.Length))
+                {
+                    throw new IOException($"Le fichier {file.Name} du pilote n'a pas pu être copié : rien n'a été retiré.");
+                }
+            }
+        }
+        catch
+        {
+            Files.Delete([destination]);
+            SafeFiles.Delete(destination);
+            throw;
+        }
+    }
+
+    internal static OfflineDriver? ReadInf(string path, out int size)
+    {
+        size = 0;
+        if (SafeFiles.Read(path, MaxInf) is not { } bytes)
+        {
+            return null;
+        }
+
+        size = bytes.Length;
+
+        // Les INF sont en ANSI ou en UTF-16 avec marque d'ordre : la lecture reconnaît la marque.
+        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.Latin1, detectEncodingFromByteOrderMarks: true);
+        return ParseInf(Path.GetFileName(path), reader.ReadToEnd().Split('\n'), DateOf(path, File.GetCreationTimeUtc) ?? DateTime.UnixEpoch);
+    }
+
+    /// <summary>La date d'un fichier, ou <c>null</c> si elle est illisible ou impossible.</summary>
+    private static DateTime? DateOf(string path, Func<string, DateTime> read)
     {
         try
         {
-            // Les INF sont en ANSI ou en UTF-16 avec marque d'ordre : la lecture reconnaît la marque.
-            var lines = File.ReadAllLines(path, Encoding.Latin1);
-            return ParseInf(Path.GetFileName(path), lines, File.GetCreationTimeUtc(path));
+            return read(path);
         }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
         {
             return null;
         }
@@ -221,9 +293,15 @@ public static class OfflineWindows
         }
 
         var catalog = values.GetValueOrDefault("CatalogFile", "");
-        var original = catalog.Length > 0 ? Path.ChangeExtension(catalog, ".inf") : publishedName;
-        return new OfflineDriver(publishedName, original.ToLowerInvariant(), Resolve("Provider") is { Length: > 0 } p ? p : "Fabricant inconnu", Resolve("Class") is { Length: > 0 } c ? c : "Autre", installed);
+        var original = IsFileName(catalog) ? Path.ChangeExtension(catalog, ".inf") : publishedName;
+        return new OfflineDriver(publishedName, original.ToLowerInvariant(), Resolve("Provider") is { Length: > 0 } p ? Short(p) : "Fabricant inconnu", Resolve("Class") is { Length: > 0 } c ? Short(c) : "Autre", installed);
     }
+
+    /// <summary>Un simple nom de fichier : ni dossier, ni « .. », ni joker. Il sert ensuite à chercher et à copier.</summary>
+    private static bool IsFileName(string name) =>
+        name.Length is > 4 and <= MaxName && name.Trim('.', ' ').Length == name.Length && name.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+    private static string Short(string text) => text.Length > MaxName ? text[..MaxName] + "…" : text;
 
     /// <summary>Code d'arrêt d'un fichier de vidage 64 bits : en-tête « PAGEDU64 », code à l'octet 0x38.</summary>
     internal static uint? DumpBugCheck(ReadOnlySpan<byte> header) =>
@@ -233,21 +311,14 @@ public static class OfflineWindows
 
     private static IEnumerable<OfflineCrash> Minidumps(string windows)
     {
-        var folder = Path.Combine(windows, "Minidump");
-        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.dmp").ToList() : [];
-        if (File.Exists(Path.Combine(windows, "MEMORY.DMP")))
-        {
-            files.Add(Path.Combine(windows, "MEMORY.DMP"));
-        }
-
-        foreach (var file in files)
+        foreach (var file in LocalPaths.List(Path.Combine(windows, "Minidump"), "*.dmp", MaxDumps).Append(Path.Combine(windows, "MEMORY.DMP")))
         {
             uint? code = null;
             try
             {
-                using var stream = File.OpenRead(file);
+                using var handle = SafeFiles.OpenRead(file);
                 var header = new byte[0x40];
-                if (stream.Read(header) == header.Length)
+                if (handle is not null && RandomAccess.Read(handle, header, 0) == header.Length)
                 {
                     code = DumpBugCheck(header);
                 }
@@ -259,9 +330,9 @@ public static class OfflineWindows
             {
             }
 
-            if (code is { } value)
+            if (code is { } value && DateOf(file, File.GetLastWriteTimeUtc) is { } when && IsPlausible(when))
             {
-                yield return new OfflineCrash(File.GetLastWriteTimeUtc(file), value);
+                yield return new OfflineCrash(when, value);
             }
         }
     }
@@ -284,7 +355,7 @@ public static class OfflineWindows
         };
     }
 
-    private enum EventKind
+    internal enum EventKind
     {
         BugCheck,
         UnexpectedShutdown,
@@ -292,7 +363,7 @@ public static class OfflineWindows
         Other,
     }
 
-    private sealed record OfflineEvent(DateTime When, EventKind Kind, uint? Code);
+    internal sealed record OfflineEvent(DateTime When, EventKind Kind, uint? Code);
 
     private static List<OfflineEvent> ReadEvents(string path)
     {
@@ -306,20 +377,13 @@ public static class OfflineWindows
             {
                 using (record)
                 {
-                    var when = record.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue;
-                    var kind = Classify(record.ProviderName, record.Id);
-                    if (events.Count == 0)
-                    {
-                        events.Add(new OfflineEvent(when, EventKind.Other, null));
-                    }
-
-                    if (kind == EventKind.Other)
+                    if (Describe(() => (record.TimeCreated, record.ProviderName, record.Id), record.ToXml) is not { } found
+                        || (found.Kind == EventKind.Other && events.Count > 0))
                     {
                         continue;
                     }
 
-                    uint? code = kind == EventKind.BugCheck ? BugCheck.ParseCode(XDocument.Parse(record.ToXml())) : null;
-                    events.Add(new OfflineEvent(when, kind, code));
+                    events.Add(found);
                     if (events.Count >= MaxEvents)
                     {
                         break;
@@ -327,13 +391,36 @@ public static class OfflineWindows
                 }
             }
         }
-        catch (EventLogException)
+        catch (Exception ex) when (ex is EventLogException or IOException or UnauthorizedAccessException)
         {
             // Journal abîmé ou d'une version trop différente : le reste du diagnostic continue.
         }
 
         return events;
     }
+
+    /// <summary>Un événement du journal, ou <c>null</c> s'il est abîmé ou sans date : les suivants restent lus.</summary>
+    internal static OfflineEvent? Describe(Func<(DateTime? When, string? Provider, int Id)> read, Func<string> xml)
+    {
+        try
+        {
+            var (time, provider, id) = read();
+            if (time?.ToUniversalTime() is not { } when || !IsPlausible(when))
+            {
+                return null;
+            }
+
+            var kind = Classify(provider, id);
+            return new OfflineEvent(when, kind, kind == EventKind.BugCheck ? BugCheck.ParseCode(XDocument.Parse(xml())) : null);
+        }
+        catch (Exception ex) when (ex is EventLogException or XmlException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Une date entre 2000 et demain : une horloge déréglée fausserait les 30 derniers jours d'activité.</summary>
+    private static bool IsPlausible(DateTime when) => when.Year >= 2000 && when <= DateTime.UtcNow.AddDays(1);
 
     private static EventKind Classify(string? provider, int id) => (provider, id) switch
     {

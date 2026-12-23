@@ -30,7 +30,49 @@ public static partial class DiskTests
     /// </summary>
     public static DiskTestOutcome ScanSurface(int diskNumber, ulong size, bool full, IProgress<double> progress, CancellationToken cancellationToken)
     {
-        using var handle = File.OpenHandle($@"\\.\PhysicalDrive{diskNumber}", FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var path = $@"\\.\PhysicalDrive{diskNumber}";
+        bool Present()
+        {
+            try
+            {
+                File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite).Dispose();
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+        }
+
+        return WhilePluggedIn(() => ScanSurface(path, size, full, Present, progress, cancellationToken), Present);
+    }
+
+    /// <summary>
+    /// Un disque débranché répond par des erreurs de lecture, comme un disque défectueux : la différence est
+    /// faite avant de conclure, pour ne jamais annoncer une panne après un simple débranchement.
+    /// </summary>
+    internal static DiskTestOutcome WhilePluggedIn(Func<DiskTestOutcome> test, Func<bool> present)
+    {
+        try
+        {
+            return test();
+        }
+        catch (IOException ex) when (IsUnplugged(ex, present))
+        {
+            throw new IOException("Le disque a été débranché pendant le test.", ex);
+        }
+    }
+
+    /// <summary>
+    /// Codes de Windows qui disent que l'appareil n'est plus là (55, 433, 1167, 1617) ou que le volume a changé
+    /// (1006). Pour les autres erreurs, seule la présence du disque permet de trancher.
+    /// </summary>
+    internal static bool IsUnplugged(IOException exception, Func<bool> present) =>
+        (exception.HResult & 0xFFFF) is 55 or 433 or 1006 or 1167 or 1617 || !present();
+
+    private static DiskTestOutcome ScanSurface(string path, ulong size, bool full, Func<bool> present, IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         var blocks = (long)(size / Block);
         if (blocks == 0)
         {
@@ -97,7 +139,7 @@ public static partial class DiskTests
                     }
                 }
             }
-            catch (IOException)
+            catch (IOException ex) when (!IsUnplugged(ex, present))
             {
                 bad++;
                 if (bad >= MaxBadBlocks)
@@ -135,7 +177,15 @@ public static partial class DiskTests
     /// capacité est dépassée, est repérée au premier secteur qui ne contient pas la bonne position.
     /// </summary>
     /// <param name="limit">Octets à tester ; null pour tout l'espace libre (vérification de la capacité).</param>
-    public static unsafe DiskTestOutcome VerifyWrite(string letter, long? limit, IProgress<double> progress, CancellationToken cancellationToken)
+    public static DiskTestOutcome VerifyWrite(string letter, long? limit, IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        // Un autre disque peut avoir pris la même lettre entre-temps : il ne compte pas.
+        var identity = VolumeIdentity.Of(letter + @"\");
+        bool Present() => identity is null ? new DriveInfo(letter).IsReady : VolumeIdentity.Of(letter + @"\") == identity;
+        return WhilePluggedIn(() => VerifyWrite(letter, limit, Present, progress, cancellationToken), Present);
+    }
+
+    private static unsafe DiskTestOutcome VerifyWrite(string letter, long? limit, Func<bool> present, IProgress<double> progress, CancellationToken cancellationToken)
     {
         var drive = new DriveInfo(letter);
         var available = drive.AvailableFreeSpace - (64L * Block);
@@ -178,7 +228,7 @@ public static partial class DiskTests
                     {
                         RandomAccess.Write(handle, span, offset);
                     }
-                    catch (IOException)
+                    catch (IOException ex) when (!IsUnplugged(ex, present))
                     {
                         return new(DiskHealth.Mauvais, $"Écriture impossible après {written / 1e9:0.##} Go : le support refuse d'écrire plus loin. Capacité réelle probable : {written / 1e9:0.##} Go.");
                     }
@@ -202,7 +252,7 @@ public static partial class DiskTests
                     {
                         count = RandomAccess.Read(handle, span, offset);
                     }
-                    catch (IOException)
+                    catch (IOException ex) when (!IsUnplugged(ex, present))
                     {
                         count = 0;
                     }

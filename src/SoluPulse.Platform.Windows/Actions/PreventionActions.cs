@@ -141,15 +141,17 @@ public sealed class CleanUsbDriveAction : SystemActionBase, IActionParameterChoi
             : UsbThreats.RemovableDrives()
                 .Select(d => (Drive: d, Threats: UsbThreats.Scan(d)))
                 .Where(d => d.Threats.Any(t => t.Kind != UsbThreatKind.DossierCache))
-                .Select(d => new ParameterChoice(d.Drive, $"Clé {d.Drive.TrimEnd('\\')}", $"{d.Threats.Count(t => t.Kind != UsbThreatKind.DossierCache)} fichier(s) piégé(s), {d.Threats.Count(t => t.Kind == UsbThreatKind.DossierCache)} dossier(s) caché(s)"))
+                .Select(d => (d.Drive, d.Threats, Identity: VolumeIdentity.Of(d.Drive)))
+                .Where(d => d.Identity is not null)
+                .Select(d => new ParameterChoice($"{d.Drive}#{d.Identity}", $"Clé {d.Drive.TrimEnd('\\')}", $"{d.Threats.Count(t => t.Kind != UsbThreatKind.DossierCache)} fichier(s) piégé(s), {d.Threats.Count(t => t.Kind == UsbThreatKind.DossierCache)} dossier(s) caché(s)"))
                 .ToList(), cancellationToken);
 
     public override async Task ValidateAsync(ActionContext context, CancellationToken cancellationToken)
     {
         await base.ValidateAsync(context, cancellationToken).ConfigureAwait(false);
-        var drive = context.Get(DriveParameter);
+        var target = context.Get(DriveParameter);
         var choices = await GetChoicesAsync(DriveParameter, context.Caller, cancellationToken).ConfigureAwait(false);
-        if (choices.All(c => !string.Equals(c.Value, drive, StringComparison.OrdinalIgnoreCase)))
+        if (choices.All(c => !string.Equals(c.Value, target, StringComparison.OrdinalIgnoreCase)))
         {
             throw new ActionParameterException("Cette clé n'est pas branchée ou n'est pas infectée.");
         }
@@ -157,20 +159,21 @@ public sealed class CleanUsbDriveAction : SystemActionBase, IActionParameterChoi
 
     public override Task<ActionEstimate> EstimateAsync(ActionContext context, CancellationToken cancellationToken) => Task.Run(() =>
     {
-        var threats = UsbThreats.Scan(context.Get(DriveParameter));
+        var threats = UsbThreats.Scan(Target(context.Get(DriveParameter)).Drive);
         var files = threats.Where(t => t.Kind != UsbThreatKind.DossierCache).Select(t => Path.GetFileName(t.Path)).ToList();
         return new ActionEstimate($"En quarantaine : {string.Join(", ", files)}. Dossiers rendus visibles : {threats.Count(t => t.Kind == UsbThreatKind.DossierCache)}.");
     }, cancellationToken);
 
     public override Task<string?> BackupAsync(ActionContext context, CancellationToken cancellationToken) => Task.Run<string?>(() =>
     {
-        var drive = context.Get(DriveParameter);
+        var (drive, identity) = Target(context.Get(DriveParameter));
         var quarantine = Path.Combine(QuarantineRoot, $"{DateTime.Now:yyyyMMdd-HHmmss}-{drive[0]}");
         var threats = UsbThreats.Scan(drive);
         var plan = new UsbCleanPlan(
             quarantine,
             threats.Where(t => t.Kind != UsbThreatKind.DossierCache).Select(t => new MovedFile(t.Path, Path.Combine(quarantine, Path.GetFileName(t.Path)))).ToList(),
-            threats.Where(t => t.Kind == UsbThreatKind.DossierCache).Select(t => new HiddenFolder(t.Path, File.GetAttributes(t.Path))).ToList());
+            threats.Where(t => t.Kind == UsbThreatKind.DossierCache).Select(t => new HiddenFolder(t.Path, File.GetAttributes(t.Path))).ToList(),
+            identity);
         return JsonSerializer.Serialize(plan);
     }, cancellationToken);
 
@@ -182,15 +185,26 @@ public sealed class CleanUsbDriveAction : SystemActionBase, IActionParameterChoi
             return ActionOutcome.Failed("Plan de nettoyage introuvable.");
         }
 
+        if (!IsSameKey(plan, VolumeIdentity.Of))
+        {
+            return ActionOutcome.Failed("La clé branchée n'est plus celle que vous avez choisie : rien n'a été modifié. Rouvrez la fiche et réessayez.");
+        }
+
         Directory.CreateDirectory(plan.Quarantine);
         int moved = 0, failed = 0;
         foreach (var file in plan.Files)
         {
             try
             {
-                File.SetAttributes(file.Original, FileAttributes.Normal);
-                File.Move(file.Original, file.Quarantined);
-                moved++;
+                if (SafeFiles.Copy(file.Original, file.Quarantined) && SafeFiles.Delete(file.Original))
+                {
+                    moved++;
+                }
+                else
+                {
+                    SafeFiles.Delete(file.Quarantined);
+                    failed++;
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -198,7 +212,7 @@ public sealed class CleanUsbDriveAction : SystemActionBase, IActionParameterChoi
             }
         }
 
-        foreach (var folder in plan.Folders.Where(f => Directory.Exists(f.Path)))
+        foreach (var folder in plan.Folders.Where(f => LocalPaths.IsDirectory(f.Path)))
         {
             File.SetAttributes(folder.Path, folder.Attributes & ~(FileAttributes.Hidden | FileAttributes.System));
         }
@@ -216,18 +230,46 @@ public sealed class CleanUsbDriveAction : SystemActionBase, IActionParameterChoi
             return ActionOutcome.Failed("Sauvegarde du nettoyage illisible.");
         }
 
-        foreach (var file in plan.Files.Where(f => File.Exists(f.Quarantined) && !File.Exists(f.Original)))
+        if (plan.Identity is null)
         {
-            File.Move(file.Quarantined, file.Original);
+            return ActionOutcome.Failed("Ce nettoyage date d'une version précédente, qui ne notait pas de quelle clé il s'agissait : les fichiers piégés restent en quarantaine sur ce PC.");
         }
 
-        foreach (var folder in plan.Folders.Where(f => Directory.Exists(f.Path)))
+        if (!IsSameKey(plan, VolumeIdentity.Of))
+        {
+            return ActionOutcome.Failed("La clé nettoyée n'est pas branchée au même endroit : rien n'a été modifié. Branchez-la, vérifiez qu'elle a la même lettre, puis réessayez.");
+        }
+
+        foreach (var file in plan.Files.Where(f => File.Exists(f.Quarantined) && !File.Exists(f.Original)))
+        {
+            if (SafeFiles.Copy(file.Quarantined, file.Original))
+            {
+                SafeFiles.Delete(file.Quarantined);
+            }
+        }
+
+        foreach (var folder in plan.Folders.Where(f => LocalPaths.IsDirectory(f.Path)))
         {
             File.SetAttributes(folder.Path, folder.Attributes);
         }
 
         return ActionOutcome.Ok("Les fichiers ont retrouvé leur place sur la clé.");
     }, cancellationToken);
+
+    /// <summary>Sépare « E:\#identité » : la lettre seule ne suffit pas à désigner une clé.</summary>
+    internal static (string Drive, string Identity) Target(string value) =>
+        value.Split('#') is [{ Length: 3 } drive, { Length: > 0 } identity] && char.IsAsciiLetter(drive[0]) && drive.EndsWith(@":\", StringComparison.Ordinal)
+            ? (drive, identity)
+            : throw new ActionParameterException("Cette clé n'est pas branchée ou n'est pas infectée.");
+
+    /// <summary>
+    /// Vrai si la clé du plan est encore branchée à la même lettre, et si tout ce qu'il contient est à sa racine.
+    /// </summary>
+    internal static bool IsSameKey(UsbCleanPlan plan, Func<string, string?> identityOf)
+    {
+        var roots = plan.Files.Select(f => f.Original).Concat(plan.Folders.Select(f => f.Path)).Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return plan.Identity is not null && (roots.Count == 0 || (roots is [{ } root] && identityOf(root) == plan.Identity));
+    }
 
     private static UsbCleanPlan? Read(string? json)
     {
@@ -244,9 +286,9 @@ public sealed class CleanUsbDriveAction : SystemActionBase, IActionParameterChoi
             : null;
     }
 
-    private sealed record UsbCleanPlan(string Quarantine, IReadOnlyList<MovedFile> Files, IReadOnlyList<HiddenFolder> Folders);
+    internal sealed record UsbCleanPlan(string Quarantine, IReadOnlyList<MovedFile> Files, IReadOnlyList<HiddenFolder> Folders, string? Identity = null);
 
-    private sealed record MovedFile(string Original, string Quarantined);
+    internal sealed record MovedFile(string Original, string Quarantined);
 
-    private sealed record HiddenFolder(string Path, FileAttributes Attributes);
+    internal sealed record HiddenFolder(string Path, FileAttributes Attributes);
 }
