@@ -1,0 +1,104 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:SoluPulse.Desktop.Controls"
+        xmlns:v="using:SoluPulse.Desktop.Views">
+  <!--
+    Toutes les transitions de l'interface, entre 120 et 250 ms, avec une seule courbe : départ vif, arrivée douce.
+    Rien ne s'applique sans la classe « anime », que Motion.Follow pose sur chaque fenêtre si Windows autorise les animations.
+  -->
+  <!-- Animations refusées : on retire aussi celles que Fluent définit lui-même. -->
+  <Style Selector="Window:not(.anime) ToggleSwitch">
+    <Setter Property="KnobTransitions"><Transitions /></Setter>
+  </Style>
+  <Style Selector="Window:not(.anime) HyperlinkButton, Window:not(.anime) ScrollViewer /template/ Panel#PART_ScrollBarsSeparator">
+    <Setter Property="Transitions" Value="{x:Null}" />
+  </Style>
+
+  <Style Selector="Window.anime">
+    <Style Selector="^ Button /template/ Panel#Body, ^ ListBoxItem /template/ Panel#Body">
+      <Setter Property="Transitions">
+        <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="0.23,1,0.32,1" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ Button /template/ Border#Veil, ^ ListBoxItem /template/ Border#Veil, ^ ToggleButton /template/ Border#Veil">
+      <Setter Property="Transitions">
+        <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.14" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ Button /template/ Border#Surface">
+      <Setter Property="Transitions">
+        <Transitions><BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.16" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ ListBoxItem /template/ Border#Surface">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.16" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ ListBoxItem /template/ Border#Mark">
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="0.23,1,0.32,1" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ ListBox.nav ListBoxItem /template/ ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="0.23,1,0.32,1" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.16" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ c|SlidingIndicator">
+      <Setter Property="Transitions">
+        <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24" Easing="0.23,1,0.32,1" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ Border.card">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+          <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.18" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="0.23,1,0.32,1" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ Border.gauge">
+      <Setter Property="Transitions">
+        <Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.16" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ ToggleButton /template/ v|IconView#Chevron">
+      <Setter Property="Transitions">
+        <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="0.23,1,0.32,1" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ Expander:expanded /template/ ContentPresenter#PART_ContentPresenter">
+      <Style.Animations>
+        <Animation Duration="0:0:0.18" Easing="0.23,1,0.32,1">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /><Setter Property="TranslateTransform.Y" Value="-6" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /><Setter Property="TranslateTransform.Y" Value="0" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <!-- Le score monte jusqu'à sa valeur, une fois, à chaque changement réel. -->
+    <Style Selector="^ c|HealthRing.live">
+      <Setter Property="Transitions">
+        <Transitions><DoubleTransition Property="Value" Duration="0:0:0.25" Easing="0.23,1,0.32,1" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="^ Border.appear, ^ Border.keycap">
+      <Style.Animations>
+        <Animation Duration="0:0:0.2" Easing="0.23,1,0.32,1">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /><Setter Property="TranslateTransform.Y" Value="8" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /><Setter Property="TranslateTransform.Y" Value="0" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </Style>
+</Styles>

@@ -1,17 +1,18 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              x:Class="SoluPulse.Desktop.Views.InventoryView"
              x:DataType="vm:InventoryViewModel">
   <DockPanel>
-    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,16">
+    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="8,4,28,16">
       <TextBlock Classes="h1" Text="Inventaire système" />
-      <TextBlock Classes="muted" TextWrapping="Wrap"
+      <TextBlock Classes="lead"
                  Text="Programmes, services, mises à jour et événements relevés par SoluPulse. Le matériel est détaillé sur la page « Mon PC ». Ces informations restent sur votre PC." />
-      <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <c:Notice Text="{Binding Error}" />
     </StackPanel>
     <ScrollViewer>
-      <ItemsControl ItemsSource="{Binding Items}">
+      <ItemsControl ItemsSource="{Binding Items}" Margin="{StaticResource PageInset}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:InventoryEntry">
             <Expander HorizontalAlignment="Stretch" Margin="0,0,0,8">

@@ -1,67 +1,93 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
              x:Class="SoluPulse.Desktop.Views.DeviceTestsView"
              x:DataType="vm:DeviceTestsViewModel">
+  <UserControl.Styles>
+    <Style Selector="UniformGrid > Border.card"><Setter Property="Margin" Value="0,0,16,16" /></Style>
+    <Style Selector="Button"><Setter Property="Margin" Value="0,14,0,0" /></Style>
+  </UserControl.Styles>
   <ScrollViewer>
-    <StackPanel Spacing="16">
+    <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
       <TextBlock Classes="h1" Text="Tests du matériel" />
-      <TextBlock Classes="muted" TextWrapping="Wrap" Text="De petits tests pour vérifier l'écran, le clavier, le son, le micro, la caméra et le disque, par exemple avant d'acheter un PC d'occasion ou après une réparation." />
-      <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Classes="lead" Margin="0,-8,0,4" Text="De petits tests pour vérifier l'écran, le clavier, le son, le micro, la caméra et le disque, par exemple avant d'acheter un PC d'occasion ou après une réparation." />
+      <c:Notice Text="{Binding Error}" />
 
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Écran" />
-          <TextBlock TextWrapping="Wrap" Text="L'écran passe en plein écran par couleurs unies : noir, blanc, rouge, vert, bleu, gris. Cherchez les points qui restent allumés, éteints ou d'une autre couleur. Cliquez ou appuyez sur Espace pour passer à la couleur suivante, Échap pour quitter." />
-          <Button Content="Tester l'écran" Command="{Binding TestScreenCommand}" HorizontalAlignment="Left" />
-        </StackPanel>
-      </Border>
+      <UniformGrid Columns="2" Margin="0,0,-16,0">
+        <Border Classes="card">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Classes="chip" VerticalAlignment="Top" Margin="0,0,16,0"><v:IconView Data="{x:Static s:Icons.Computer}" /></Border>
+            <Button DockPanel.Dock="Bottom" Content="Tester l'écran" Command="{Binding TestScreenCommand}" HorizontalAlignment="Left" />
+            <StackPanel Spacing="6">
+              <TextBlock Classes="h2" Text="Écran" />
+              <TextBlock TextWrapping="Wrap" Text="L'écran passe en plein écran par couleurs unies : noir, blanc, rouge, vert, bleu, gris. Cherchez les points qui restent allumés, éteints ou d'une autre couleur. Cliquez ou appuyez sur Espace pour passer à la couleur suivante, Échap pour quitter." />
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Clavier" />
-          <TextBlock TextWrapping="Wrap" Text="Appuyez sur chaque touche : celles qui fonctionnent s'affichent. Une touche qui ne s'affiche pas est en panne, ou bloquée par la poussière." />
-          <Button Content="Tester le clavier" Command="{Binding TestKeyboardCommand}" HorizontalAlignment="Left" />
-        </StackPanel>
-      </Border>
+        <Border Classes="card">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Classes="chip" VerticalAlignment="Top" Margin="0,0,16,0"><v:IconView Data="{x:Static s:Icons.Keyboard}" /></Border>
+            <Button DockPanel.Dock="Bottom" Content="Tester le clavier" Command="{Binding TestKeyboardCommand}" HorizontalAlignment="Left" />
+            <StackPanel Spacing="6">
+              <TextBlock Classes="h2" Text="Clavier" />
+              <TextBlock TextWrapping="Wrap" Text="Appuyez sur chaque touche : celles qui fonctionnent s'affichent. Une touche qui ne s'affiche pas est en panne, ou bloquée par la poussière." />
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Haut-parleurs" />
-          <Button Content="Jouer le son de test" Command="{Binding TestSpeakersCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
-          <TextBlock Text="{Binding SpeakerResult}" TextWrapping="Wrap" IsVisible="{Binding SpeakerResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
-      </Border>
+        <Border Classes="card">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Classes="chip" VerticalAlignment="Top" Margin="0,0,16,0"><v:IconView Data="{x:Static s:Icons.Speaker}" /></Border>
+            <Button DockPanel.Dock="Bottom" Content="Jouer le son de test" Classes.busy="{Binding TestSpeakersCommand.IsRunning}" Command="{Binding TestSpeakersCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
+            <StackPanel Spacing="6">
+              <TextBlock Classes="h2" Text="Haut-parleurs" />
+              <TextBlock TextWrapping="Wrap" Text="Un son à gauche, puis un autre à droite, pour vérifier que les deux côtés fonctionnent." />
+              <TextBlock Text="{Binding SpeakerResult}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding SpeakerResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Micro" />
-          <Button Content="Tester le micro (3 secondes)" Command="{Binding TestMicrophoneCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
-          <ProgressBar Value="{Binding MicrophoneLevel}" Maximum="100" Height="8" Width="300" HorizontalAlignment="Left" />
-          <TextBlock Text="{Binding MicrophoneResult}" TextWrapping="Wrap" IsVisible="{Binding MicrophoneResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <TextBlock Classes="muted" Text="Le son n'est ni enregistré ni envoyé : seul son niveau est mesuré." />
-        </StackPanel>
-      </Border>
+        <Border Classes="card">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Classes="chip" VerticalAlignment="Top" Margin="0,0,16,0"><v:IconView Data="{x:Static s:Icons.Microphone}" /></Border>
+            <Button DockPanel.Dock="Bottom" Content="Tester le micro (3 secondes)" Classes.busy="{Binding TestMicrophoneCommand.IsRunning}" Command="{Binding TestMicrophoneCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
+            <StackPanel Spacing="8">
+              <TextBlock Classes="h2" Text="Micro" />
+              <c:LevelBar Value="{Binding MicrophoneLevel}" State="{DynamicResource Accent}" Height="14" />
+              <TextBlock Text="{Binding MicrophoneResult}" TextWrapping="Wrap" IsVisible="{Binding MicrophoneResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Le son n'est ni enregistré ni envoyé : seul son niveau est mesuré." />
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Caméra" />
-          <Button Content="Ouvrir la caméra" Command="{Binding TestCameraCommand}" HorizontalAlignment="Left" />
-          <TextBlock Text="{Binding CameraResult}" TextWrapping="Wrap" IsVisible="{Binding CameraResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
-      </Border>
+        <Border Classes="card">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Classes="chip" VerticalAlignment="Top" Margin="0,0,16,0"><v:IconView Data="{x:Static s:Icons.Camera}" /></Border>
+            <Button DockPanel.Dock="Bottom" Content="Ouvrir la caméra" Command="{Binding TestCameraCommand}" HorizontalAlignment="Left" />
+            <StackPanel Spacing="6">
+              <TextBlock Classes="h2" Text="Caméra" />
+              <TextBlock TextWrapping="Wrap" Text="Ouvre l'application Caméra de Windows pour vérifier l'image." />
+              <TextBlock Text="{Binding CameraResult}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding CameraResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Vitesse du disque" />
-          <StackPanel Orientation="Horizontal" Spacing="12">
-            <Button Content="Mesurer la vitesse" Command="{Binding TestDiskCommand}" IsEnabled="{Binding !Busy}" />
-            <ProgressBar IsIndeterminate="True" Width="120" IsVisible="{Binding Busy}" />
-          </StackPanel>
-          <TextBlock Text="{Binding DiskResult}" FontWeight="SemiBold" IsVisible="{Binding DiskResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <TextBlock Text="{Binding DiskStatus}" Classes="muted" TextWrapping="Wrap" />
-        </StackPanel>
-      </Border>
+        <Border Classes="card">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Classes="chip" VerticalAlignment="Top" Margin="0,0,16,0"><v:IconView Data="{x:Static s:Icons.Speed}" /></Border>
+            <Button DockPanel.Dock="Bottom" Content="Mesurer la vitesse" Classes.busy="{Binding TestDiskCommand.IsRunning}" Command="{Binding TestDiskCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
+            <StackPanel Spacing="6">
+              <TextBlock Classes="h2" Text="Vitesse du disque" />
+              <TextBlock Classes="figure" FontSize="20" TextWrapping="Wrap" Text="{Binding DiskResult}" IsVisible="{Binding DiskResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Text="{Binding DiskStatus}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </UniformGrid>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

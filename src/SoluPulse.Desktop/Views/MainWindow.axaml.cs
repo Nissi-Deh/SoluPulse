@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
+using SoluPulse.Desktop.Controls;
 using SoluPulse.Desktop.ViewModels;
 
 namespace SoluPulse.Desktop.Views;
@@ -17,6 +19,14 @@ public sealed partial class MainWindow : Window
                 main.ShowCorrection = ShowCorrectionAsync;
             }
         };
+
+        // Le réglage « Effets d'animation » de Windows peut avoir changé pendant que SoluPulse était en arrière-plan.
+        Motion.Follow(this);
+        Activated += (_, _) => Motion.Refresh();
+        if (this.FindControl<Border>("TitleStrip") is { } strip)
+        {
+            strip.PointerPressed += OnTitlePressed;
+        }
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -25,6 +35,23 @@ public sealed partial class MainWindow : Window
         if (change.Property == IsVisibleProperty && DataContext is MainViewModel main)
         {
             main.WindowVisible = change.GetNewValue<bool>();
+        }
+    }
+
+    private void OnTitlePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (e.ClickCount == 2)
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        }
+        else
+        {
+            BeginMoveDrag(e);
         }
     }
 
