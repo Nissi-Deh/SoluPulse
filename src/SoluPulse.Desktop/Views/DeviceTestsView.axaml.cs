@@ -138,8 +138,8 @@ public sealed partial class DeviceTestsView : UserControl
         Key.Down => "↓",
         Key.Left => "←",
         Key.Right => "→",
-        >= Key.D0 and <= Key.D9 => ((int)(key - Key.D0)).ToString(System.Globalization.CultureInfo.InvariantCulture),
-        >= Key.NumPad0 and <= Key.NumPad9 => $"Pavé {(int)(key - Key.NumPad0)}",
+        >= Key.D0 and <= Key.D9 => (key - Key.D0).ToString(System.Globalization.CultureInfo.InvariantCulture),
+        >= Key.NumPad0 and <= Key.NumPad9 => $"Pavé {key - Key.NumPad0}",
         _ => key.ToString(),
     };
 }

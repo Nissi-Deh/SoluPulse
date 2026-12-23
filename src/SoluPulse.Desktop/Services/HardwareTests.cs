@@ -244,7 +244,7 @@ public static class DiskSpeedTest
             return $"Lecture {read:0} Mo/s, écriture {write:0} Mo/s.";
         }
 
-        return read >= expected && write >= expected / 3
+        return read >= expected && write >= expected / 3.0
             ? $"Vitesse normale pour {label}."
             : $"Vitesse anormalement faible pour {label} (attendu au moins {expected} Mo/s en lecture). Le disque est peut-être presque plein, trop chaud, en fin de vie, ou branché sur un port lent.";
     }

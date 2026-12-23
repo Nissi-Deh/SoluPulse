@@ -83,7 +83,7 @@ public static class SpeedTest
         return Mbps(bytes, watch.Elapsed);
     }
 
-    internal static double Mbps(long bytes, TimeSpan elapsed) => elapsed.TotalSeconds <= 0 ? 0 : bytes * 8 / elapsed.TotalSeconds / 1_000_000;
+    internal static double Mbps(long bytes, TimeSpan elapsed) => elapsed.TotalSeconds <= 0 ? 0 : bytes * 8.0 / elapsed.TotalSeconds / 1_000_000;
 }
 
 public sealed record WifiNetwork(string Ssid, int Channel, string Band, int SignalPercent, bool Connected);
