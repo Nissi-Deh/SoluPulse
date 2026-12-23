@@ -295,6 +295,8 @@ message SettingsReply {
   bool simple_mode = 9;
   // L'appelant est administrateur : sinon, il ne peut régler que les notifications.
   bool administrator = 10;
+  // Consulter GitHub une fois par jour : nouvelle version et listes de détection.
+  bool automatic_update_checks = 11;
 }
 
 message SettingsUpdate {
@@ -308,17 +310,20 @@ message SettingsUpdate {
   optional bool weekly_snapshots = 8;
   // Exigé en mode simplifié pour tout autre réglage que les notifications et les captures.
   string technician_code = 9;
+  optional bool automatic_update_checks = 10;
 }
 
 message UpdateInfo {
   bool available = 1;
   string version = 2;
   string page_url = 3;
-  // Un installeur MSI est publié : SoluPulse tentera de l'installer s'il est signé par l'éditeur attendu.
+  // Un installeur MSI et sa fiche signée sont publiés : SoluPulse peut tenter de l'installer après vérification.
   bool can_install = 4;
   string message = 5;
   string lists = 6;
   string current_version = 7;
+  // Faux tant que les versions publiées n'ont pas pu être consultées.
+  bool checked = 8;
 }
 
 message SpeedTestResult {
@@ -383,7 +388,7 @@ message ExternalDiskInfo {
   string media = 6;
   bool external = 7;
   bool offline = 8;
-  string health = 9;          // bon, attention, mauvais, inconnu
+  DiskCondition health = 9;
   string health_summary = 10;
   repeated string findings = 11;
   repeated DetailRow details = 12;
@@ -413,20 +418,44 @@ message OfflineWindowsReport {
   repeated DetailRow crashes = 5;
 }
 
+enum DiskTestKind {
+  DISK_TEST_KIND_UNSPECIFIED = 0;
+  DISK_TEST_KIND_SURFACE_RAPIDE = 1;
+  DISK_TEST_KIND_SURFACE_COMPLETE = 2;
+  DISK_TEST_KIND_FICHIERS = 3;
+  DISK_TEST_KIND_ECRITURE = 4;
+  DISK_TEST_KIND_CAPACITE = 5;
+}
+
+enum DiskTestState {
+  DISK_TEST_STATE_UNSPECIFIED = 0;
+  DISK_TEST_STATE_EN_COURS = 1;
+  DISK_TEST_STATE_TERMINEE = 2;
+  DISK_TEST_STATE_ECHOUEE = 3;
+  DISK_TEST_STATE_ANNULEE = 4;
+}
+
+enum DiskCondition {
+  DISK_CONDITION_INCONNU = 0;
+  DISK_CONDITION_BON = 1;
+  DISK_CONDITION_ATTENTION = 2;
+  DISK_CONDITION_MAUVAIS = 3;
+}
+
 message DiskTestRequest {
   int32 disk = 1;
-  string kind = 2;            // surface_rapide, surface_complete, fichiers, ecriture, capacite
+  DiskTestKind kind = 2;
   string volume = 3;          // « E: » pour les tests d'un volume
 }
 
 message DiskTestInfo {
   int32 disk = 1;
-  string kind = 2;
+  DiskTestKind kind = 2;
   string volume = 3;
-  string state = 4;           // en_cours, terminee, echouee, annulee
+  DiskTestState state = 4;
   double progress = 5;        // 0 à 1
   string result = 6;
-  string verdict = 7;         // bon, attention, mauvais, inconnu
+  DiskCondition verdict = 7;
   google.protobuf.Timestamp started_at = 8;
 }
 

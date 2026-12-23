@@ -397,6 +397,9 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
     private bool _automaticCorrections = true;
 
     [ObservableProperty]
+    private bool _automaticUpdateChecks = true;
+
+    [ObservableProperty]
     private string _message = "";
 
     [ObservableProperty]
@@ -539,7 +542,8 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
         ListsText = info.Lists;
         UpdateText = (info.Available
             ? $"Version {info.Version} disponible (installée : {info.CurrentVersion})."
-            : $"SoluPulse {info.CurrentVersion} est à jour.")
+            : info.Checked ? $"SoluPulse {info.CurrentVersion} est à jour."
+            : $"SoluPulse {info.CurrentVersion} : les nouvelles versions n'ont pas encore été vérifiées.")
             + (info.Message.Length > 0 ? $" {info.Message}" : "");
     }
 
@@ -586,6 +590,7 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
         update.DetailRetentionDays = (int)RetentionDays;
         update.InternetProbes = InternetProbes;
         update.AutomaticCorrections = AutomaticCorrections;
+        update.AutomaticUpdateChecks = AutomaticUpdateChecks;
         foreach (var threshold in Thresholds)
         {
             var text = threshold.OverrideText.Trim().Replace(',', '.');
@@ -615,6 +620,7 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
         RetentionDays = settings.DetailRetentionDays;
         InternetProbes = settings.InternetProbes;
         AutomaticCorrections = settings.AutomaticCorrections;
+        AutomaticUpdateChecks = settings.AutomaticUpdateChecks;
         SimpleMode = settings.SimpleMode;
         Administrator = settings.Administrator;
         Thresholds.Clear();

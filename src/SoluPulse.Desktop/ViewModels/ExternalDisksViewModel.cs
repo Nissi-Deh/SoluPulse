@@ -135,7 +135,7 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
             card.Apply(tests.Tests.FirstOrDefault(t => t.Disk == card.Number));
         }
 
-        if (tests.Tests.Any(t => t.State == "en_cours"))
+        if (tests.Tests.Any(t => t.State == DiskTestState.EnCours))
         {
             _poll.Start();
         }
@@ -145,20 +145,27 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
         }
     }
 
-    internal static IBrush Brush(string verdict) => new SolidColorBrush(verdict switch
+    internal static IBrush Brush(string severity) => new SolidColorBrush(severity switch
     {
-        "bon" => Palette.Ok,
         "attention" => Palette.Attention,
-        "mauvais" or "critique" => Palette.Critique,
+        "critique" => Palette.Critique,
         "information" => Palette.Information,
         _ => Palette.Unknown,
     });
 
-    internal static string VerdictLabel(string verdict) => verdict switch
+    internal static IBrush Brush(DiskCondition condition) => new SolidColorBrush(condition switch
     {
-        "bon" => "Bon état",
-        "attention" => "À surveiller",
-        "mauvais" => "Mauvais état",
+        DiskCondition.Bon => Palette.Ok,
+        DiskCondition.Attention => Palette.Attention,
+        DiskCondition.Mauvais => Palette.Critique,
+        _ => Palette.Unknown,
+    });
+
+    internal static string VerdictLabel(DiskCondition condition) => condition switch
+    {
+        DiskCondition.Bon => "Bon état",
+        DiskCondition.Attention => "À surveiller",
+        DiskCondition.Mauvais => "Mauvais état",
         _ => "État inconnu",
     };
 
@@ -168,7 +175,7 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
 
 public sealed record DetailItem(string Label, string Value);
 
-public sealed record TestButton(DiskCard Card, string Kind, string Label, string Description, bool NeedsVolume);
+public sealed record TestButton(DiskCard Card, DiskTestKind Kind, string Label, string Description, bool NeedsVolume);
 
 public sealed record RepairButton(string ActionId, string Label, string Letter);
 
@@ -190,11 +197,11 @@ public sealed partial class DiskCard : ObservableObject
         var removable = disk.Media is "Clé USB" or "Carte mémoire";
         Tests =
         [
-            new(this, "surface_rapide", "Test de surface rapide", "Lit 1 024 zones réparties sur tout le disque et mesure la vitesse de lecture. Quelques minutes, lecture seule.", false),
-            new(this, "surface_complete", "Test de surface complet", "Lit tout le disque, zone par zone. Lecture seule ; compter environ 3 heures par To en USB 3.", false),
-            new(this, "fichiers", "Vérifier le système de fichiers", "Cherche les erreurs dans les dossiers et fichiers du volume choisi, sans rien corriger.", true),
-            new(this, "ecriture", "Test d'écriture (1 Go)", "Écrit 1 Go dans l'espace libre du volume choisi, le relit et mesure la vitesse. Vos fichiers ne sont pas touchés.", true),
-            new(this, "capacite", removable ? "Vérifier la capacité réelle (fausse clé)" : "Vérifier toute la capacité", "Remplit l'espace libre du volume choisi puis relit tout : repère les clés et cartes contrefaites qui annoncent plus qu'elles ne contiennent. Long ; vos fichiers ne sont pas touchés.", true),
+            new(this, DiskTestKind.SurfaceRapide, "Test de surface rapide", "Lit 1 024 zones réparties sur tout le disque et mesure la vitesse de lecture. Quelques minutes, lecture seule.", false),
+            new(this, DiskTestKind.SurfaceComplete, "Test de surface complet", "Lit tout le disque, zone par zone. Lecture seule ; compter environ 3 heures par To en USB 3.", false),
+            new(this, DiskTestKind.Fichiers, "Vérifier le système de fichiers", "Cherche les erreurs dans les dossiers et fichiers du volume choisi, sans rien corriger.", true),
+            new(this, DiskTestKind.Ecriture, "Test d'écriture (1 Go)", "Écrit 1 Go dans l'espace libre du volume choisi, le relit et mesure la vitesse. Vos fichiers ne sont pas touchés.", true),
+            new(this, DiskTestKind.Capacite, removable ? "Vérifier la capacité réelle (fausse clé)" : "Vérifier toute la capacité", "Remplit l'espace libre du volume choisi puis relit tout : repère les clés et cartes contrefaites qui annoncent plus qu'elles ne contiennent. Long ; vos fichiers ne sont pas touchés.", true),
         ];
         HasVolumes = LetteredVolumes.Count > 0;
     }
@@ -251,25 +258,25 @@ public sealed partial class DiskCard : ObservableObject
 
     public void Apply(DiskTestInfo? test)
     {
-        TestRunning = test?.State == "en_cours";
+        TestRunning = test?.State == DiskTestState.EnCours;
         if (test is null)
         {
             HasTestResult = false;
             return;
         }
 
-        var label = Tests.FirstOrDefault(t => t.Kind == test.Kind)?.Label ?? test.Kind;
+        var label = Tests.FirstOrDefault(t => t.Kind == test.Kind)?.Label ?? "Test";
         TestTitle = label + (test.Volume.Length > 0 ? $" ({test.Volume})" : "");
         TestProgress = test.Progress * 100;
         TestResult = TestRunning ? $"En cours : {test.Progress:P0}" : test.Result;
         TestVerdict = test.State switch
         {
-            "en_cours" => "En cours",
-            "annulee" => "Arrêté",
-            "echouee" => "Échec",
+            DiskTestState.EnCours => "En cours",
+            DiskTestState.Annulee => "Arrêté",
+            DiskTestState.Echouee => "Échec",
             _ => ExternalDisksViewModel.VerdictLabel(test.Verdict),
         };
-        TestBrush = ExternalDisksViewModel.Brush(TestRunning ? "information" : test.Verdict);
+        TestBrush = TestRunning ? ExternalDisksViewModel.Brush("information") : ExternalDisksViewModel.Brush(test.Verdict);
         HasTestResult = true;
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using SoluPulse.Core.Audit;
 using SoluPulse.Core.Corrections;
@@ -8,16 +9,28 @@ using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Agent.Monitoring;
 
-public sealed record UpdateState(ReleaseInfo? Available, string ListsDescription, string? LastError);
+/// <param name="Checked">Les versions publiées ont pu être consultées depuis le démarrage du service.</param>
+public sealed record UpdateState(ReleaseInfo? Available, string ListsDescription, string? LastError, bool Checked = false);
+
+/// <param name="Folder">Dossier protégé du service : listes reçues, et sous-dossier des installeurs.</param>
+/// <param name="PublicKeyPem">Clé qui vérifie les listes et la fiche de chaque version.</param>
+public sealed record UpdateOptions(string Folder, string PublicKeyPem)
+{
+    public static UpdateOptions Default { get; } = new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SoluPulse"), ThreatLists.PublicKeyPem);
+}
 
 /// <summary>
 /// Une fois par jour : nouvelle version de SoluPulse sur GitHub, et nouvelles listes de détection signées.
-/// Aucune donnée n'est envoyée : seules deux pages publiques sont lues. L'installation automatique n'est
-/// permise que pour un installeur signé par l'éditeur attendu ; sinon l'utilisateur est seulement prévenu.
+/// Seules des pages publiques de GitHub sont lues, et l'utilisateur peut couper cette vérification.
+/// SoluPulse n'installe lui-même qu'un installeur décrit par une fiche signée hors ligne et signé par
+/// l'éditeur attendu ; sinon l'utilisateur est seulement prévenu.
 /// </summary>
 public sealed class UpdateService(
     IHttpClientFactory httpFactory,
     IAuditLog audit,
+    SettingsService settings,
+    UpdateOptions options,
     TimeProvider time,
     ILogger<UpdateService> logger) : BackgroundService
 {
@@ -26,9 +39,12 @@ public sealed class UpdateService(
     /// <summary>Éditeur exigé dans la signature de l'installeur pour l'installer sans intervention.</summary>
     public const string TrustedPublisher = "SignPath Foundation";
 
-    private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SoluPulse");
     private static readonly Uri ListsUrl = new($"https://raw.githubusercontent.com/{Repository}/main/data/{ThreatLists.FileName}");
     private static readonly Uri ReleasesUrl = new($"https://api.github.com/repos/{Repository}/releases?per_page=10");
+
+    private readonly SemaphoreSlim _installing = new(1, 1);
+
+    private string InstallerFolder => Path.Combine(options.Folder, "maj");
 
     private UpdateState _state = new(null, Describe(ThreatLists.Current), null);
 
@@ -42,10 +58,25 @@ public sealed class UpdateService(
         try
         {
             await Task.Delay(TimeSpan.FromMinutes(15), time, stoppingToken).ConfigureAwait(false);
+
+            // Laissé par une installation terminée : l'installeur a servi, Windows en garde sa propre copie.
+            await _installing.WaitAsync(stoppingToken).ConfigureAwait(false);
+            try
+            {
+                CleanInstallers();
+            }
+            finally
+            {
+                _installing.Release();
+            }
+
             using var timer = new PeriodicTimer(TimeSpan.FromHours(24), time);
             do
             {
-                await CheckAsync(stoppingToken).ConfigureAwait(false);
+                if ((await settings.GetAsync(stoppingToken).ConfigureAwait(false)).AutomaticUpdateChecks)
+                {
+                    await CheckAsync(stoppingToken).ConfigureAwait(false);
+                }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }
@@ -69,9 +100,11 @@ public sealed class UpdateService(
         }
 
         ReleaseInfo? release = null;
+        var consulted = false;
         try
         {
             release = await LatestReleaseAsync(cancellationToken).ConfigureAwait(false);
+            consulted = true;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or IOException)
         {
@@ -79,44 +112,128 @@ public sealed class UpdateService(
             logger.LogInformation("Vérification des mises à jour impossible : {Message}", ex.Message);
         }
 
-        Volatile.Write(ref _state, new UpdateState(release is { } r && r.Version > Current ? r : null, Describe(ThreatLists.Current), error));
+        Volatile.Write(ref _state, new UpdateState(release is { } r && r.Version > Current ? r : null, Describe(ThreatLists.Current), error, consulted || State.Checked));
     }
 
-    /// <summary>Télécharge l'installeur, exige une signature valide de l'éditeur attendu, puis lance l'installation.</summary>
+    /// <summary>Télécharge l'installeur, le vérifie, puis lance l'installation. Le moindre doute la refuse.</summary>
     public async Task<(bool Started, string Message)> InstallAsync(CallerIdentity caller, CancellationToken cancellationToken)
     {
-        if (State.Available is not { MsiUrl: { } url } release)
+        if (State.Available is not { } release)
         {
             return (false, "Aucune nouvelle version à installer.");
         }
 
-        var folder = Path.Combine(Folder, "maj");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, $"SoluPulse-{release.Version}-x64.msi");
-        using (var http = Client())
+        if (!await _installing.WaitAsync(TimeSpan.Zero, cancellationToken).ConfigureAwait(false))
         {
-            await using var source = await http.GetStreamAsync(new Uri(url), cancellationToken).ConfigureAwait(false);
-            await using var target = File.Create(path);
-            await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+            return (false, "Une installation est déjà en cours.");
         }
 
-        var signature = Authenticode.Check(path);
-        var publisher = Authenticode.Publisher(path);
-        if (signature != SignatureState.Valide || publisher is null || !publisher.Contains(TrustedPublisher, StringComparison.OrdinalIgnoreCase))
+        try
         {
-            File.Delete(path);
-            await AuditAsync(caller, release, "Refusée", $"installeur non signé par {TrustedPublisher}").ConfigureAwait(false);
-            return (false, $"L'installeur de la version {release.Version} n'est pas signé par {TrustedPublisher} : SoluPulse ne l'installe pas lui-même. Téléchargez-le depuis la page de la version.");
+            CleanInstallers();
+            var path = Path.Combine(InstallerFolder, ReleaseManifest.FileName(release.Version));
+            var refusal = await FetchAsync(release, path, cancellationToken).ConfigureAwait(false) ?? CheckSignature(path, release);
+            if (refusal is not null)
+            {
+                CleanInstallers();
+                await AuditAsync(caller, release, "Refusée", refusal).ConfigureAwait(false);
+                return (false, $"{refusal} SoluPulse ne l'installe pas lui-même : téléchargez la version {release.Version} depuis sa page.");
+            }
+
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
+            {
+                ArgumentList = { "/i", path, "/qn", "/norestart" },
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            })?.Dispose();
+            await AuditAsync(caller, release, "Lancée", path).ConfigureAwait(false);
+            return (true, $"Installation de la version {release.Version} lancée : SoluPulse redémarre dans une minute.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Téléchargement de la version {Version} impossible.", release.Version);
+            CleanInstallers();
+            await AuditAsync(caller, release, "Échec", "téléchargement interrompu").ConfigureAwait(false);
+            return (false, "Le téléchargement n'a pas abouti. Vérifiez la connexion, puis réessayez.");
+        }
+        finally
+        {
+            _installing.Release();
+        }
+    }
+
+    public override void Dispose()
+    {
+        _installing.Dispose();
+        base.Dispose();
+    }
+
+    /// <summary>Télécharge la fiche signée, puis l'installeur qu'elle décrit. Renvoie la raison d'un refus.</summary>
+    private async Task<string?> FetchAsync(ReleaseInfo release, string path, CancellationToken cancellationToken)
+    {
+        if (!release.CanInstall)
+        {
+            return "La fiche signée de cette version n'est pas publiée.";
         }
 
-        Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
+        if (!new[] { release.MsiUrl, release.ManifestUrl, release.SignatureUrl }.All(u => ReleaseFeed.IsOfficialDownload(u, Repository)))
         {
-            ArgumentList = { "/i", path, "/qn", "/norestart" },
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        })?.Dispose();
-        await AuditAsync(caller, release, "Lancée", path).ConfigureAwait(false);
-        return (true, $"Installation de la version {release.Version} lancée : SoluPulse redémarre dans une minute.");
+            return "L'adresse de téléchargement n'est pas celle de SoluPulse.";
+        }
+
+        using var http = Client();
+        http.MaxResponseContentBufferSize = ReleaseManifest.MaxManifestBytes;
+        var content = await http.GetByteArrayAsync(new Uri(release.ManifestUrl!), cancellationToken).ConfigureAwait(false);
+        var signature = await http.GetStringAsync(new Uri(release.SignatureUrl!), cancellationToken).ConfigureAwait(false);
+        if (!ThreatLists.Verify(content, signature, options.PublicKeyPem) || ReleaseManifest.Read(content, release.Version) is not { } manifest)
+        {
+            return "La fiche de cette version n'est pas valide.";
+        }
+
+        Directory.CreateDirectory(InstallerFolder);
+        await using var source = await http.GetStreamAsync(new Uri(release.MsiUrl!), cancellationToken).ConfigureAwait(false);
+        await using var target = File.Create(path);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[128 * 1024];
+        long total = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            total += read;
+            if (total > manifest.Size)
+            {
+                break;
+            }
+
+            hash.AppendData(buffer, 0, read);
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        return total == manifest.Size && Convert.ToHexStringLower(hash.GetHashAndReset()) == manifest.Sha256
+            ? null
+            : "L'installeur téléchargé ne correspond pas à la fiche de cette version.";
+    }
+
+    private static string? CheckSignature(string path, ReleaseInfo release) => Authenticode.Check(path, online: true) switch
+    {
+        SignatureState.Valide when Authenticode.IsSignedBy(path, TrustedPublisher) => null,
+        SignatureState.RevocationInconnue => "Impossible de vérifier que le certificat de l'installeur est toujours valable.",
+        _ => $"L'installeur de la version {release.Version} n'est pas signé par {TrustedPublisher}.",
+    };
+
+    private void CleanInstallers()
+    {
+        try
+        {
+            if (Directory.Exists(InstallerFolder))
+            {
+                Directory.Delete(InstallerFolder, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogInformation("Ancien installeur encore utilisé : {Message}", ex.Message);
+        }
     }
 
     private async Task<ReleaseInfo?> LatestReleaseAsync(CancellationToken cancellationToken)
@@ -136,11 +253,11 @@ public sealed class UpdateService(
         using var http = Client();
         var content = await http.GetByteArrayAsync(ListsUrl, cancellationToken).ConfigureAwait(false);
         var signature = await http.GetStringAsync(new Uri(ListsUrl + ".sig"), cancellationToken).ConfigureAwait(false);
-        if (ThreatLists.TryApply(content, signature, ThreatLists.PublicKeyPem, out var reason))
+        if (ThreatLists.TryApply(content, signature, options.PublicKeyPem, out var reason))
         {
-            Directory.CreateDirectory(Folder);
-            await File.WriteAllBytesAsync(Path.Combine(Folder, ThreatLists.FileName), content, cancellationToken).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(Folder, ThreatLists.SignatureName), signature, cancellationToken).ConfigureAwait(false);
+            Directory.CreateDirectory(options.Folder);
+            await File.WriteAllBytesAsync(Path.Combine(options.Folder, ThreatLists.FileName), content, cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(options.Folder, ThreatLists.SignatureName), signature, cancellationToken).ConfigureAwait(false);
             logger.LogInformation("Nouvelles listes de détection : {Reason}.", reason);
         }
         else
@@ -152,12 +269,12 @@ public sealed class UpdateService(
     /// <summary>Au démarrage : la dernière liste reçue, de nouveau vérifiée.</summary>
     private void LoadCachedLists()
     {
-        var file = Path.Combine(Folder, ThreatLists.FileName);
-        var signature = Path.Combine(Folder, ThreatLists.SignatureName);
+        var file = Path.Combine(options.Folder, ThreatLists.FileName);
+        var signature = Path.Combine(options.Folder, ThreatLists.SignatureName);
         try
         {
             if (File.Exists(file) && File.Exists(signature)
-                && !ThreatLists.TryApply(File.ReadAllBytes(file), File.ReadAllText(signature), ThreatLists.PublicKeyPem, out var reason))
+                && !ThreatLists.TryApply(File.ReadAllBytes(file), File.ReadAllText(signature), options.PublicKeyPem, out var reason))
             {
                 logger.LogInformation("Liste de détection en cache ignorée : {Reason}.", reason);
             }

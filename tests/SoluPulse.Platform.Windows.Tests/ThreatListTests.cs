@@ -103,5 +103,64 @@ public sealed class ThreatListTests : IDisposable
         Assert.Equal(new Version(1, 1, 0), latest.Version);
         Assert.Equal("https://x/1.1.0.msi", latest.MsiUrl);
         Assert.True(latest.Prerelease);
+        Assert.False(latest.CanInstall); // Sans fiche signée, l'installation automatique n'est pas proposée.
+    }
+
+    [Theory]
+    [InlineData("https://github.com/Nissi-Deh/SoluPulse/releases/download/v1.1.0/a.msi", true)]
+    [InlineData("http://github.com/Nissi-Deh/SoluPulse/releases/download/v1.1.0/a.msi", false)]
+    [InlineData("https://github.com.pirate.example/Nissi-Deh/SoluPulse/releases/download/v1.1.0/a.msi", false)]
+    [InlineData("https://github.com@pirate.example/Nissi-Deh/SoluPulse/releases/download/v1.1.0/a.msi", false)]
+    [InlineData("https://github.com/Nissi-Deh/SoluPulse/releases/download/../../../../autre/depot/a.msi", false)]
+    [InlineData("https://github.com/Nissi-Deh/SoluPulse-faux/releases/download/v1.1.0/a.msi", false)]
+    [InlineData("https://github.com:8443/Nissi-Deh/SoluPulse/releases/download/v1.1.0/a.msi", false)]
+    [InlineData(null, false)]
+    public void OnlyFilesOfThisRepositoryAreDownloaded(string? url, bool expected)
+    {
+        Assert.Equal(expected, ReleaseFeed.IsOfficialDownload(url, "Nissi-Deh/SoluPulse"));
+    }
+
+    [Fact]
+    public void TheManifestDescribesOneExactInstaller()
+    {
+        var folder = Directory.CreateTempSubdirectory("solupulse-fiche-");
+        try
+        {
+            var msi = Path.Combine(folder.FullName, "SoluPulse-1.2.3-x64.msi");
+            File.WriteAllText(msi, "abc");
+            var manifest = ReleaseManifest.Create(msi);
+            var content = System.Text.Encoding.UTF8.GetBytes(manifest.Serialize());
+
+            Assert.Equal(3, manifest.Size);
+            Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", manifest.Sha256);
+            Assert.Equal(manifest, ReleaseManifest.Read(content, new Version(1, 2, 3)));
+
+            // Une vieille fiche bien signée ne peut pas accompagner une version plus récente.
+            Assert.Null(ReleaseManifest.Read(content, new Version(1, 3, 0)));
+
+            // La même clé signe les listes : l'une ne passe jamais pour l'autre.
+            Assert.Null(ReleaseManifest.Read(System.Text.Encoding.UTF8.GetBytes(ThreatLists.Serialize(ThreatLists.Builtin)), new Version(1, 2, 3)));
+
+            var other = Path.Combine(folder.FullName, "setup.msi");
+            File.Move(msi, other);
+            Assert.Throws<ArgumentException>(() => ReleaseManifest.Create(other));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US", true)]
+    [InlineData("CN=SignPath Foundation Fake, O=SignPath Foundation, C=US", false)]
+    [InlineData("CN=Pirate, O=SignPath Foundation, C=US", false)]
+    [InlineData("CN=SignPath Foundation, C=US", false)]
+    [InlineData("CN=Pirate, O=Pirate, OU=SignPath Foundation", false)]
+    [InlineData("CN=SignPath Foundation, CN=Pirate, O=SignPath Foundation", false)]
+    [InlineData("CN=\"SignPath Foundation, O=SignPath Foundation\", O=Pirate", false)]
+    public void ThePublisherNameMustMatchExactly(string subject, bool expected)
+    {
+        Assert.Equal(expected, SoluPulse.Platform.Windows.Interop.Authenticode.IsNamed(new(subject), "SignPath Foundation"));
     }
 }

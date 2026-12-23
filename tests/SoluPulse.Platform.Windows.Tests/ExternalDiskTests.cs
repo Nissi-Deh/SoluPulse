@@ -154,4 +154,21 @@ public sealed class ExternalDiskTests
         Assert.All(actions, a => Assert.False(a.Descriptor.TouchesSystem));
         Assert.All(actions.Where(a => a.Descriptor.Kind == ActionKind.Systeme), a => Assert.True(a.Descriptor.Risk >= RiskLevel.Moyen));
     }
+
+    /// <summary>Sans disque branché, la liste est vide et seul le cas du disque absent est vérifié.</summary>
+    [Fact]
+    public void FindingOneDiskGivesTheSameAnswerAsTheWholeList()
+    {
+        foreach (var disk in ExternalDisks.List())
+        {
+            Assert.Equal((disk.Model, disk.Serial, disk.Size), ExternalDisks.Find(disk.Number) is { } found ? (found.Model, found.Serial, found.Size) : default);
+            foreach (var volume in disk.Volumes.Where(v => v.Letter.Length > 0))
+            {
+                Assert.Equal(disk.Number, ExternalDisks.FindVolume(volume.Letter)?.Disk.Number);
+            }
+        }
+
+        Assert.Null(ExternalDisks.Find(9999));
+        Assert.Null(ExternalDisks.FindVolume(ExternalDisks.SystemRoot));
+    }
 }

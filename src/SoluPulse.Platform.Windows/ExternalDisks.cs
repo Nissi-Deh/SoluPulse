@@ -83,73 +83,93 @@ public static class ExternalDisks
 
     public static string SystemRoot => Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\');
 
-    public static IReadOnlyList<ExternalDisk> List()
+    public static IReadOnlyList<ExternalDisk> List() => Read("");
+
+    /// <summary>Un seul disque, relu à l'instant : il a pu être débranché ou remplacé depuis la liste.</summary>
+    public static ExternalDisk? Find(int number) =>
+        number < 0 ? null : Read(string.Create(CultureInfo.InvariantCulture, $" WHERE Number = {number}")).FirstOrDefault();
+
+    private static List<ExternalDisk> Read(string filter)
     {
-        var locked = LockedVolumes();
-        var disks = new List<ExternalDisk>();
-        foreach (var disk in Wmi.Query(StorageScope, "SELECT Number, FriendlyName, SerialNumber, Size, BusType, PartitionStyle, IsBoot, IsSystem, IsOffline FROM MSFT_Disk"))
+        var disks = Wmi.Query(StorageScope, $"SELECT Number, FriendlyName, SerialNumber, Size, BusType, PartitionStyle, IsBoot, IsSystem, IsOffline FROM MSFT_Disk{filter}").ToList();
+        if (disks.Count == 0)
         {
-            var bus = Wmi.Get<ushort>(disk, "BusType");
-            // Disque de Windows, disques virtuels (VHD) et espaces de stockage : hors sujet.
-            if (Wmi.Get<bool>(disk, "IsBoot") || Wmi.Get<bool>(disk, "IsSystem") || bus is 14 or 15 or 16)
-            {
-                continue;
-            }
-
-            var number = (int)Wmi.Get<uint>(disk, "Number");
-            var volumes = Volumes(number, locked);
-            if (volumes.Any(v => string.Equals(v.Letter, SystemRoot, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            var physical = Wmi.QueryFirst(StorageScope, $"SELECT MediaType, HealthStatus, FirmwareVersion FROM MSFT_PhysicalDisk WHERE DeviceId = '{number}'");
-            var mediaType = physical is null ? (ushort)0 : Wmi.Get<ushort>(physical, "MediaType");
-            var model = (Wmi.Get<string>(disk, "FriendlyName") ?? $"Disque {number}").Trim();
-            var size = Wmi.Get<ulong>(disk, "Size");
-            var removable = bus is 7 or 12 or 13 && IsRemovableMedia(number);
-            var health = ReadHealth(number, physical, mediaType, bus);
-            var verdict = Evaluate(health);
-
-            var details = new List<(string, string)>
-            {
-                ("Liaison", BusLabel(bus)),
-                ("Type", Media(mediaType, bus, removable, health.Nvme is not null)),
-            };
-            var serial = (Wmi.Get<string>(disk, "SerialNumber") ?? "").Trim();
-            if (physical is not null && (Wmi.Get<string>(physical, "FirmwareVersion") ?? "").Trim() is { Length: > 0 } firmware)
-            {
-                details.Add(("Firmware", firmware));
-                if (RiskyFirmware.Find(model, firmware) is { } risky)
-                {
-                    verdict = verdict with { Findings = [.. verdict.Findings, risky.Advice] };
-                }
-            }
-
-            AddHealthDetails(details, health);
-            disks.Add(new ExternalDisk(
-                number, model, serial, size, BusLabel(bus), Media(mediaType, bus, removable, health.Nvme is not null),
-                External: bus is 4 or 7 or 12 or 13,
-                Gpt: Wmi.Get<ushort>(disk, "PartitionStyle") == 2,
-                Offline: Wmi.Get<bool>(disk, "IsOffline"),
-                verdict, details, volumes));
+            return [];
         }
 
-        return disks.OrderBy(d => d.Number).ToList();
+        var locked = LockedVolumes();
+        return disks.Select(d => Describe(d, locked)).OfType<ExternalDisk>().OrderBy(d => d.Number).ToList();
     }
 
-    public static ExternalDisk? Find(int number) => List().FirstOrDefault(d => d.Number == number);
+    /// <summary>Le disque et sa santé, ou <c>null</c> si c'est celui de Windows ou un disque virtuel.</summary>
+    private static ExternalDisk? Describe(ManagementBaseObject disk, HashSet<string> locked)
+    {
+        var bus = Wmi.Get<ushort>(disk, "BusType");
+        // Disque de Windows, disques virtuels (VHD) et espaces de stockage : hors sujet.
+        if (Wmi.Get<bool>(disk, "IsBoot") || Wmi.Get<bool>(disk, "IsSystem") || bus is 14 or 15 or 16)
+        {
+            return null;
+        }
+
+        var number = (int)Wmi.Get<uint>(disk, "Number");
+        var volumes = Volumes(number, locked);
+        if (volumes.Any(v => string.Equals(v.Letter, SystemRoot, StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        var physical = Wmi.QueryFirst(StorageScope, $"SELECT MediaType, HealthStatus, FirmwareVersion FROM MSFT_PhysicalDisk WHERE DeviceId = '{number}'");
+        var mediaType = physical is null ? (ushort)0 : Wmi.Get<ushort>(physical, "MediaType");
+        var model = (Wmi.Get<string>(disk, "FriendlyName") ?? $"Disque {number}").Trim();
+        var size = Wmi.Get<ulong>(disk, "Size");
+        var removable = bus is 7 or 12 or 13 && IsRemovableMedia(number);
+        var health = ReadHealth(number, physical, mediaType, bus);
+        var verdict = Evaluate(health);
+
+        var details = new List<(string, string)>
+        {
+            ("Liaison", BusLabel(bus)),
+            ("Type", Media(mediaType, bus, removable, health.Nvme is not null)),
+        };
+        var serial = (Wmi.Get<string>(disk, "SerialNumber") ?? "").Trim();
+        if (physical is not null && (Wmi.Get<string>(physical, "FirmwareVersion") ?? "").Trim() is { Length: > 0 } firmware)
+        {
+            details.Add(("Firmware", firmware));
+            if (RiskyFirmware.Find(model, firmware) is { } risky)
+            {
+                verdict = verdict with { Findings = [.. verdict.Findings, risky.Advice] };
+            }
+        }
+
+        AddHealthDetails(details, health);
+        return new ExternalDisk(
+            number, model, serial, size, BusLabel(bus), Media(mediaType, bus, removable, health.Nvme is not null),
+            External: bus is 4 or 7 or 12 or 13,
+            Gpt: Wmi.Get<ushort>(disk, "PartitionStyle") == 2,
+            Offline: Wmi.Get<bool>(disk, "IsOffline"),
+            verdict, details, volumes);
+    }
 
     /// <summary>Les Windows installés sur un disque branché : jamais celui qui tourne.</summary>
     public static IReadOnlyList<(ExternalDisk Disk, DiskVolume Volume)> OfflineWindows() =>
         List().SelectMany(d => d.Volumes.Where(v => v.WindowsVersion is not null).Select(v => (d, v))).ToList();
 
     /// <summary>Le volume portant cette lettre sur un disque branché, ou null (le disque de Windows est exclu).</summary>
-    public static (ExternalDisk Disk, DiskVolume Volume)? FindVolume(string letter) =>
-        List().SelectMany(d => d.Volumes.Select(v => (d, v)))
-            .Where(x => string.Equals(x.v.Letter, letter, StringComparison.OrdinalIgnoreCase))
-            .Select(x => ((ExternalDisk, DiskVolume)?)x)
-            .FirstOrDefault();
+    public static (ExternalDisk Disk, DiskVolume Volume)? FindVolume(string letter)
+    {
+        foreach (var partition in Wmi.Query(StorageScope, "SELECT DiskNumber, DriveLetter FROM MSFT_Partition"))
+        {
+            if (string.Equals($"{Wmi.Get<char>(partition, "DriveLetter")}:", letter, StringComparison.OrdinalIgnoreCase))
+            {
+                return Find((int)Wmi.Get<uint>(partition, "DiskNumber")) is { } disk
+                    && disk.Volumes.FirstOrDefault(v => string.Equals(v.Letter, letter, StringComparison.OrdinalIgnoreCase)) is { } volume
+                    ? (disk, volume)
+                    : null;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>« E: » strictement : une lettre et deux-points, rien d'autre.</summary>
     public static bool IsDriveLetter(string value) =>

@@ -16,7 +16,8 @@ public sealed record AgentSettings(
     bool AutomaticCorrections = true,
     bool WeeklySnapshots = true,
     bool SimpleMode = false,
-    string? TechnicianCodeHash = null);
+    string? TechnicianCodeHash = null,
+    bool AutomaticUpdateChecks = true);
 
 /// <summary>Paramètres modifiables depuis l'application (EF-IHM-06), avec valeurs par défaut et bornes.</summary>
 public sealed class SettingsService(SettingsStore store, NetworkProbeOptions networkOptions, TechnicianLock technician) : IDisposable
@@ -26,6 +27,7 @@ public sealed class SettingsService(SettingsStore store, NetworkProbeOptions net
     private const string ThresholdPrefix = "seuil.";
     private const string AutomaticKey = "corrections.automatiques";
     private const string WeeklySnapshotsKey = "captures.hebdomadaires";
+    private const string UpdateChecksKey = "mises_a_jour.automatiques";
     private const string SimpleModeKey = "mode.simplifie";
     private const string TechnicianCodeKey = "mode.code_technicien";
     private const string TechnicianFailuresKey = "mode.code_erreurs";
@@ -52,7 +54,8 @@ public sealed class SettingsService(SettingsStore store, NetworkProbeOptions net
             Bool(values, AutomaticKey, true),
             Bool(values, WeeklySnapshotsKey, true),
             Bool(values, SimpleModeKey, false) && values.ContainsKey(TechnicianCodeKey),
-            values.GetValueOrDefault(TechnicianCodeKey));
+            values.GetValueOrDefault(TechnicianCodeKey),
+            Bool(values, UpdateChecksKey, true));
         networkOptions.InternetProbes = settings.InternetProbes;
         technician.SimpleMode = settings.SimpleMode;
         return settings;
@@ -113,6 +116,7 @@ public sealed class SettingsService(SettingsStore store, NetworkProbeOptions net
         IEnumerable<string> resetThresholds,
         bool? automaticCorrections = null,
         bool? weeklySnapshots = null,
+        bool? automaticUpdateChecks = null,
         CancellationToken cancellationToken = default)
     {
         var changes = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -124,6 +128,11 @@ public sealed class SettingsService(SettingsStore store, NetworkProbeOptions net
         if (weeklySnapshots is { } weekly)
         {
             changes[WeeklySnapshotsKey] = weekly ? "true" : "false";
+        }
+
+        if (automaticUpdateChecks is { } updates)
+        {
+            changes[UpdateChecksKey] = updates ? "true" : "false";
         }
 
         if (notificationsEnabled is { } enabled)

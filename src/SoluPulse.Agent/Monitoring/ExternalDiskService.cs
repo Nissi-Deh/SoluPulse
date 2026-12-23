@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using SoluPulse.Contracts;
 using SoluPulse.Core.Audit;
 using SoluPulse.Core.Corrections;
@@ -11,11 +10,10 @@ namespace SoluPulse.Agent.Monitoring;
 /// (surface, écriture, capacité réelle, système de fichiers) suivis par l'application. Un seul test à
 /// la fois par disque ; chaque test lancé est inscrit au journal.
 /// </summary>
-internal sealed class ExternalDiskService(IAuditLog audit, IHostApplicationLifetime lifetime, ILogger<ExternalDiskService> logger)
+internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runner, IHostApplicationLifetime lifetime, ILogger<ExternalDiskService> logger)
 {
-    public static readonly string[] Kinds = ["surface_rapide", "surface_complete", "fichiers", "ecriture", "capacite"];
-
-    private readonly ConcurrentDictionary<int, TestJob> _jobs = new();
+    private readonly Lock _gate = new();
+    private readonly Dictionary<int, TestJob> _jobs = [];
 
     public static ExternalDiskList List()
     {
@@ -78,50 +76,86 @@ internal sealed class ExternalDiskService(IAuditLog audit, IHostApplicationLifet
     public DiskTestList Tests()
     {
         var reply = new DiskTestList();
-        reply.Tests.AddRange(_jobs.Values.OrderBy(j => j.Disk).Select(j => j.ToInfo()));
+        lock (_gate)
+        {
+            reply.Tests.AddRange(_jobs.Values.OrderBy(j => j.Disk).Select(j => j.ToInfo()));
+        }
+
         return reply;
     }
 
     public async Task<DiskTestList> StartAsync(DiskTestRequest request, CallerIdentity caller, CancellationToken cancellationToken)
     {
-        if (!Kinds.Contains(request.Kind))
+        if (request.Kind == DiskTestKind.Unspecified || !Enum.IsDefined(request.Kind))
         {
-            throw new ArgumentException($"Test inconnu : {request.Kind}.");
+            throw new ArgumentException("Test inconnu.");
         }
 
-        var disk = ExternalDisks.Find(request.Disk) ?? throw new ArgumentException("Ce disque n'est plus branché.");
+        var disk = await Task.Run(() => runner.Find(request.Disk), cancellationToken).ConfigureAwait(false) ?? throw new ArgumentException("Ce disque n'est plus branché.");
         DiskVolume? volume = null;
-        if (request.Kind is "fichiers" or "ecriture" or "capacite")
+        if (request.Kind is DiskTestKind.Fichiers or DiskTestKind.Ecriture or DiskTestKind.Capacite)
         {
             volume = disk.Volumes.FirstOrDefault(v => v.Letter.Length > 0 && v.Letter == request.Volume && !v.Locked)
                 ?? throw new ArgumentException("Choisissez un volume avec une lettre sur ce disque.");
         }
 
-        var job = new TestJob(disk.Number, request.Kind, volume?.Letter ?? "", CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping));
-        if (_jobs.TryGetValue(disk.Number, out var running) && running.State == "en_cours")
+        // La place est prise en une seule opération : deux demandes simultanées ne lancent pas deux tests.
+        TestJob job;
+        TestJob? previous;
+        lock (_gate)
         {
-            throw new InvalidOperationException("Un test est déjà en cours sur ce disque.");
+            if (_jobs.TryGetValue(disk.Number, out previous) && previous.State == DiskTestState.EnCours)
+            {
+                throw new InvalidOperationException("Un test est déjà en cours sur ce disque.");
+            }
+
+            job = new TestJob(_gate, disk.Number, request.Kind, volume?.Letter ?? "", CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping));
+            _jobs[disk.Number] = job;
         }
 
-        _jobs[disk.Number] = job;
-        var now = DateTimeOffset.UtcNow;
-        await audit.AppendAsync(new AuditEntry(now, "Test de disque", null, null, null, "Utilisateur", caller.UserName, now, "Lancé", $"{Label(request.Kind)} · {disk.Model}{(volume is null ? "" : " " + volume.Letter)}"), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await audit.AppendAsync(new AuditEntry(now, "Test de disque", null, null, null, "Utilisateur", caller.UserName, now, "Lancé", $"{Label(request.Kind)} · {disk.Model}{(volume is null ? "" : " " + volume.Letter)}"), cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Pas de trace au journal, pas de test : la place est rendue et le résultat précédent revient.
+            lock (_gate)
+            {
+                job.Cancellation.Dispose();
+                if (previous is null)
+                {
+                    _jobs.Remove(disk.Number);
+                }
+                else
+                {
+                    _jobs[disk.Number] = previous;
+                }
+            }
+
+            throw;
+        }
+
         _ = Task.Run(() => RunAsync(job, disk, volume), CancellationToken.None);
         return Tests();
     }
 
     public DiskTestList Cancel(int disk)
     {
-        if (_jobs.TryGetValue(disk, out var job) && job.State == "en_cours")
+        TestJob? job;
+        lock (_gate)
         {
-            try
-            {
-                job.Cancellation.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // Le test vient de se terminer.
-            }
+            _jobs.TryGetValue(disk, out job);
+        }
+
+        try
+        {
+            job?.Cancellation.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Le test est déjà terminé.
         }
 
         return Tests();
@@ -129,71 +163,78 @@ internal sealed class ExternalDiskService(IAuditLog audit, IHostApplicationLifet
 
     private async Task RunAsync(TestJob job, ExternalDisk disk, DiskVolume? volume)
     {
-        var progress = new Progress<double>(p => job.Progress = Math.Clamp(p, 0, 1));
         try
         {
-            var token = job.Cancellation.Token;
-            var outcome = job.Kind switch
-            {
-                "surface_rapide" => await Task.Run(() => DiskTests.ScanSurface(disk.Number, disk.Size, full: false, progress, token), token).ConfigureAwait(false),
-                "surface_complete" => await Task.Run(() => DiskTests.ScanSurface(disk.Number, disk.Size, full: true, progress, token), token).ConfigureAwait(false),
-                "ecriture" => await Task.Run(() => DiskTests.VerifyWrite(volume!.Letter, 1024L * 1024 * 1024, progress, token), token).ConfigureAwait(false),
-                "capacite" => await Task.Run(() => DiskTests.VerifyWrite(volume!.Letter, null, progress, token), token).ConfigureAwait(false),
-                _ => await DiskTests.CheckFileSystemAsync(volume!.Letter, volume.FileSystem, token).ConfigureAwait(false),
-            };
-            job.Finish("terminee", outcome.Result, Verdict(outcome.Verdict));
+            var outcome = await runner.RunAsync(job.Kind, disk, volume, job, job.Cancellation.Token).ConfigureAwait(false);
+            job.Finish(DiskTestState.Terminee, outcome.Result, Verdict(outcome.Verdict));
         }
         catch (OperationCanceledException)
         {
-            job.Finish("annulee", "Test arrêté avant la fin.", "inconnu");
+            job.Finish(DiskTestState.Annulee, "Test arrêté avant la fin.", DiskCondition.Inconnu);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+#pragma warning disable CA1031 // Tâche de fond : une erreur non prévue laisserait le test « en cours » et le disque bloqué.
+        catch (Exception ex)
+#pragma warning restore CA1031
         {
             logger.LogWarning(ex, "Test {Kind} du disque {Disk} en échec.", job.Kind, job.Disk);
-            job.Finish("echouee", $"Le test n'a pas pu aller au bout : {ex.Message}", "inconnu");
+            job.Finish(DiskTestState.Echouee, $"Le test n'a pas pu aller au bout : {ex.Message}", DiskCondition.Inconnu);
         }
     }
 
-    private static string Verdict(DiskHealth health) => health switch
+    private static DiskCondition Verdict(DiskHealth health) => health switch
     {
-        DiskHealth.Bon => "bon",
-        DiskHealth.Attention => "attention",
-        DiskHealth.Mauvais => "mauvais",
-        _ => "inconnu",
+        DiskHealth.Bon => DiskCondition.Bon,
+        DiskHealth.Attention => DiskCondition.Attention,
+        DiskHealth.Mauvais => DiskCondition.Mauvais,
+        _ => DiskCondition.Inconnu,
     };
 
-    private static string Label(string kind) => kind switch
+    private static string Label(DiskTestKind kind) => kind switch
     {
-        "surface_rapide" => "Test de surface rapide",
-        "surface_complete" => "Test de surface complet",
-        "fichiers" => "Vérification du système de fichiers",
-        "ecriture" => "Test d'écriture",
+        DiskTestKind.SurfaceRapide => "Test de surface rapide",
+        DiskTestKind.SurfaceComplete => "Test de surface complet",
+        DiskTestKind.Fichiers => "Vérification du système de fichiers",
+        DiskTestKind.Ecriture => "Test d'écriture",
         _ => "Vérification de la capacité réelle",
     };
 
-    private sealed class TestJob(int disk, string kind, string volume, CancellationTokenSource cancellation)
+    /// <summary>État d'un test ; lu et modifié sous le verrou du service. Reçoit aussi l'avancement.</summary>
+    private sealed class TestJob(Lock gate, int disk, DiskTestKind kind, string volume, CancellationTokenSource cancellation) : IProgress<double>
     {
+        private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
+        private double _progress;
+        private string _result = "";
+        private DiskCondition _verdict;
+
         public int Disk { get; } = disk;
 
-        public string Kind { get; } = kind;
+        public DiskTestKind Kind { get; } = kind;
 
         public CancellationTokenSource Cancellation { get; } = cancellation;
 
-        public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+        public DiskTestState State { get; private set; } = DiskTestState.EnCours;
 
-        public volatile string State = "en_cours";
-
-        public double Progress { get; set; }
-
-        private string _result = "";
-        private string _verdict = "";
-
-        public void Finish(string state, string result, string verdict)
+        public void Report(double value)
         {
-            _result = result;
-            _verdict = verdict;
-            Progress = state == "terminee" ? 1 : Progress;
-            State = state;
+            lock (gate)
+            {
+                if (State == DiskTestState.EnCours)
+                {
+                    _progress = Math.Clamp(value, 0, 1);
+                }
+            }
+        }
+
+        public void Finish(DiskTestState state, string result, DiskCondition verdict)
+        {
+            lock (gate)
+            {
+                _result = result;
+                _verdict = verdict;
+                _progress = state == DiskTestState.Terminee ? 1 : _progress;
+                State = state;
+            }
+
             Cancellation.Dispose();
         }
 
@@ -203,10 +244,10 @@ internal sealed class ExternalDiskService(IAuditLog audit, IHostApplicationLifet
             Kind = Kind,
             Volume = volume,
             State = State,
-            Progress = Progress,
+            Progress = _progress,
             Result = _result,
             Verdict = _verdict,
-            StartedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(StartedAt),
+            StartedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(_startedAt),
         };
     }
 }

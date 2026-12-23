@@ -243,7 +243,7 @@ internal sealed class AgentGrpcService(
         // Un compte standard ne règle que les notifications ; en mode simplifié, un administrateur garde
         // aussi les captures, le reste demande le code du technicien.
         var current = await settings.GetAsync(context.CancellationToken);
-        var advanced = request.HasDetailRetentionDays || request.HasInternetProbes || request.HasAutomaticCorrections
+        var advanced = request.HasDetailRetentionDays || request.HasInternetProbes || request.HasAutomaticCorrections || request.HasAutomaticUpdateChecks
             || request.ThresholdOverrides.Count > 0 || request.ResetThresholds.Count > 0;
         RequireAdministrator(advanced || request.HasWeeklySnapshots, caller, "réglages avancés");
         if (current.SimpleMode && advanced)
@@ -265,6 +265,7 @@ internal sealed class AgentGrpcService(
             request.ResetThresholds,
             request.HasAutomaticCorrections ? request.AutomaticCorrections : null,
             request.HasWeeklySnapshots ? request.WeeklySnapshots : null,
+            request.HasAutomaticUpdateChecks ? request.AutomaticUpdateChecks : null,
             context.CancellationToken));
         logger.LogInformation("Paramètres modifiés par {User}.", caller.UserName);
         await runner.EvaluateAsync(context.CancellationToken);
@@ -337,7 +338,8 @@ internal sealed class AgentGrpcService(
             Available = state.Available is not null,
             Version = state.Available?.Version.ToString(3) ?? "",
             PageUrl = state.Available?.PageUrl ?? "",
-            CanInstall = state.Available?.MsiUrl is not null,
+            CanInstall = state.Available?.CanInstall == true,
+            Checked = state.Checked,
             Message = message ?? state.LastError ?? "",
             Lists = state.ListsDescription,
             CurrentVersion = UpdateService.Current.ToString(3),
@@ -559,6 +561,7 @@ internal sealed class AgentGrpcService(
             WeeklySnapshots = current.WeeklySnapshots,
             SimpleMode = current.SimpleMode,
             Administrator = caller.Administrator,
+            AutomaticUpdateChecks = current.AutomaticUpdateChecks,
         };
         reply.Thresholds.AddRange(state.Engine.Rules.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r =>
         {
