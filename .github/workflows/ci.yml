@@ -40,6 +40,11 @@ jobs:
       - name: Compilation
         run: dotnet build SoluPulse.sln -c Release --no-restore -warnaserror
 
+      # Un composant livré sans licence identifiable bloque ici ; le fichier d'avis est produit avec l'installeur.
+      - name: Licences des composants tiers
+        shell: pwsh
+        run: ./build/generer-avis-tiers.ps1 -Controle -Configuration Release
+
       - name: Tests et couverture
         run: >
           dotnet test SoluPulse.sln -c Release --no-build
