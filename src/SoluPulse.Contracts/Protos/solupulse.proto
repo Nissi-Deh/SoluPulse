@@ -457,6 +457,8 @@ message AuditReply {
   bool intact = 1;
   int64 entries = 2;
   int64 first_broken = 3;
+  // Empreintes de contrôle retrouvées dans le journal d'événements de Windows.
+  int64 anchors = 4;
 }
 
 message AgentEvent {

@@ -152,7 +152,9 @@ public sealed partial class JournalViewModel(AgentClient client) : PageViewModel
     {
         var reply = await client.Api.VerifyAuditAsync(AgentClient.Empty);
         AuditStatus = reply.Intact
-            ? $"Journal d'audit intact ({reply.Entries} entrées vérifiées)."
+            ? reply.Anchors > 0 || reply.Entries == 0
+                ? $"Journal d'audit intact ({reply.Entries} entrées vérifiées)."
+                : $"Aucune modification trouvée dans les {reply.Entries} entrées, mais leurs empreintes de contrôle manquent dans le journal de Windows : il a peut-être été effacé."
             : $"Attention : le journal d'audit a été modifié à partir de l'entrée {reply.FirstBroken}.";
     });
 }

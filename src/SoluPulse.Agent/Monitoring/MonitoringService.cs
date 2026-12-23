@@ -14,6 +14,8 @@ public sealed class MonitoringService(
     SqliteDatabase database,
     AlertStore alerts,
     MeasurementStore measurements,
+    ExecutionJournal journal,
+    SqliteAuditLog audit,
     AgentState state,
     DiagnosticRunner runner,
     CorrectionExecutor executor,
@@ -25,6 +27,9 @@ public sealed class MonitoringService(
 {
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan AggregateRetention = TimeSpan.FromDays(730);
+
+    /// <summary>Corrections et journal d'audit : ils nomment les comptes Windows, donc deux ans au plus.</summary>
+    public static readonly TimeSpan JournalRetention = TimeSpan.FromDays(730);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -96,6 +101,14 @@ public sealed class MonitoringService(
             }
 
             logger.LogInformation("Historique compacté : {Deleted} mesures agrégées.", deleted);
+
+            var now = time.GetUtcNow();
+            var executions = await journal.PurgeAsync(now - JournalRetention, cancellationToken).ConfigureAwait(false);
+            var entries = await audit.PurgeAsync(now - JournalRetention, now, cancellationToken).ConfigureAwait(false);
+            if (executions + entries > 0)
+            {
+                logger.LogInformation("Durée de conservation : {Executions} corrections et {Entries} entrées d'audit retirées.", executions, entries);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -515,9 +515,8 @@ internal sealed class AgentGrpcService(
     [Requires(RpcAccess.Utilisateur)]
     public override async Task<AuditReply> VerifyAudit(Empty request, ServerCallContext context)
     {
-        var broken = await audit.VerifyAsync(context.CancellationToken);
-        var entries = await audit.ReadAllAsync(context.CancellationToken);
-        return new AuditReply { Intact = broken is null, Entries = entries.Count, FirstBroken = broken ?? 0 };
+        var result = await audit.VerifyAsync(context.CancellationToken);
+        return new AuditReply { Intact = result.Intact, Entries = result.Entries, FirstBroken = result.FirstBroken ?? 0, Anchors = result.Anchors };
     }
 
     [Requires(RpcAccess.Utilisateur)]

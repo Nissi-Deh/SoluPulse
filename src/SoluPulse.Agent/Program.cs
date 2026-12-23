@@ -67,6 +67,7 @@ builder.Services.AddSingleton<SensorIssueStore>();
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddSingleton<ExecutionJournal>();
 builder.Services.AddSingleton<IExecutionJournal>(sp => sp.GetRequiredService<ExecutionJournal>());
+builder.Services.AddSingleton<IAuditAnchor, EventLogAuditAnchor>();
 builder.Services.AddSingleton<SqliteAuditLog>();
 builder.Services.AddSingleton<IAuditLog>(sp => sp.GetRequiredService<SqliteAuditLog>());
 
