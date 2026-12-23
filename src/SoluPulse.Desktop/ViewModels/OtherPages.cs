@@ -264,6 +264,8 @@ internal static class InventoryText
         ["pct"] = "(%)",
         ["mbps"] = "(Mbit/s)",
         ["mhz"] = "(MHz)",
+        ["probleme"] = "problème",
+        ["reserve"] = "réserve",
     };
 
     public static string Render(JsonElement root)
@@ -300,7 +302,7 @@ internal static class InventoryText
                 var items = element.EnumerateArray().ToList();
                 if (items.Count == 0)
                 {
-                    builder.Append(indent).AppendLine("(aucun)");
+                    builder.Append(indent).AppendLine(Services.Loc.T("(aucun)"));
                 }
 
                 foreach (var item in items)
@@ -355,10 +357,10 @@ internal static class InventoryText
 
     private static string? Scalar(JsonElement element) => element.ValueKind switch
     {
-        JsonValueKind.String => element.GetString() is { Length: > 0 } text ? text : null,
+        JsonValueKind.String => element.GetString() is { Length: > 0 } text ? Services.Loc.T(text) : null,
         JsonValueKind.Number => element.GetDouble().ToString("0.##", Format.French),
-        JsonValueKind.True => "oui",
-        JsonValueKind.False => "non",
+        JsonValueKind.True => Services.Loc.T("oui"),
+        JsonValueKind.False => Services.Loc.T("non"),
         _ => null,
     };
 
@@ -367,7 +369,7 @@ internal static class InventoryText
     {
         if (Labels.TryGetValue(name, out var label))
         {
-            return label;
+            return Services.Loc.T(label);
         }
 
         var words = new List<string>();
@@ -385,7 +387,7 @@ internal static class InventoryText
 
         words.Add(current.ToString());
         var text = string.Join(' ', words.Select(w => Units.GetValueOrDefault(w, w)));
-        return text.Length == 0 ? name : char.ToUpperInvariant(text[0]) + text[1..];
+        return text.Length == 0 ? name : Services.Loc.T(char.ToUpperInvariant(text[0]) + text[1..]);
     }
 }
 

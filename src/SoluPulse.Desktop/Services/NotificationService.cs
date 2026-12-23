@@ -48,11 +48,11 @@ public sealed class NotificationService
             .AddArgument("alerte", alert.Id)
             .AddText(Loc.T(Prefix(alert.Severity)) + Loc.T(alert.Title))
             .AddText(FirstSentence(Loc.T(alert.SimpleExplanation)))
-            .AddButton(new ToastButton().SetContent("Voir").AddArgument("action", ViewAction).AddArgument("alerte", alert.Id));
+            .AddButton(new ToastButton().SetContent(Loc.T("Voir")).AddArgument("action", ViewAction).AddArgument("alerte", alert.Id));
 
         if (alert.Corrections.Count > 0)
         {
-            builder.AddButton(new ToastButton().SetContent("Corriger").AddArgument("action", FixAction).AddArgument("alerte", alert.Id));
+            builder.AddButton(new ToastButton().SetContent(Loc.T("Corriger")).AddArgument("action", FixAction).AddArgument("alerte", alert.Id));
         }
 
         if (alert.Severity == "critique")

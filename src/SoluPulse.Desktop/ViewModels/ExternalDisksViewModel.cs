@@ -293,7 +293,7 @@ public sealed partial class VolumeRow : ObservableObject
         IsWindows = volume.WindowsVersion.Length > 0;
         NeedsRepair = volume.NeedsRepair;
         var name = Letter.Length > 0 ? $"{Letter} " : "";
-        Title = name + (volume.Label.Length > 0 ? volume.Label : volume.Kind)
+        Title = name + (volume.Label.Length > 0 ? volume.Label : Loc.T(volume.Kind))
             + (IsWindows ? $" — Windows {volume.WindowsVersion}" : "");
         Description = Locked
             ? $"{ExternalDisksViewModel.Size(volume.Size)} · chiffré par BitLocker et verrouillé : déverrouillez-le avec sa clé de récupération pour l'analyser."

@@ -763,8 +763,8 @@ internal static class MetricLabels
             return metric;
         }
 
-        var component = Components.GetValueOrDefault(parts[0], parts[0].Replace('_', ' '));
-        var measure = Measures.GetValueOrDefault(parts[^1], parts[^1].Replace('_', ' '));
+        var component = Loc.T(Components.GetValueOrDefault(parts[0], parts[0].Replace('_', ' ')));
+        var measure = Loc.T(Measures.GetValueOrDefault(parts[^1], parts[^1].Replace('_', ' ')));
         var subject = string.Join(' ', parts[1..^1]).Replace('_', ' ');
         return subject.Length > 0 && subject != "systeme" ? $"{component} {subject} : {measure}" : $"{component} : {measure}";
     }

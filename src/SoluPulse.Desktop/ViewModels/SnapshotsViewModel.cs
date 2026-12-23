@@ -21,7 +21,7 @@ public sealed class SnapshotItem(SnapshotInfo info)
         _ => info.Description.Length > 0 ? info.Description : "Point de restauration de Windows",
     };
 
-    public string Date { get; } = info.CreatedAt.ToDateTimeOffset().ToLocalTime().ToString("dddd d MMMM yyyy à HH:mm", Format.French);
+    public string Date { get; } = info.CreatedAt.ToDateTimeOffset().ToLocalTime().ToString(Loc.T("dddd d MMMM yyyy à HH:mm"), Format.French);
 
     public string Origin { get; } = info.Origin switch
     {
