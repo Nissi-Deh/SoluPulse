@@ -69,9 +69,11 @@ Avec un compte Windows standard, seules les notifications se règlent ici. Les a
 
 ## Vos données
 
-SoluPulse fonctionne sans Internet et n'envoie aucune de ses mesures. Il contacte seulement quelques services extérieurs, par exemple pour savoir s'il existe une nouvelle version. La liste complète des données relevées et de ces échanges est dans [donnees-collectees.md](donnees-collectees.md).
+SoluPulse fonctionne sans Internet et n'envoie aucune de ses mesures. Il contacte seulement quelques services extérieurs, par exemple pour savoir s'il existe une nouvelle version. La liste complète des données relevées, de leur durée de conservation et de ces échanges est dans [donnees-collectees.md](donnees-collectees.md).
+
+Un compte Windows standard voit ses propres données et celles de la machine ; un administrateur voit tout. Pour consulter ou effacer vos données : [Vos droits](donnees-collectees.md#vos-droits).
 
 ## En cas de problème
 
 - **« Le service SoluPulse ne répond pas »** : redémarrez le PC. Si le message persiste, ouvrez *Services* dans Windows et vérifiez que le service **SoluPulse** est démarré.
-- **Désinstaller** : *Paramètres Windows > Applications > SoluPulse > Désinstaller*.
+- **Désinstaller** : *Paramètres Windows > Applications > SoluPulse > Désinstaller*. L'historique et le journal restent sur le PC, au cas où vous réinstalleriez SoluPulse ; pour les effacer aussi, suivez [Vos droits](donnees-collectees.md#vos-droits).

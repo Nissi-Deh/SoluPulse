@@ -24,7 +24,7 @@ Un service Windows tourne en arrière-plan, même quand l'application est fermé
 | Windows Update | Mises à jour en attente, redémarrage requis, date de la dernière mise à jour réussie, mises à jour en échec | 24 h |
 | Sécurité | Antivirus actif et à jour, définitions et dernière analyse de Microsoft Defender, pare-feu par type de réseau, contrôle de compte d'utilisateur, démarrage sécurisé, chiffrement BitLocker, puce TPM | 30 min |
 | Menaces | Exclusions anormales de Defender, Bureau à distance et échecs de connexion, fichier hosts, proxy et DNS détournés, Wi-Fi ouverts enregistrés, programmes au démarrage et tâches planifiées suspects, logiciels à faille connue (WinRAR, 7-Zip, VLC), notifications et extensions des navigateurs | 1 h |
-| Clés USB | Virus « raccourci » à la racine des clés et cartes mémoire branchées | 1 min |
+| Clés USB | Virus « raccourci » à la racine des clés et cartes mémoire branchées ; les noms des fichiers suspects sont relevés | 1 min |
 | Rançongiciels | Fichiers renommés en masse avec une nouvelle extension, notes de rançon, dans les dossiers personnels (seuls les noms sont observés) | en continu |
 
 ## 2. Détection des problèmes : 103 règles
@@ -76,10 +76,10 @@ Après une correction, SoluPulse vérifie que le problème a bien disparu.
 - Le service est la seule partie qui a des droits administrateur ; l'application n'en a aucun.
 - Communication par canal nommé local protégé : aucun port réseau ouvert. Seule l'application SoluPulse installée, lancée par un utilisateur connecté au PC, est acceptée.
 - Catalogue de corrections fermé : le service n'exécute que les actions prévues, jamais de commande libre.
-- Droits séparés : un compte Windows standard consulte l'état du PC et agit sur ses propres fichiers ; ce qui touche tout le PC demande un compte administrateur.
+- Droits séparés : un compte Windows standard voit ses propres données et celles de la machine, et agit sur ses propres fichiers ; un administrateur voit tout, et lui seul peut agir sur tout le PC.
 - Journal d'audit chaîné, dont les empreintes sont recopiées dans le journal de Windows : une modification après coup se voit. Limite : un administrateur peut effacer les deux.
-- Aucune mesure ne quitte le PC ; ni numéros de série, ni adresses MAC, ni contenu des fichiers ne sont relevés. La surveillance des rançongiciels n'observe que les noms des fichiers renommés, sans les enregistrer.
-- Historique conservé en détail 90 jours par défaut, puis en moyennes horaires jusqu'à deux ans. Corrections et journal d'audit : deux ans.
+- Aucune mesure ne quitte le PC. L'inventaire du PC ne contient ni numéro de série ni adresse MAC, et vos documents ne sont jamais ouverts. SoluPulse lit seulement les réglages des navigateurs et, sur une clé USB, les raccourcis de la racine. La surveillance des rançongiciels observe les noms des fichiers créés ou renommés, sans les enregistrer.
+- Historique conservé en détail 90 jours par défaut, puis en moyennes horaires jusqu'à deux ans. Corrections et journal d'audit : deux ans. Alertes : gardées tant que les données de SoluPulse ne sont pas effacées.
 - Une fois par jour, SoluPulse lit sur GitHub la liste des versions publiées et les listes de détection signées ; cette vérification se coupe dans les paramètres. GitHub voit alors l'adresse IP du PC. Les listes ne sont acceptées que signées par Solutech, et SoluPulse n'installe une version, à votre demande, que si elle est signée (voir [listes-detection.md](listes-detection.md)). Tous les échanges sont décrits dans [donnees-collectees.md](donnees-collectees.md).
 - Le test de débit, lancé par l'utilisateur, utilise les serveurs de Cloudflare.
 
