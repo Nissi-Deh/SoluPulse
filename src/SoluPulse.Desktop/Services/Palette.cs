@@ -107,20 +107,40 @@ public static class Palette
 
     private static bool IsDark(StyledElement target) => target.ActualThemeVariant == ThemeVariant.Dark;
 
-    /// <summary>Icône de la zone de notification, colorée selon l'état du PC (EF-IHM-04).</summary>
+    /// <summary>
+    /// Icône de la zone de notification (EF-IHM-04) : la petite version du logo, dans la couleur de l'état. Le
+    /// signe change aussi (S, « ! » ou croix), pour se lire sans distinguer les couleurs.
+    /// </summary>
     public static WindowIcon TrayIcon(Color color)
     {
-        const int size = 64;
-        using var bitmap = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
+        // Dessinée sur une grille de 16 : chaque unité tombe sur un pixel entier à la taille affichée par Windows.
+        const int grid = 16;
+        const int scale = 4;
+        using var bitmap = new RenderTargetBitmap(new PixelSize(grid * scale, grid * scale), new Vector(96, 96));
         using (var context = bitmap.CreateDrawingContext())
+        using (context.PushTransform(Matrix.CreateScale(scale, scale)))
         {
-            // Même tracé de pouls que la petite version du logo (Assets/solupulse.ico).
-            context.DrawRectangle(new SolidColorBrush(color), null, new RoundedRect(new Rect(0, 0, size, size), 15));
-            var pen = new Pen(Brushes.White, 7.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-            var geometry = new PolylineGeometry(
-                [new(5.5, 35), new(21, 35), new(26.5, 18), new(34, 51), new(39.5, 27.5), new(43, 35), new(58.5, 35)],
-                isFilled: false);
-            context.DrawGeometry(null, pen, geometry);
+            var fill = new SolidColorBrush(color);
+            var opening = new EllipseGeometry(new Rect(5.1, -0.9, 5.8, 5.8));
+            using (context.PushGeometryClip(new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, grid, grid)), opening)))
+            {
+                context.DrawEllipse(fill, new Pen(Brushes.White, 1.1), new Point(8, 8.8), 6.6, 6.6);
+            }
+
+            context.DrawEllipse(fill, null, new Point(8, 1.9), 1.9, 1.9);
+            if (color == Critique)
+            {
+                var pen = new Pen(Brushes.White, 2, lineCap: PenLineCap.Round);
+                context.DrawLine(pen, new Point(5.6, 6.6), new Point(10.4, 11.4));
+                context.DrawLine(pen, new Point(10.4, 6.6), new Point(5.6, 11.4));
+            }
+            else
+            {
+                foreach (var block in color == Attention ? ExclamationMark : LetterS)
+                {
+                    context.FillRectangle(Brushes.White, block);
+                }
+            }
         }
 
         using var stream = new MemoryStream();
@@ -128,6 +148,11 @@ public static class Palette
         stream.Position = 0;
         return new WindowIcon(stream);
     }
+
+    private static readonly Rect[] ExclamationMark = [new(7, 5, 2, 5), new(7, 11, 2, 2)];
+
+    private static readonly Rect[] LetterS =
+        [new(6, 5, 5, 2), new(5, 6, 2, 2), new(6, 7, 1, 3), new(7, 8, 1, 2), new(8, 8, 2, 2), new(9, 9, 2, 3), new(5, 11, 5, 2)];
 
     public static WindowIcon AppIcon() => new(AssetLoader.Open(new Uri("avares://SoluPulse.Desktop/Assets/solupulse.ico")));
 }
