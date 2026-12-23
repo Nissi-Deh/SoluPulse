@@ -68,7 +68,8 @@ public sealed record CallerIdentity(string UserSid, string UserName)
 }
 
 /// <param name="Backup">La sauvegarde faite juste avant l'exécution, transmise à l'action.</param>
-public sealed record ActionContext(IReadOnlyDictionary<string, string> Parameters, CallerIdentity Caller, string? Backup = null)
+/// <param name="Recovery">Vrai quand le service, à son démarrage, annule une correction coupée en route.</param>
+public sealed record ActionContext(IReadOnlyDictionary<string, string> Parameters, CallerIdentity Caller, string? Backup = null, bool Recovery = false)
 {
     /// <summary>Sépare les valeurs cochées d'un paramètre à choix multiples.</summary>
     public const char Separator = '|';

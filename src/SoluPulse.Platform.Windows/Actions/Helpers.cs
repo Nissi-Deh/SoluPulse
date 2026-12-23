@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.ServiceProcess;
+using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Platform.Windows.Actions;
 
@@ -54,7 +55,10 @@ internal static class Files
         return (count, bytes);
     }
 
-    /// <summary>Supprime les fichiers ; ceux qui sont en cours d'utilisation sont ignorés.</summary>
+    /// <summary>
+    /// Supprime les fichiers ; ceux qui sont en cours d'utilisation sont ignorés, comme ceux dont le dossier
+    /// a été remplacé par un lien depuis le parcours (<see cref="SafeFiles"/>).
+    /// </summary>
     public static (int Count, long Bytes, int Skipped) Delete(IEnumerable<string> folders, TimeSpan? olderThan = null)
     {
         var limit = olderThan is { } age ? DateTime.UtcNow - age : DateTime.MaxValue;
@@ -62,15 +66,14 @@ internal static class Files
         long bytes = 0;
         foreach (var file in Enumerate(folders).Where(f => f.LastWriteTimeUtc <= limit).ToList())
         {
-            try
+            // La taille vient du parcours : la relire suivrait de nouveau le chemin.
+            var length = file.Length;
+            if (SafeFiles.Delete(file.FullName))
             {
-                var length = file.Length;
-                file.Attributes = FileAttributes.Normal;
-                file.Delete();
                 count++;
                 bytes += length;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            else
             {
                 skipped++;
             }
@@ -89,6 +92,10 @@ internal static class Files
     /// utilisé par un programme reste à sa place ; s'il a déjà été copié, la copie est retirée pour ne
     /// jamais laisser de doublon. Un fichier déjà présent à la destination n'est pas écrasé.
     /// </summary>
+    /// <remarks>
+    /// Toujours appelé sous l'identité de l'utilisateur (<see cref="UserSession"/>), sauf à la reprise après
+    /// une coupure, quand personne n'est connecté. Dans les deux cas, un dossier qui est un lien est ignoré.
+    /// </remarks>
     public static (int Moved, long Bytes, int Skipped) MoveTree(string source, string target)
     {
         int moved = 0, skipped = 0;
@@ -108,7 +115,7 @@ internal static class Files
         foreach (var file in new DirectoryInfo(source).EnumerateFiles("*", options).ToList())
         {
             var destination = Path.Combine(target, Path.GetRelativePath(source, file.FullName));
-            if (File.Exists(destination))
+            if (File.Exists(destination) || !SafeFiles.IsGenuine(file.FullName) || !SafeFiles.IsGenuine(Path.GetDirectoryName(destination)!))
             {
                 skipped++;
                 continue;
@@ -144,19 +151,7 @@ internal static class Files
     public static string Id(string path) =>
         Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path.ToUpperInvariant())))[..16];
 
-    public static bool TryDelete(string path)
-    {
-        try
-        {
-            File.SetAttributes(path, FileAttributes.Normal);
-            File.Delete(path);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
+    public static bool TryDelete(string path) => SafeFiles.Delete(path);
 
     public static string Size(long bytes) => bytes switch
     {
@@ -196,17 +191,8 @@ internal static class Files
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         foreach (var directory in Directory.EnumerateDirectories(root, "*", options).OrderByDescending(d => d.Length).ToList())
         {
-            try
-            {
-                if (!Directory.EnumerateFileSystemEntries(directory).Any())
-                {
-                    Directory.Delete(directory);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Dossier en cours d'utilisation : ignoré.
-            }
+            // Windows refuse de supprimer un dossier qui n'est pas vide : inutile de le vérifier avant.
+            SafeFiles.Delete(directory);
         }
     }
 }

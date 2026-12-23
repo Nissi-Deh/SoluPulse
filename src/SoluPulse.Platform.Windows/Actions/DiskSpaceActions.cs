@@ -103,13 +103,13 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
 
     public Task<IReadOnlyList<ParameterChoice>> GetChoicesAsync(string parameter, CallerIdentity caller, CancellationToken cancellationToken) => Task.Run<IReadOnlyList<ParameterChoice>>(() => parameter switch
     {
-        FolderParameter => UserFolders.ForCaller(caller)
+        FolderParameter when UserFolders.ForCaller(caller) is { Count: > 0 } folders => UserSession.Run(caller.UserSid, () => folders
             .Where(UserFolders.IsLocalSystemFolder)
             .Select(f => (Folder: f, Bytes: Files.SizeOf(f.Path)))
             .Where(f => f.Bytes >= 1L << 20)
             .OrderByDescending(f => f.Bytes)
             .Select(f => new ParameterChoice(f.Folder.Key, f.Folder.Label, $"{Files.Size(f.Bytes)} · {f.Folder.Path}"))
-            .ToList(),
+            .ToList()),
         DestinationParameter => Drives.OtherFixedDrives(Margin * 2)
             .Select(d => new ParameterChoice(d.RootDirectory.FullName, $"{d.Name.TrimEnd('\\')} {d.VolumeLabel}".Trim(), $"{Files.Size(d.AvailableFreeSpace)} libres"))
             .ToList(),
@@ -125,7 +125,7 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
     public override Task<ActionEstimate> EstimateAsync(ActionContext context, CancellationToken cancellationToken) => Task.Run(() =>
     {
         var plan = Plan(context);
-        var (count, bytes) = Files.Measure([plan.Folder.Path]);
+        var (count, bytes) = UserSession.Run(context.Caller.UserSid, () => Files.Measure([plan.Folder.Path]));
         var free = Drives.FreeBytes(plan.DestinationRoot);
         if (bytes + Margin > free)
         {
@@ -153,19 +153,36 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
     public override Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken) => Task.Run(() =>
     {
         var backup = Read(context.Backup ?? throw new InvalidOperationException("Sauvegarde manquante."));
+
         if (Directory.Exists(backup.NewPath) && Directory.EnumerateFileSystemEntries(backup.NewPath).Any())
         {
             return ActionOutcome.Failed($"Le dossier {backup.NewPath} existe déjà et n'est pas vide : rien n'a été déplacé.");
         }
 
+        // Le service ne fait que créer le dossier d'arrivée si l'utilisateur n'a pas le droit d'écrire à la
+        // racine du disque ; tout le reste se passe avec les droits de l'utilisateur. Un dossier qui existe
+        // déjà et que l'utilisateur ne peut pas modifier n'est pas à lui : ses droits ne sont pas changés.
+        if (!UserSession.Run(backup.Sid, () => TryCreateOwned(backup.NewPath, backup.Sid)))
+        {
+            if (Directory.Exists(backup.NewPath))
+            {
+                return ActionOutcome.Failed($"Le dossier {backup.NewPath} existe déjà et ne vous appartient pas : rien n'a été déplacé.");
+            }
+
+            CreateOwned(backup.NewPath, backup.Sid);
+        }
+
+        return UserSession.Run(backup.Sid, () => Move(backup));
+    }, cancellationToken);
+
+    private static ActionOutcome Move(Backup backup)
+    {
         var (count, bytes) = Files.Measure([backup.OldPath]);
         if (bytes + Margin > Drives.FreeBytes(Path.GetPathRoot(backup.NewPath)!))
         {
             return ActionOutcome.Failed("Le disque de destination n'a plus assez de place : rien n'a été déplacé.");
         }
 
-        Directory.CreateDirectory(backup.NewPath);
-        GrantOwner(backup.NewPath, backup.Sid);
         var (moved, movedBytes, skipped) = Files.MoveTree(backup.OldPath, backup.NewPath);
         if (moved == 0 && count > 0)
         {
@@ -180,11 +197,28 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
         }
 
         return ActionOutcome.Ok(message + " Fermez votre session ou redémarrez pour que tous les programmes utilisent le nouvel emplacement.");
-    }, cancellationToken);
+    }
 
     public override Task<ActionOutcome> UndoAsync(ActionContext context, string backup, CancellationToken cancellationToken) => Task.Run(() =>
     {
         var saved = Read(backup);
+        if (UserSession.TryRun(saved.Sid, () => MoveBack(saved), out var outcome))
+        {
+            return outcome!;
+        }
+
+        // Reprise après une coupure, avant toute ouverture de session : le service remet lui-même les fichiers,
+        // seulement dans le profil de l'utilisateur, et personne n'est là pour changer les dossiers entre-temps.
+        return context.Recovery && StartupInventory.ProfilePath(saved.Sid) is { } profile && IsInside(saved.OldPath, profile)
+            ? MoveBack(saved)
+            : ActionOutcome.Failed("Ouvrez une session avec le compte à qui appartient ce dossier, puis réessayez.");
+    }, cancellationToken);
+
+    internal static bool IsInside(string path, string parent) =>
+        Path.GetFullPath(path).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(parent)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    private static ActionOutcome MoveBack(Backup saved)
+    {
         var bytes = Directory.Exists(saved.NewPath) ? Files.SizeOf(saved.NewPath) : 0;
         if (bytes > Drives.FreeBytes(Path.GetPathRoot(saved.OldPath)!))
         {
@@ -194,15 +228,12 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
         Directory.CreateDirectory(saved.OldPath);
         var (moved, _, skipped) = Files.MoveTree(saved.NewPath, saved.OldPath);
         RestoreLocation(saved);
-        if (Directory.Exists(saved.NewPath) && !Directory.EnumerateFileSystemEntries(saved.NewPath).Any())
-        {
-            Directory.Delete(saved.NewPath);
-        }
+        SafeFiles.Delete(saved.NewPath);
 
         return skipped == 0
             ? ActionOutcome.Ok($"Le dossier est revenu à {saved.OldPath} ({moved} fichiers).")
             : ActionOutcome.Ok($"Le dossier est revenu à {saved.OldPath}. {skipped} fichiers ouverts dans un programme sont restés dans {saved.NewPath}.");
-    }, cancellationToken);
+    }
 
     private static (UserFolder Folder, string DestinationRoot, string Target) Plan(ActionContext context)
     {
@@ -233,29 +264,31 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
         return (folder, destination.RootDirectory.FullName, target);
     }
 
-    /// <summary>Le dossier créé par le service appartient à l'utilisateur, avec les mêmes droits que son profil.</summary>
-    private static void GrantOwner(string path, string sid)
+    /// <summary>Faux si l'utilisateur n'a pas le droit de créer ce dossier.</summary>
+    private static bool TryCreateOwned(string path, string sid)
     {
-        var user = new SecurityIdentifier(sid);
+        try
+        {
+            CreateOwned(path, sid);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Un dossier lisible par l'utilisateur, le système et les administrateurs, comme son profil.</summary>
+    private static void CreateOwned(string path, string sid)
+    {
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        foreach (var identity in new[] { user, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) })
+        foreach (var identity in new[] { new SecurityIdentifier(sid), new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) })
         {
             security.AddAccessRule(new FileSystemAccessRule(identity, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         }
 
-        var directory = new DirectoryInfo(path);
-        directory.SetAccessControl(security);
-        try
-        {
-            var owner = new DirectorySecurity();
-            owner.SetOwner(user);
-            directory.SetAccessControl(owner);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or PrivilegeNotHeldException)
-        {
-            // Les droits suffisent : le propriétaire reste le compte du service.
-        }
+        SafeFiles.CreateDirectory(path, security);
     }
 
     private static void WriteLocation(string sid, string valueName, string aliasValueName, string path, bool aliasExisted)
@@ -327,20 +360,20 @@ public sealed class DeleteLargeFilesAction : SystemActionBase, IActionParameterC
     public Task<IReadOnlyList<ParameterChoice>> GetChoicesAsync(string parameter, CallerIdentity caller, CancellationToken cancellationToken) => Task.Run<IReadOnlyList<ParameterChoice>>(() =>
         parameter != FilesParameter
             ? []
-            : Candidates(caller)
+            : AsCaller(caller, () => Candidates(caller)
                 .Take(MaxChoices)
                 .Select(c => new ParameterChoice(c.Id, c.File.Name, $"{Files.Size(c.File.Length)} · {c.Folder} · modifié le {c.File.LastWriteTime.ToString("d MMMM yyyy", French)}"))
-                .ToList(), cancellationToken);
+                .ToList()), cancellationToken);
 
     public override async Task ValidateAsync(ActionContext context, CancellationToken cancellationToken)
     {
         await base.ValidateAsync(context, cancellationToken).ConfigureAwait(false);
-        Selected(context);
+        AsCaller(context.Caller, () => Selected(context));
     }
 
     public override Task<ActionEstimate> EstimateAsync(ActionContext context, CancellationToken cancellationToken) => Task.Run(() =>
     {
-        var files = Selected(context);
+        var files = AsCaller(context.Caller, () => Selected(context));
         return new ActionEstimate($"{files.Count} fichier{(files.Count > 1 ? "s" : "")} supprimé{(files.Count > 1 ? "s" : "")} définitivement : {Files.Size(files.Sum(f => f.Length))} libérés.");
     }, cancellationToken);
 
@@ -348,24 +381,38 @@ public sealed class DeleteLargeFilesAction : SystemActionBase, IActionParameterC
     {
         int deleted = 0, skipped = 0;
         long bytes = 0;
-        foreach (var file in Selected(context))
+
+        // Sous l'identité de l'utilisateur : il ne peut faire supprimer que ce qu'il pourrait supprimer lui-même.
+        AsCaller(context.Caller, () =>
         {
-            var length = file.Length;
-            if (Files.TryDelete(file.FullName))
+            foreach (var file in Selected(context))
             {
-                deleted++;
-                bytes += length;
+                var length = file.Length;
+                if (Files.TryDelete(file.FullName))
+                {
+                    deleted++;
+                    bytes += length;
+                }
+                else
+                {
+                    skipped++;
+                }
             }
-            else
-            {
-                skipped++;
-            }
-        }
+
+            return true;
+        });
 
         return deleted == 0
             ? ActionOutcome.Failed("Aucun fichier n'a pu être supprimé : ils sont peut-être ouverts dans un programme.")
             : ActionOutcome.Ok($"{deleted} fichiers supprimés, {Files.Size(bytes)} libérés." + (skipped > 0 ? $" {skipped} fichiers ouverts dans un programme n'ont pas été supprimés." : ""));
     }, cancellationToken);
+
+    /// <summary>
+    /// L'emplacement des dossiers personnels vient du registre de l'utilisateur, qui peut y écrire n'importe
+    /// quel chemin : leur contenu n'est lu et supprimé qu'avec ses propres droits.
+    /// </summary>
+    private static T AsCaller<T>(CallerIdentity caller, Func<T> work) =>
+        UserFolders.ForCaller(caller).Count == 0 ? work() : UserSession.Run(caller.UserSid, work);
 
     private static List<FileInfo> Selected(ActionContext context)
     {

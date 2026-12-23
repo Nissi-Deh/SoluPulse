@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
 using SoluPulse.Platform.Windows.Interop;
 
@@ -13,8 +14,9 @@ public sealed record DiskTestOutcome(DiskHealth Verdict, string Result);
 /// que dans des fichiers neufs, dans l'espace libre, et les suppriment à la fin : les fichiers
 /// existants ne sont jamais touchés.
 /// </summary>
-public static class DiskTests
+public static partial class DiskTests
 {
+    private const string FolderPrefix = "SoluPulse-test-";
     private const int Block = 1024 * 1024;
     private const int Sector = 4096;
     private const int QuickSamples = 1024;
@@ -143,8 +145,14 @@ public static class DiskTests
             return new(DiskHealth.Inconnu, "Pas assez d'espace libre pour le test (64 Mo au moins).");
         }
 
-        var folder = Path.Combine(letter + @"\", "SoluPulse-test");
+        // Nom imprévisible et dossier gardé ouvert : sur un disque où l'utilisateur peut écrire, personne ne
+        // peut préparer ni substituer une jonction vers un dossier de Windows. Chaque fichier est en plus
+        // vérifié à sa création, avant la première écriture.
+        RemoveLeftovers(letter + @"\");
+        var folder = Path.Combine(letter + @"\", FolderPrefix + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
+        var pin = SafeFiles.Pin(folder) ?? throw new IOException("Le dossier de test a été remplacé par un lien : test arrêté.");
+        var created = new List<string>();
         var buffer = (byte*)NativeMemory.AlignedAlloc(Block, Sector);
         try
         {
@@ -160,7 +168,8 @@ public static class DiskTests
             var written = 0L;
             foreach (var (path, start, length) in files)
             {
-                using var handle = File.OpenHandle(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.WriteThrough | NoBuffering, length);
+                using var handle = SafeFiles.CreateNew(path, FileOptions.WriteThrough | NoBuffering, length);
+                created.Add(path);
                 for (var offset = 0L; offset < length; offset += Block)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -219,18 +228,36 @@ public static class DiskTests
         finally
         {
             NativeMemory.AlignedFree(buffer);
-            try
-            {
-                Directory.Delete(folder, recursive: true);
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
+            created.ForEach(path => SafeFiles.Delete(path));
+            pin.Dispose();
+            SafeFiles.Delete(folder);
         }
     }
+
+    /// <summary>Un test coupé par un débranchement ou un arrêt laisse ses fichiers : ils sont retirés au test suivant.</summary>
+    internal static void RemoveLeftovers(string root)
+    {
+        foreach (var folder in Directory.EnumerateDirectories(root, FolderPrefix + "*").Where(f => LeftoverFolder().IsMatch(Path.GetFileName(f))))
+        {
+            using (var pin = SafeFiles.Pin(folder))
+            {
+                if (pin is null)
+                {
+                    continue;
+                }
+
+                foreach (var file in Directory.EnumerateFiles(folder, "bloc-*.bin"))
+                {
+                    SafeFiles.Delete(file);
+                }
+            }
+
+            SafeFiles.Delete(folder);
+        }
+    }
+
+    [GeneratedRegex("^SoluPulse-test-[0-9a-f]{32}$", RegexOptions.CultureInvariant)]
+    private static partial Regex LeftoverFolder();
 
     /// <summary>Vérification du système de fichiers en lecture seule (rien n'est corrigé).</summary>
     public static async Task<DiskTestOutcome> CheckFileSystemAsync(string letter, string fileSystem, CancellationToken cancellationToken)

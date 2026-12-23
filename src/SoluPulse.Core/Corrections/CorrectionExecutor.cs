@@ -257,7 +257,7 @@ public sealed class CorrectionExecutor(
             var now = timeProvider.GetUtcNow();
             if (record.Backup is not null && catalog.Contains(record.ActionId))
             {
-                var outcome = await TryUndoAsync(catalog.Get(record.ActionId), new ActionContext(record.Parameters, record.ValidatedBy), record.Backup, cancellationToken).ConfigureAwait(false);
+                var outcome = await TryUndoAsync(catalog.Get(record.ActionId), new ActionContext(record.Parameters, record.ValidatedBy, Recovery: true), record.Backup, cancellationToken).ConfigureAwait(false);
                 var state = outcome.Success ? ExecutionState.AnnuleeAuRedemarrage : ExecutionState.Interrompue;
                 var message = $"Correction interrompue. Retour à l'état précédent : {outcome.Message}";
                 await journal.CompleteAsync(record.Id, state, message, VerificationResult.NonApplicable, now, cancellationToken).ConfigureAwait(false);
