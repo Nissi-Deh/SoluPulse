@@ -86,7 +86,12 @@ Le script produit dans `artifacts/installer/` :
 - **`SoluPulse-Setup-<version>.exe`**, l'installeur à distribuer : il installe le pilote PawnIO (capteurs du processeur et des ventilateurs) puis SoluPulse ;
 - **`SoluPulse-<version>-x64.msi`**, SoluPulse seul : service (compte SYSTEM, démarrage automatique, redémarrage après échec), application (lancée à chaque ouverture de session), runtime .NET et licences.
 
-PawnIO est téléchargé depuis GitHub et sa signature Authenticode vérifiée. Sur un réseau qui bloque GitHub, déposez `PawnIO_setup.exe` dans `installer/redist/` ; sinon, seul le MSI est produit. L'intégration continue construit les deux à chaque commit.
+PawnIO est téléchargé depuis GitHub, dans la version fixée par [`build/pawnio.json`](build/pawnio.json). Son empreinte SHA-256, sa signature et son éditeur sont comparés à ce fichier : un installeur différent arrête la construction. Sur un réseau qui bloque GitHub, déposez `PawnIO_setup.exe` dans `installer/redist/` ; sinon, seul le MSI est produit. L'intégration continue construit les deux à chaque commit, et refuse de publier une version sans l'installeur complet.
+
+Pour changer de version de PawnIO :
+
+1. mettez à jour `build/pawnio.json`, avec l'empreinte lue à deux endroits (page de la version sur GitHub et manifeste winget `namazso.PawnIO`) ;
+2. lancez `./build/verifier-pawnio.ps1 -Fichier <installeur téléchargé>` : il doit réussir sans que vous touchiez au nom de l'éditeur.
 
 Pour publier une version : pousser une étiquette `v<version>` depuis `main` (par exemple `git tag v1.1.0 && git push origin v1.1.0`). Le numéro doit dépasser celui des installeurs de test `1.0.<numéro>` déjà installés, sinon la mise à jour est refusée. L'intégration continue construit l'installeur à ce numéro, le fait signer par SignPath si c'est configuré, puis crée la page de version avec les fichiers à télécharger.
 
@@ -96,7 +101,7 @@ Pas de budget pour un certificat : voir [docs/signature.md](docs/signature.md) (
 
 - [Fonctionnalités](docs/fonctionnalites.md)
 - [Guide utilisateur](docs/guide-utilisateur.md)
-- [Données collectées](docs/donnees-collectees.md) (ENF-CONF-02)
+- [Données collectées](docs/donnees-collectees.md)
 - [Format des règles](docs/regles.md)
 - [Plan de test sur machines virtuelles](docs/tests-vm.md) (critères d'acceptation V1)
 - [Signature de code sans budget](docs/signature.md)
