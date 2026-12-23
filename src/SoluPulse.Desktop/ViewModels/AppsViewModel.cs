@@ -14,9 +14,12 @@ public sealed partial class AppItem : ObservableObject
 
     public required bool Unused { get; init; }
 
-    public string? UninstallCommand { get; init; }
+    /// <summary>Où se trouve la clé de désinstallation, et son nom : l'application y relit la commande.</summary>
+    public string Origin { get; init; } = "";
 
-    public bool CanUninstall => UninstallCommand is { Length: > 0 };
+    public string Key { get; init; } = "";
+
+    public bool CanUninstall { get; init; }
 
     /// <summary>Premier clic : demande de confirmation ; second clic : lancement du désinstalleur.</summary>
     [ObservableProperty]
@@ -81,7 +84,7 @@ public sealed partial class AppsViewModel(AgentClient client) : PageViewModel
         item.Confirming = false;
         try
         {
-            Uninstaller.Start(item.UninstallCommand ?? "");
+            Uninstaller.Start(item.Origin, item.Key, item.Name);
             Message = $"Le désinstalleur de « {item.Name} » s'ouvre. Suivez ses étapes, puis cliquez sur « Actualiser ».";
         }
         catch (InvalidOperationException ex)
@@ -131,7 +134,7 @@ public sealed partial class AppsViewModel(AgentClient client) : PageViewModel
 
         using var document = JsonDocument.Parse(snapshot.Json);
         double unusedMb = 0;
-        foreach (var app in document.RootElement.EnumerateArray())
+        foreach (var app in document.RootElement.Items().OrderByDescending(a => a.Num("sizeMb") ?? 0))
         {
             var unused = app.TryGetProperty("unused", out var u) && u.GetBoolean();
             var size = app.TryGetProperty("sizeMb", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetDouble() : (double?)null;
@@ -140,7 +143,9 @@ public sealed partial class AppsViewModel(AgentClient client) : PageViewModel
                 Name = app.GetProperty("name").GetString() ?? "?",
                 Detail = Detail(app, size),
                 Unused = unused,
-                UninstallCommand = app.TryGetProperty("uninstallCommand", out var c) ? c.GetString() : null,
+                Origin = app.Str("origin") ?? "",
+                Key = app.Str("key") ?? "",
+                CanUninstall = app.Bool("canUninstall") == true,
             };
             (unused ? Unused : Others).Add(item);
             unusedMb += unused ? size ?? 0 : 0;

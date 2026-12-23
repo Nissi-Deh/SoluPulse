@@ -95,13 +95,24 @@ public sealed class ProcessActivityCollector(TimeProvider timeProvider) : IColle
 
         result.Add("securite.processeur_occupe_inactif_pct", miner?.Cpu ?? 0, "%");
         result.Add("memoire.fuite_processus_go_h", leak?.Rate ?? 0, "Go/h");
-        result.Snapshot("programmes_actifs", new
+        var owner = miner is { } found ? OwnerOf(found.Path, UserProfiles.All()) : null;
+        object? suspect = miner is { } m ? new { m.Name, Chemin = m.Path, ProcesseurPct = m.Cpu } : null;
+        result.Snapshot("programmes_actifs", new PersonalSnapshot
         {
-            PcInutilise = unattended,
-            ProgrammeSuspect = miner is { } m ? new { m.Name, Chemin = m.Path, ProcesseurPct = m.Cpu } : null,
-            FuiteMemoire = leak is { } l ? new { l.Name, GoParHeure = l.Rate } : null,
+            // Un programme rangé dans le dossier d'un compte n'est décrit qu'à ce compte et aux administrateurs.
+            Machine = new
+            {
+                PcInutilise = unattended,
+                ProgrammeSuspect = owner is null ? suspect : null,
+                FuiteMemoire = leak is { } l ? new { l.Name, GoParHeure = l.Rate } : null,
+            },
+            Comptes = owner is null ? new Dictionary<string, object>() : new Dictionary<string, object> { [owner] = new { ProgrammeSuspect = suspect } },
         });
     }
+
+    /// <summary>Le compte dont le dossier personnel contient ce programme.</summary>
+    internal static string? OwnerOf(string path, IEnumerable<UserProfile> profiles) =>
+        profiles.FirstOrDefault(p => path.StartsWith(p.Folder.TrimEnd('\\') + @"\", StringComparison.OrdinalIgnoreCase))?.Sid;
 
     /// <summary>
     /// Une fuite : sur au moins 1 h 55, la mémoire privée ne redescend jamais de plus de 3 %, a gagné
@@ -142,7 +153,7 @@ public sealed class ProcessActivityCollector(TimeProvider timeProvider) : IColle
 
         if (!_signatures.TryGetValue(path, out var signature))
         {
-            signature = Authenticode.Check(path);
+            signature = ProgramPaths.CheckSignature(path);
             _signatures[path] = signature;
         }
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace SoluPulse.Desktop.Services;
 
@@ -10,9 +11,19 @@ namespace SoluPulse.Desktop.Services;
 /// </summary>
 public static partial class Uninstaller
 {
-    public static void Start(string command)
+    private const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+    private const string UninstallKey32 = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
+
+    /// <summary>
+    /// Le service ne donne que l'emplacement de la clé et son nom. La commande est relue ici, dans les
+    /// réglages du PC ou dans ceux de cet utilisateur : jamais ceux d'un autre compte.
+    /// </summary>
+    /// <param name="origin">« machine », « machine32 » ou « utilisateur ».</param>
+    /// <param name="key">Nom de la clé de désinstallation.</param>
+    /// <param name="name">Nom affiché, qui doit être encore celui de la clé.</param>
+    public static void Start(string origin, string key, string name)
     {
-        var (program, arguments) = Split(command) ?? throw new InvalidOperationException("Ce programme n'indique pas comment le désinstaller : utilisez « Applications installées » de Windows.");
+        var (program, arguments) = Split(Command(origin, key, name)) ?? throw new InvalidOperationException("Ce programme n'indique pas comment le désinstaller : utilisez « Applications installées » de Windows.");
         try
         {
             Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true })?.Dispose();
@@ -23,9 +34,29 @@ public static partial class Uninstaller
         }
     }
 
+    internal static string? Command(string origin, string key, string name)
+    {
+        // Un nom de clé ne contient jamais « \ » : il désignerait une autre partie du registre.
+        if (key.Length is 0 or > 255 || key.Contains('\\', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        using var program = origin switch
+        {
+            "machine" => Registry.LocalMachine.OpenSubKey($@"{UninstallKey}\{key}"),
+            "machine32" => Registry.LocalMachine.OpenSubKey($@"{UninstallKey32}\{key}"),
+            "utilisateur" => Registry.CurrentUser.OpenSubKey($@"{UninstallKey}\{key}"),
+            _ => null,
+        };
+        return program?.GetValue("DisplayName") is string display && display.Trim() == name
+            ? program.GetValue("UninstallString") as string
+            : throw new InvalidOperationException("Ce programme a changé ou n'est plus installé : cliquez sur « Actualiser ».");
+    }
+
     /// <summary>
     /// Sépare le programme de ses arguments. Pour Windows Installer, /I (installer ou modifier) devient
-    /// /X (désinstaller). Seul un programme existant, ou msiexec, est accepté.
+    /// /X (désinstaller). Seul un programme existant sur ce PC, ou msiexec, est accepté.
     /// </summary>
     internal static (string Program, string Arguments)? Split(string? command)
     {
@@ -37,7 +68,7 @@ public static partial class Uninstaller
 
         if (MsiCommand().Match(text) is { Success: true } msi)
         {
-            return ("msiexec.exe", $"/X{msi.Groups[1].Value}");
+            return (Path.Combine(Environment.SystemDirectory, "msiexec.exe"), $"/X{msi.Groups[1].Value}");
         }
 
         string program, arguments;
@@ -59,8 +90,16 @@ public static partial class Uninstaller
             arguments = exe > 0 ? text[(exe + 4)..].Trim() : string.Join(' ', text.Split(' ').Skip(1));
         }
 
-        return Path.IsPathFullyQualified(program) && File.Exists(program) ? (program, arguments) : null;
+        return IsOnThisPc(program) && !NetworkPath().IsMatch(arguments) && File.Exists(program) ? (program, arguments) : null;
     }
+
+    /// <summary>« C:\… » sur un disque de ce PC : un programme du réseau n'est jamais lancé.</summary>
+    private static bool IsOnThisPc(string path) =>
+        path.Length > 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/'
+        && new DriveInfo(path[..1]).DriveType is not (DriveType.Network or DriveType.NoRootDirectory);
+
+    [GeneratedRegex(@"(?:^|[\s""'=,;])\\\\")]
+    private static partial Regex NetworkPath();
 
     [GeneratedRegex(@"^msiexec(?:\.exe)?\s+/[IX]\s*(\{[0-9A-Fa-f\-]{36}\})", RegexOptions.IgnoreCase)]
     private static partial Regex MsiCommand();

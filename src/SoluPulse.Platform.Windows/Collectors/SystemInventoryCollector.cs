@@ -75,7 +75,7 @@ public sealed class SystemInventoryCollector(TimeProvider timeProvider) : IColle
         {
             var entries = StartupInventory.List();
             result.Add("systeme.programmes_demarrage", entries.Count(e => e.Enabled), "");
-            result.Snapshot("demarrage", entries.Select(e => new { e.Id, Nom = e.Name, Emplacement = e.Location.ToString(), Active = e.Enabled }));
+            result.Snapshot("demarrage", PersonalSnapshot.Of(entries, e => e.UserSid, e => new { e.Id, Nom = e.Name, Emplacement = e.Location.ToString(), Active = e.Enabled }));
         });
 
         result.Try("services", () =>

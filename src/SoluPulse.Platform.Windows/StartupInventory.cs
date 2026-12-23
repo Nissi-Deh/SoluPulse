@@ -42,6 +42,7 @@ public sealed record StartupEntry(string Id, string Name, string Command, Startu
 /// </summary>
 public static class StartupInventory
 {
+    private const int MaxFolderEntries = 500;
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string Run32Key = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
     private const string ProfileList = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
@@ -114,12 +115,7 @@ public static class StartupInventory
     {
         try
         {
-            if (!Directory.Exists(folder))
-            {
-                return;
-            }
-
-            foreach (var file in Directory.EnumerateFiles(folder).Where(f => !f.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
+            foreach (var file in Interop.LocalPaths.List(folder, "*", MaxFolderEntries).Where(f => !f.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
             {
                 Add(entries, Path.GetFileName(file), file, location, sid);
             }

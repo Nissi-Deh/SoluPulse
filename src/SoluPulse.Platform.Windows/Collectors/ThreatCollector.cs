@@ -15,6 +15,7 @@ namespace SoluPulse.Platform.Windows.Collectors;
 /// </summary>
 public sealed class ThreatCollector(TimeProvider timeProvider) : ICollector
 {
+    private const int MaxPreferences = 64 << 20;
     private const string DefenderScope = @"\\.\root\Microsoft\Windows\Defender";
 
     public string Name => "menaces";
@@ -24,7 +25,10 @@ public sealed class ThreatCollector(TimeProvider timeProvider) : ICollector
     public Task<CollectorResult> CollectAsync(CancellationToken cancellationToken)
     {
         var result = new CollectorResultBuilder(Name, timeProvider);
-        var findings = new Dictionary<string, object>();
+        var findings = new Dictionary<string, object?>();
+        var restricted = new Dictionary<string, object?>();
+        var profiles = UserProfiles.All();
+        var accounts = profiles.ToDictionary(p => p.Sid, _ => new Dictionary<string, object?>(), StringComparer.OrdinalIgnoreCase);
 
         result.Try("defender_exclusions", () =>
         {
@@ -47,7 +51,9 @@ public sealed class ThreatCollector(TimeProvider timeProvider) : ICollector
 
             var dangerous = DefenderExclusions.Dangerous(Values("ExclusionPath"), Values("ExclusionExtension"), Values("ExclusionProcess"));
             result.Add("securite.defender.exclusions_dangereuses", dangerous.Count, "");
-            findings["ExclusionsDefender"] = dangerous;
+
+            // Windows cache ces exclusions aux comptes standards : elles disent où l'antivirus ne regarde pas.
+            restricted["ExclusionsDefender"] = dangerous;
         });
 
         result.Try("bureau_a_distance", () =>
@@ -71,23 +77,26 @@ public sealed class ThreatCollector(TimeProvider timeProvider) : ICollector
 
         result.Try("proxy", () =>
         {
-            var proxies = new List<string>();
-            foreach (var profile in UserProfiles.All())
+            var count = 0;
+            foreach (var profile in profiles)
             {
+                var proxies = new List<string>();
                 using var settings = profile.OpenKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
                 if (settings?.GetValue("ProxyEnable") is 1 && settings.GetValue("ProxyServer") is string server && server.Length > 0)
                 {
-                    proxies.Add(server);
+                    proxies.Add(Short(server));
                 }
 
                 if (settings?.GetValue("AutoConfigURL") is string pac && pac.Length > 0)
                 {
-                    proxies.Add(pac);
+                    proxies.Add(Short(pac));
                 }
+
+                count += proxies.Count;
+                accounts[profile.Sid]["Proxy"] = proxies;
             }
 
-            result.Add("reseau.proxy_configure", proxies.Count, "");
-            findings["Proxy"] = proxies;
+            result.Add("reseau.proxy_configure", count, "");
         });
 
         result.Try("dns", () =>
@@ -133,7 +142,7 @@ public sealed class ThreatCollector(TimeProvider timeProvider) : ICollector
 
         result.Try("demarrage_suspects", () =>
         {
-            var suspicious = new List<string>();
+            var suspicious = new List<(string? Sid, string Text)>();
             foreach (var entry in StartupInventory.List().Where(e => e.Enabled))
             {
                 // Un raccourci du dossier Démarrage n'est jamais signé : c'est le programme visé qui compte.
@@ -141,20 +150,24 @@ public sealed class ThreatCollector(TimeProvider timeProvider) : ICollector
                     ? ProgramPaths.ShortcutTarget(entry.Command) ?? ""
                     : entry.Command;
                 if (ProgramPaths.Executable(command) is { } exe
-                    && ProgramPaths.IsSuspiciousLaunch(exe, ProgramPaths.Arguments(command, exe), Authenticode.Check))
+                    && ProgramPaths.SuspicionOf(exe, ProgramPaths.Arguments(command, exe), ProgramPaths.CheckSignature) is { } reason)
                 {
-                    suspicious.Add($"{entry.Name} : {command}");
+                    suspicious.Add((entry.UserSid, Describe(entry.Name, exe, reason)));
                 }
             }
 
             result.Add("securite.demarrage_suspects", suspicious.Count, "");
-            findings["DemarrageSuspects"] = suspicious;
+            findings["DemarrageSuspects"] = suspicious.Where(s => s.Sid is null).Select(s => s.Text).ToList();
+            foreach (var (sid, account) in accounts)
+            {
+                account["DemarrageSuspects"] = suspicious.Where(s => string.Equals(s.Sid, sid, StringComparison.OrdinalIgnoreCase)).Select(s => s.Text).ToList();
+            }
         });
 
         result.Try("taches_suspectes", () =>
         {
             var folder = Path.Combine(Environment.SystemDirectory, "Tasks");
-            var suspicious = new List<string>();
+            var suspicious = new List<(string? Sid, string Text)>();
             foreach (var file in Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
             {
                 if (file.Contains(@"\Tasks\Microsoft\", StringComparison.OrdinalIgnoreCase))
@@ -176,62 +189,85 @@ public sealed class ThreatCollector(TimeProvider timeProvider) : ICollector
                 {
                     var command = exec.Elements().FirstOrDefault(e => e.Name.LocalName == "Command")?.Value ?? "";
                     var arguments = exec.Elements().FirstOrDefault(e => e.Name.LocalName == "Arguments")?.Value ?? "";
-                    if (ScheduledTasks.IsSuspicious(command, arguments))
+                    if (ScheduledTasks.SuspicionOf(command, arguments) is { } reason)
                     {
-                        suspicious.Add($"{Path.GetRelativePath(folder, file)} : {command} {arguments}".Trim());
+                        suspicious.Add((ProcessActivityCollector.OwnerOf(command.Trim('"', ' '), profiles), Describe(Path.GetRelativePath(folder, file), command, reason)));
                     }
                 }
             }
 
             result.Add("securite.taches_suspectes", suspicious.Count, "");
-            findings["TachesSuspectes"] = suspicious.Take(20).ToList();
+
+            // Comme dans Windows, un compte standard ne voit que les tâches qui lancent un programme de son dossier.
+            restricted["TachesSuspectes"] = suspicious.Select(s => s.Text).Take(20).ToList();
+            foreach (var group in suspicious.Where(s => s.Sid is not null).GroupBy(s => s.Sid!, StringComparer.OrdinalIgnoreCase))
+            {
+                accounts[group.Key]["TachesSuspectes"] = group.Select(s => s.Text).Take(20).ToList();
+            }
         });
 
         result.Try("logiciels_vulnerables", () =>
         {
-            var vulnerable = VulnerableSoftware.Find(InstalledPrograms.All());
-            result.Add("securite.logiciels_vulnerables", vulnerable.Count, "");
-            findings["LogicielsVulnerables"] = vulnerable;
+            var programs = InstalledPrograms.All();
+            result.Add("securite.logiciels_vulnerables", VulnerableSoftware.Find(programs).Count, "");
+            findings["LogicielsVulnerables"] = VulnerableSoftware.Find(programs.Where(p => p.UserSid is null));
+            foreach (var (sid, account) in accounts)
+            {
+                account["LogicielsVulnerables"] = VulnerableSoftware.Find(programs.Where(p => string.Equals(p.UserSid, sid, StringComparison.OrdinalIgnoreCase)));
+            }
         });
 
         result.Try("navigateurs", () =>
         {
-            var notifications = new List<string>();
-            var extensions = new List<string>();
-            foreach (var profile in UserProfiles.All())
+            var allNotifications = new HashSet<string>(StringComparer.Ordinal);
+            var allExtensions = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var profile in profiles)
             {
+                var notifications = new List<string>();
+                var extensions = new List<string>();
                 foreach (var browser in Browsers.ProfileFolders(profile.LocalAppData))
                 {
                     notifications.AddRange(Browsers.NotificationSites(ReadJson(Path.Combine(browser, "Preferences"))));
                     extensions.AddRange(Browsers.SuspiciousExtensions(ReadJson(Path.Combine(browser, "Secure Preferences"))));
                     extensions.AddRange(Browsers.SuspiciousExtensions(ReadJson(Path.Combine(browser, "Preferences"))));
                 }
+
+                allNotifications.UnionWith(notifications);
+                allExtensions.UnionWith(extensions);
+                accounts[profile.Sid]["SitesNotifications"] = notifications.Distinct().Take(30).Select(Short).ToList();
+                accounts[profile.Sid]["ExtensionsSuspectes"] = extensions.Distinct().Take(30).Select(Short).ToList();
             }
 
-            result.Add("navigateur.sites_notifications", notifications.Distinct().Count(), "");
-            result.Add("navigateur.extensions_suspectes", extensions.Distinct().Count(), "");
-            findings["SitesNotifications"] = notifications.Distinct().Take(30).ToList();
-            findings["ExtensionsSuspectes"] = extensions.Distinct().ToList();
+            result.Add("navigateur.sites_notifications", allNotifications.Count, "");
+            result.Add("navigateur.extensions_suspectes", allExtensions.Count, "");
         });
 
-        result.Snapshot("menaces", findings);
+        result.Snapshot("menaces", new PersonalSnapshot
+        {
+            Machine = findings,
+            Administrateurs = restricted,
+            Comptes = accounts.ToDictionary(a => a.Key, a => (object)a.Value),
+        });
         return Task.FromResult(result.Build());
     }
 
-    private static JsonDocument? ReadJson(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return null;
-        }
+    /// <summary>
+    /// Ce qui est enregistré d'un lancement suspect : son nom, le programme et la raison. Les arguments n'y sont
+    /// jamais : ils contiennent parfois un mot de passe ou une clé.
+    /// </summary>
+    internal static string Describe(string name, string executable, string reason) =>
+        $"{Short(name)} : {ProgramPaths.Display(executable)} ({reason})";
 
+    private static string Short(string text) => text.Length > 200 ? text[..200] + "…" : text;
+
+    /// <summary>Un réglage de navigateur, écrit par l'utilisateur : fichier de taille limitée, liens refusés.</summary>
+    internal static JsonDocument? ReadJson(string path)
+    {
         try
         {
-            // Le navigateur garde le fichier ouvert : lecture partagée.
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return JsonDocument.Parse(stream);
+            return SafeFiles.Read(path, MaxPreferences) is { } bytes ? JsonDocument.Parse(bytes) : null;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (JsonException)
         {
             return null;
         }
@@ -378,8 +414,11 @@ public static class ScheduledTasks
     /// cachette. Une tâche de maintenance qui lance PowerShell en fenêtre cachée sur un script de
     /// Program Files n'est pas suspecte.
     /// </summary>
-    public static bool IsSuspicious(string command, string arguments) =>
-        ProgramPaths.IsSuspiciousLaunch(command, arguments, Authenticode.Check);
+    public static bool IsSuspicious(string command, string arguments) => SuspicionOf(command, arguments) is not null;
+
+    /// <summary>La raison, sans les arguments ; <c>null</c> si la tâche n'est pas suspecte.</summary>
+    public static string? SuspicionOf(string command, string arguments) =>
+        ProgramPaths.SuspicionOf(command, arguments, ProgramPaths.CheckSignature);
 }
 
 /// <summary>
@@ -432,6 +471,8 @@ public static class VulnerableSoftware
 /// <summary>Navigateurs basés sur Chromium (Chrome, Edge, Brave) : sites autorisés à notifier, extensions installées hors boutique.</summary>
 public static class Browsers
 {
+    private const int MaxProfiles = 200;
+
     private static readonly string[] UserDataFolders =
     [
         Path.Combine("Google", "Chrome", "User Data"),
@@ -441,9 +482,9 @@ public static class Browsers
 
     public static IEnumerable<string> ProfileFolders(string localAppData)
     {
-        foreach (var folder in UserDataFolders.Select(f => Path.Combine(localAppData, f)).Where(Directory.Exists))
+        foreach (var folder in UserDataFolders.Select(f => Path.Combine(localAppData, f)))
         {
-            foreach (var profile in Directory.EnumerateDirectories(folder))
+            foreach (var profile in LocalPaths.List(folder, "*", MaxProfiles, directories: true))
             {
                 var name = Path.GetFileName(profile);
                 if (name == "Default" || name.StartsWith("Profile ", StringComparison.Ordinal))
@@ -465,8 +506,10 @@ public static class Browsers
             }
 
             return sites.EnumerateObject()
-                .Where(s => s.Value.TryGetProperty("setting", out var setting) && setting.ValueKind == JsonValueKind.Number && setting.GetInt32() == 1)
-                .Select(s => s.Name.Split(',')[0])
+                .Where(s => TryGet(s.Value, out var setting, "setting") && Number(setting) == 1)
+                .Select(s => Text(() => s.Name))
+                .OfType<string>()
+                .Select(name => name.Split(',')[0])
                 .ToList();
         }
     }
@@ -490,16 +533,32 @@ public static class Browsers
             foreach (var extension in settings.EnumerateObject())
             {
                 var value = extension.Value;
-                var location = value.TryGetProperty("location", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : 0;
-                var fromStore = value.TryGetProperty("from_webstore", out var w) && w.ValueKind == JsonValueKind.True;
-                var name = TryGet(value, out var n, "manifest", "name") && n.ValueKind == JsonValueKind.String ? n.GetString() : extension.Name;
+                var location = TryGet(value, out var l, "location") ? Number(l) : 0;
+                var fromStore = TryGet(value, out var w, "from_webstore") && w.ValueKind == JsonValueKind.True;
+                var name = TryGet(value, out var n, "manifest", "name") && n.ValueKind == JsonValueKind.String ? Text(() => n.GetString()) : null;
                 if (location == 8 || (location is 2 or 3 or 6 && !fromStore))
                 {
-                    found.Add(name ?? extension.Name);
+                    found.Add(name ?? Text(() => extension.Name) ?? "?");
                 }
             }
 
             return found;
+        }
+    }
+
+    private static int Number(JsonElement element) =>
+        element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var value) ? value : 0;
+
+    /// <summary>Un texte mal codé dans un fichier modifié à la main est ignoré, sans perdre les autres.</summary>
+    private static string? Text(Func<string?> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
         }
     }
 

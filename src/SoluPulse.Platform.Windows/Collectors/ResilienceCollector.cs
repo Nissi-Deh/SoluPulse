@@ -37,6 +37,7 @@ public sealed class ResilienceCollector(TimeProvider timeProvider) : ICollector
         var result = new CollectorResultBuilder(Name, timeProvider);
         var now = timeProvider.GetUtcNow();
         var snapshot = new Dictionary<string, object?>();
+        var accounts = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
 
         result.Try("protection_systeme", () =>
         {
@@ -82,19 +83,19 @@ public sealed class ResilienceCollector(TimeProvider timeProvider) : ICollector
 
         result.Try("sauvegardes", () =>
         {
-            var found = new List<string>();
+            var found = new List<(string? Sid, string Text)>();
             double? fileHistoryDays = null;
             foreach (var profile in UserProfiles.All())
             {
                 var config = Path.Combine(profile.LocalAppData, "Microsoft", "Windows", "FileHistory", "Configuration");
-                if (Directory.Exists(config) && Directory.EnumerateFiles(config, "Config*.xml").Any())
+                if (LocalPaths.List(config, "Config*.xml", 1).Count > 0)
                 {
-                    found.Add("Historique des fichiers");
+                    found.Add((profile.Sid, "Historique des fichiers"));
 
                     // Date de la dernière sauvegarde tenue par Windows ; seulement si la sauvegarde est
                     // active : une configuration laissée après l'avoir désactivée ne compte pas.
                     using var history = profile.OpenKey(@"Software\Microsoft\Windows\CurrentVersion\FileHistory");
-                    if (history?.GetValue("ProtectedUpToTime") is long fileTime && fileTime > 0)
+                    if (history?.GetValue("ProtectedUpToTime") is long fileTime && fileTime > 0 && fileTime < DateTime.MaxValue.ToFileTimeUtc())
                     {
                         var days = Math.Floor((now.UtcDateTime - DateTime.FromFileTimeUtc(fileTime)).TotalDays);
                         fileHistoryDays = fileHistoryDays is { } d ? Math.Min(d, days) : days;
@@ -108,20 +109,25 @@ public sealed class ResilienceCollector(TimeProvider timeProvider) : ICollector
                     if (shell?.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string folder
                         && folder.Contains("OneDrive", StringComparison.OrdinalIgnoreCase))
                     {
-                        found.Add($"OneDrive (dossier {label})");
+                        found.Add((profile.Sid, $"OneDrive (dossier {label})"));
                     }
                 }
             }
 
-            found.AddRange(InstalledPrograms.Names().Where(n => BackupSoftware.Any(b => n.Contains(b, StringComparison.OrdinalIgnoreCase))));
-            var distinct = found.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            result.Add("donnees.sauvegarde_detectee", distinct.Count > 0 ? 1 : 0, "");
+            found.AddRange(InstalledPrograms.All().Where(p => BackupSoftware.Any(b => p.Name.Contains(b, StringComparison.OrdinalIgnoreCase))).Select(p => (p.UserSid, p.Name)));
+            result.Add("donnees.sauvegarde_detectee", found.Count > 0 ? 1 : 0, "");
             if (fileHistoryDays is { } last)
             {
                 result.Add("donnees.historique_fichiers_jours", last, "jours");
             }
 
-            snapshot["Sauvegardes"] = distinct;
+            snapshot["Sauvegardes"] = Texts(null);
+            foreach (var profile in UserProfiles.All())
+            {
+                accounts[profile.Sid] = new Dictionary<string, object?> { ["Sauvegardes"] = Texts(profile.Sid) };
+            }
+
+            List<string> Texts(string? sid) => found.Where(f => f.Sid == sid).Select(f => f.Text).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         });
 
         result.Try("magasin_composants", () =>
@@ -203,7 +209,7 @@ public sealed class ResilienceCollector(TimeProvider timeProvider) : ICollector
             snapshot["Microcode"] = revision is { } value ? $"0x{value:X}" : "illisible";
         });
 
-        result.Snapshot("protection", snapshot);
+        result.Snapshot("protection", new PersonalSnapshot { Machine = snapshot, Comptes = accounts });
         return Task.FromResult(result.Build());
     }
 

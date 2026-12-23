@@ -78,11 +78,16 @@ public static partial class ProgramPaths
     public static bool IsWindows(string path) =>
         path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsSuspiciousLaunch(string executable, string arguments, Func<string, SignatureState> signature) =>
+        SuspicionOf(executable, arguments, signature) is not null;
+
     /// <summary>
-    /// Une commande suspecte : un interpréteur de scripts avec un contenu encodé ou téléchargé, ou qui
-    /// lance un fichier rangé dans une cachette ; ou un programme non signé rangé dans une cachette.
+    /// Pourquoi une commande est suspecte : un interpréteur de scripts avec un contenu encodé ou téléchargé, ou
+    /// qui lance un fichier rangé dans une cachette ; ou un programme non signé rangé dans une cachette.
+    /// <c>null</c> si elle ne l'est pas. La raison ne cite jamais les arguments : ils peuvent contenir un mot
+    /// de passe.
     /// </summary>
-    public static bool IsSuspiciousLaunch(string executable, string arguments, Func<string, SignatureState> signature)
+    public static string? SuspicionOf(string executable, string arguments, Func<string, SignatureState> signature)
     {
         var program = Environment.ExpandEnvironmentVariables(executable.Trim().Trim('"'));
         var args = Environment.ExpandEnvironmentVariables(arguments);
@@ -90,14 +95,46 @@ public static partial class ProgramPaths
         if (ScriptHosts.Contains(name))
         {
             var lower = args.ToLowerInvariant() + " ";
-            return Payloads.Any(p => lower.Contains(p, StringComparison.Ordinal))
-                || PathsIn(args).Any(IsSuspiciousLocation);
+            return Payloads.Any(p => lower.Contains(p, StringComparison.Ordinal)) ? "lance un script codé ou téléchargé"
+                : PathsIn(args).Any(IsSuspiciousLocation) ? "lance un fichier placé dans un dossier temporaire ou caché"
+                : null;
         }
 
         return program.Length > 0
             && !IsWindows(program)
             && IsSuspiciousLocation(program)
-            && signature(program) is SignatureState.NonSigne or SignatureState.Invalide;
+            && signature(program) is SignatureState.NonSigne or SignatureState.Invalide
+                ? "programme sans signature valable, placé dans un dossier temporaire ou caché"
+                : null;
+    }
+
+    /// <summary>
+    /// La signature d'un programme cité par un utilisateur. Un programme sur le réseau ou derrière un lien
+    /// n'est pas ouvert : rien ne prouve qu'il est signé, il compte comme non signé.
+    /// </summary>
+    public static SignatureState CheckSignature(string path)
+    {
+        if (LocalPaths.Normalize(path) is not { } local)
+        {
+            return SignatureState.NonSigne;
+        }
+
+        return LocalPaths.Fixed(local) is null ? SignatureState.Introuvable : LocalPaths.HasLink(local) switch
+        {
+            true => SignatureState.NonSigne,
+            null => SignatureState.Introuvable,
+            _ => Authenticode.Check(local),
+        };
+    }
+
+    /// <summary>Le nom ou le chemin d'un programme, tel qu'il peut être enregistré : jamais une ligne de commande.</summary>
+    public static string Display(string executable)
+    {
+        var program = Environment.ExpandEnvironmentVariables(executable.Trim().Trim('"'));
+        var name = ProgramName().Match(program);
+        var text = name.Success && name.Length == program.Length && LocalPaths.Normalize(program) is { } local ? local
+            : Path.GetFileName(name.Success ? name.Value : program.Split(' ')[0]);
+        return text.Length > 260 ? text[..260] : text;
     }
 
     /// <summary>Chemins de fichiers cités dans une ligne de commande.</summary>
@@ -111,13 +148,11 @@ public static partial class ProgramPaths
     {
         try
         {
-            var info = new FileInfo(shortcut);
-            if (!info.Exists || info.Length > 65_536)
+            if (LocalPaths.Fixed(shortcut) is not { } local || SafeFiles.Read(local, 65_536) is not { } bytes)
             {
                 return null;
             }
 
-            var bytes = File.ReadAllBytes(shortcut);
             var text = Encoding.Unicode.GetString(bytes) + "\n" + Encoding.Latin1.GetString(bytes);
             return FilePath().Match(text) is { Success: true } match ? match.Value : null;
         }
@@ -126,6 +161,10 @@ public static partial class ProgramPaths
             return null;
         }
     }
+
+    /// <summary>Jusqu'à la première extension de programme suivie d'une espace ou de la fin.</summary>
+    [GeneratedRegex(@"\A.*?\.(exe|scr|com|bat|cmd|vbs|vbe|js|jse|wsf|hta|ps1|dll|lnk)(?=\s|\z)", RegexOptions.IgnoreCase)]
+    private static partial Regex ProgramName();
 
     [GeneratedRegex(@"[A-Za-z]:\\[^\x00-\x1f""<>|*?\n]*?\.(exe|scr|com|bat|cmd|vbs|vbe|js|jse|wsf|hta|ps1|dll)\b", RegexOptions.IgnoreCase)]
     private static partial Regex FilePath();

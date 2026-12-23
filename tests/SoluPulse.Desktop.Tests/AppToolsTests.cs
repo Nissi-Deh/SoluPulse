@@ -28,8 +28,9 @@ public sealed class AppToolsTests
     [Fact]
     public void WindowsInstallerUninstallsInsteadOfRepairing()
     {
-        Assert.Equal(("msiexec.exe", "/X{23170F69-40C1-2702-2408-000001000000}"), Uninstaller.Split("MsiExec.exe /I{23170F69-40C1-2702-2408-000001000000}"));
-        Assert.Equal(("msiexec.exe", "/X{23170F69-40C1-2702-2408-000001000000}"), Uninstaller.Split("MsiExec.exe /X{23170F69-40C1-2702-2408-000001000000}"));
+        var msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
+        Assert.Equal((msiexec, "/X{23170F69-40C1-2702-2408-000001000000}"), Uninstaller.Split("MsiExec.exe /I{23170F69-40C1-2702-2408-000001000000}"));
+        Assert.Equal((msiexec, "/X{23170F69-40C1-2702-2408-000001000000}"), Uninstaller.Split("MsiExec.exe /X{23170F69-40C1-2702-2408-000001000000}"));
     }
 
     [Fact]
@@ -41,5 +42,40 @@ public sealed class AppToolsTests
         Assert.Null(Uninstaller.Split(@"""C:\N'existe pas\uninstall.exe"" /S"));
         Assert.Null(Uninstaller.Split("uninstall.exe /S"));
         Assert.Null(Uninstaller.Split(""));
+    }
+
+    [Fact]
+    public void NetworkProgramsAreNeverLaunched()
+    {
+        // Le même fichier, existant, désigné comme sur le réseau ou par un chemin de périphérique.
+        var drive = Environment.SystemDirectory[0];
+        var rest = Environment.SystemDirectory[3..];
+
+        Assert.Null(Uninstaller.Split($@"""\\?\{drive}:\{rest}\notepad.exe"" /S"));
+        Assert.Null(Uninstaller.Split($@"""\\.\{drive}:\{rest}\notepad.exe"" /S"));
+        Assert.Null(Uninstaller.Split($@"{drive}:\{rest}\rundll32.exe \\serveur\partage\outil.dll,Entree"));
+    }
+
+    [Fact]
+    public void TheUninstallCommandIsReadAgainFromTheRegistry()
+    {
+        const string Uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+        using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(Uninstall)!;
+        var (key, name, command) = root.GetSubKeyNames()
+            .Select(k =>
+            {
+                using var program = root.OpenSubKey(k);
+                return (Key: k, Name: (program?.GetValue("DisplayName") as string)?.Trim(), Command: program?.GetValue("UninstallString") as string);
+            })
+            .FirstOrDefault(p => p.Name is { Length: > 0 } && p.Command is { Length: > 0 });
+        if (key is not null)
+        {
+            Assert.Equal(command, Uninstaller.Command("machine", key, name!));
+            Assert.Throws<InvalidOperationException>(() => Uninstaller.Command("machine", key, name + " modifié"));
+        }
+
+        Assert.Throws<InvalidOperationException>(() => Uninstaller.Command("S-1-5-21-1-2-3-1001", "Jeu", "Jeu"));
+        Assert.Null(Uninstaller.Command("machine", @"..\Run", "Jeu"));
+        Assert.Null(Uninstaller.Command("machine", "", "Jeu"));
     }
 }

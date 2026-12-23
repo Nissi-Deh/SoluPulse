@@ -7,7 +7,12 @@ namespace SoluPulse.Platform.Windows;
 /// <summary>Programmes installés, lus dans les clés de désinstallation de Windows (machine et utilisateurs).</summary>
 public static class InstalledPrograms
 {
-    /// <param name="UninstallCommand">La commande officielle de désinstallation, celle qu'utilise « Applications installées ».</param>
+    /// <param name="HasUninstaller">
+    /// Le programme indique comment le désinstaller. La commande elle-même n'est ni gardée ni transmise :
+    /// l'application la relit dans le registre, à partir de <paramref name="Origin"/> et <paramref name="Key"/>.
+    /// </param>
+    /// <param name="Origin">Où la clé se trouve : <see cref="Machine"/>, <see cref="Machine32"/> ou <see cref="User"/>.</param>
+    /// <param name="UserSid">Le compte qui l'a installé pour lui seul ; <c>null</c> s'il est installé pour tout le PC.</param>
     public sealed record Program(
         string Name,
         string? Version,
@@ -16,8 +21,14 @@ public static class InstalledPrograms
         string? DisplayIcon = null,
         long? SizeKb = null,
         DateOnly? InstallDate = null,
-        string? UninstallCommand = null,
-        string Key = "");
+        bool HasUninstaller = false,
+        string Key = "",
+        string Origin = Machine,
+        string? UserSid = null);
+
+    public const string Machine = "machine";
+    public const string Machine32 = "machine32";
+    public const string User = "utilisateur";
 
     private static readonly string[] UninstallKeys =
     [
@@ -25,19 +36,15 @@ public static class InstalledPrograms
         @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
     ];
 
-    public static IEnumerable<string> Names() => All().Select(p => p.Name);
-
     public static IReadOnlyList<Program> All()
     {
         var programs = new List<Program>();
-        foreach (var path in UninstallKeys)
-        {
-            Read(Registry.LocalMachine.OpenSubKey(path), programs);
-        }
+        Read(Registry.LocalMachine.OpenSubKey(UninstallKeys[0]), programs, Machine, null);
+        Read(Registry.LocalMachine.OpenSubKey(UninstallKeys[1]), programs, Machine32, null);
 
         foreach (var profile in UserProfiles.All())
         {
-            Read(profile.OpenKey(UninstallKeys[0]), programs);
+            Read(profile.OpenKey(UninstallKeys[0]), programs, User, profile.Sid);
         }
 
         return programs;
@@ -46,7 +53,7 @@ public static class InstalledPrograms
     internal static DateOnly? ParseInstallDate(string? text) =>
         text is { Length: 8 } && DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
-    private static void Read(RegistryKey? root, List<Program> programs)
+    private static void Read(RegistryKey? root, List<Program> programs, string origin, string? sid)
     {
         using (root)
         {
@@ -72,8 +79,10 @@ public static class InstalledPrograms
                     (key.GetValue("DisplayIcon") as string)?.Split(',')[0].Trim().Trim('"'),
                     key.GetValue("EstimatedSize") is int size && size > 0 ? size : null,
                     ParseInstallDate(key.GetValue("InstallDate") as string),
-                    key.GetValue("UninstallString") as string,
-                    name));
+                    key.GetValue("UninstallString") is string { Length: > 0 },
+                    name,
+                    origin,
+                    sid));
             }
         }
     }

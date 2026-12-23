@@ -1,4 +1,5 @@
 using SoluPulse.Core.Collection;
+using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Platform.Windows.Collectors;
 
@@ -11,7 +12,8 @@ public sealed record AppUsage(
     DateOnly? InstallDate,
     DateTimeOffset? LastUsed,
     bool Unused,
-    string? UninstallCommand,
+    bool CanUninstall,
+    string Origin,
     string Key);
 
 /// <summary>
@@ -22,7 +24,8 @@ public sealed record AppUsage(
 /// </summary>
 public sealed class AppUsageCollector(TimeProvider timeProvider) : ICollector
 {
-    public const string CollectorName = "applications";
+    public const string CollectorName = PersonalData.Applications;
+    private const int MaxFiles = 5000;
     private static readonly TimeSpan UnusedAfter = TimeSpan.FromDays(180);
     private static readonly TimeSpan NewInstall = TimeSpan.FromDays(90);
 
@@ -54,22 +57,25 @@ public sealed class AppUsageCollector(TimeProvider timeProvider) : ICollector
             }
 
             var now = timeProvider.GetUtcNow();
-            var apps = InstalledPrograms.All()
-                .Where(p => !Excluded.Any(e => p.Name.Contains(e, StringComparison.OrdinalIgnoreCase)))
-                .Select(p => Describe(p, lastRuns, now))
-                .OfType<AppUsage>()
-                .DistinctBy(a => a.Name)
-                .OrderByDescending(a => a.Unused)
-                .ThenByDescending(a => a.SizeMb ?? 0)
-                .ToList();
-            var unused = apps.Where(a => a.Unused).ToList();
+            var apps = Installed(InstalledPrograms.All(), lastRuns, now);
+            var unused = apps.Where(a => a.App.Unused).Select(a => a.App).ToList();
             result.Add("applications.inutilisees", unused.Count, "");
             result.Add("applications.inutilisees_go", Math.Round(unused.Sum(a => a.SizeMb ?? 0) / 1024, 1), "Go");
-            result.Snapshot("applications", apps);
+            result.Snapshot(CollectorName, PersonalSnapshot.Of(apps, a => a.UserSid, a => a.App));
         });
 
         return Task.FromResult(result.Build());
     }
+
+    /// <summary>Les applications à montrer, avec le compte qui les a installées pour lui seul.</summary>
+    internal static IReadOnlyList<(string? UserSid, AppUsage App)> Installed(IEnumerable<InstalledPrograms.Program> programs, IReadOnlyDictionary<string, DateTimeOffset> lastRuns, DateTimeOffset now) => programs
+        .Where(p => !Excluded.Any(e => p.Name.Contains(e, StringComparison.OrdinalIgnoreCase)))
+        .Select(p => (p.UserSid, App: Describe(p, lastRuns, now)!))
+        .Where(a => a.App is not null)
+        .DistinctBy(a => (a.UserSid, a.App.Name))
+        .OrderByDescending(a => a.App.Unused)
+        .ThenByDescending(a => a.App.SizeMb ?? 0)
+        .ToList();
 
     internal static AppUsage? Describe(InstalledPrograms.Program program, IReadOnlyDictionary<string, DateTimeOffset> lastRuns, DateTimeOffset now)
     {
@@ -93,7 +99,8 @@ public sealed class AppUsageCollector(TimeProvider timeProvider) : ICollector
             program.InstallDate,
             lastUsed,
             unused,
-            program.UninstallCommand,
+            program.HasUninstaller,
+            program.Origin,
             program.Key);
     }
 
@@ -106,20 +113,13 @@ public sealed class AppUsageCollector(TimeProvider timeProvider) : ICollector
             names.Add(Path.GetFileName(icon));
         }
 
-        if (program.InstallLocation is { Length: > 3 } folder && Directory.Exists(folder))
+        // L'emplacement est écrit par l'installeur, avec les droits de l'utilisateur : disque du PC seulement.
+        if (LocalPaths.Fixed(program.InstallLocation) is { Length: > 3 } folder)
         {
-            try
-            {
-                var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 1, IgnoreInaccessible = true };
-                foreach (var exe in Directory.EnumerateFiles(folder, "*.exe", options).Take(40))
-                {
-                    names.Add(Path.GetFileName(exe));
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Dossier illisible : l'icône suffit.
-            }
+            names.UnionWith(LocalPaths.List(folder, "*", MaxFiles, depth: 1)
+                .Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                .Take(40)
+                .Select(f => Path.GetFileName(f)));
         }
 
         return names

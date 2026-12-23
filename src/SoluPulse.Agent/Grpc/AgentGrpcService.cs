@@ -176,8 +176,9 @@ internal sealed class AgentGrpcService(
     public override async Task<ExecutionList> ListExecutions(ListRequest request, ServerCallContext context)
     {
         var records = await journal.ListRecentAsync(Math.Clamp(request.Limit == 0 ? 50 : request.Limit, 1, 500), context.CancellationToken);
+        var caller = AccessInterceptor.Caller(context);
         var reply = new ExecutionList();
-        reply.Executions.AddRange(records.Select(mapper.Execution));
+        reply.Executions.AddRange(records.Select(r => mapper.Execution(PersonalData.For(r, caller))));
         return reply;
     }
 
@@ -223,8 +224,16 @@ internal sealed class AgentGrpcService(
     [Requires(RpcAccess.Utilisateur)]
     public override async Task<InventoryReply> GetInventory(Empty request, ServerCallContext context)
     {
+        var caller = AccessInterceptor.Caller(context);
         var reply = new InventoryReply();
-        reply.Items.AddRange((await inventory.ListAsync(context.CancellationToken)).Select(i => new InventoryItem { Kind = i.Kind, At = AlertMapper.Time(i.Timestamp), Json = i.Json }));
+        foreach (var item in await inventory.ListAsync(context.CancellationToken))
+        {
+            if (PersonalData.For(item.Kind, item.Json, caller) is { } json)
+            {
+                reply.Items.Add(new InventoryItem { Kind = item.Kind, At = AlertMapper.Time(item.Timestamp), Json = json });
+            }
+        }
+
         return reply;
     }
 

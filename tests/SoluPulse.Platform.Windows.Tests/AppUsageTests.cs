@@ -7,7 +7,7 @@ public sealed class AppUsageTests
     private static readonly DateTimeOffset Now = new(2026, 11, 12, 0, 0, 0, TimeSpan.Zero);
 
     private static InstalledPrograms.Program Program(string icon, DateOnly? installed = null) =>
-        new("Jeu de cartes", "1.0", "Éditeur", null, icon, 512_000, installed ?? new DateOnly(2025, 1, 10), @"""C:\Jeu\unins000.exe""", "Jeu");
+        new("Jeu de cartes", "1.0", "Éditeur", null, icon, 512_000, installed ?? new DateOnly(2025, 1, 10), true, "Jeu");
 
     [Fact]
     public void AProgramNotLaunchedForSixMonthsIsUnused()
