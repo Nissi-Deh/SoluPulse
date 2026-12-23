@@ -12,7 +12,7 @@
   </UserControl.Styles>
   <ScrollViewer>
     <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
-      <TextBlock Classes="h1" Text="Tests du matériel" />
+      <TextBlock Classes="h1" Text="Tester le matériel" />
       <TextBlock Classes="lead" Margin="0,-8,0,4" Text="De petits tests pour vérifier l'écran, le clavier, le son, le micro, la caméra et le disque, par exemple avant d'acheter un PC d'occasion ou après une réparation." />
       <c:Notice Text="{Binding Error}" />
 
@@ -24,6 +24,7 @@
             <StackPanel Spacing="6">
               <TextBlock Classes="h2" Text="Écran" />
               <TextBlock TextWrapping="Wrap" Text="L'écran passe en plein écran par couleurs unies : noir, blanc, rouge, vert, bleu, gris. Cherchez les points qui restent allumés, éteints ou d'une autre couleur. Cliquez ou appuyez sur Espace pour passer à la couleur suivante, Échap pour quitter." />
+              <v:TestFacts Text="Environ 1 minute. Aucun fichier touché." />
             </StackPanel>
           </DockPanel>
         </Border>
@@ -35,6 +36,7 @@
             <StackPanel Spacing="6">
               <TextBlock Classes="h2" Text="Clavier" />
               <TextBlock TextWrapping="Wrap" Text="Appuyez sur chaque touche : celles qui fonctionnent s'affichent. Une touche qui ne s'affiche pas est en panne, ou bloquée par la poussière." />
+              <v:TestFacts Text="Environ 2 minutes. Rien n'est enregistré." />
             </StackPanel>
           </DockPanel>
         </Border>
@@ -46,6 +48,7 @@
             <StackPanel Spacing="6">
               <TextBlock Classes="h2" Text="Haut-parleurs" />
               <TextBlock TextWrapping="Wrap" Text="Un son à gauche, puis un autre à droite, pour vérifier que les deux côtés fonctionnent." />
+              <v:TestFacts Text="3 secondes. Aucun fichier touché." />
               <TextBlock Text="{Binding SpeakerResult}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding SpeakerResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             </StackPanel>
           </DockPanel>
@@ -60,6 +63,7 @@
               <c:LevelBar Value="{Binding MicrophoneLevel}" State="{DynamicResource Accent}" Height="14" />
               <TextBlock Text="{Binding MicrophoneResult}" TextWrapping="Wrap" IsVisible="{Binding MicrophoneResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               <TextBlock Classes="muted" TextWrapping="Wrap" Text="Le son n'est ni enregistré ni envoyé : seul son niveau est mesuré." />
+              <v:TestFacts Text="3 secondes. Aucun fichier touché." />
             </StackPanel>
           </DockPanel>
         </Border>
@@ -71,6 +75,7 @@
             <StackPanel Spacing="6">
               <TextBlock Classes="h2" Text="Caméra" />
               <TextBlock TextWrapping="Wrap" Text="Ouvre l'application Caméra de Windows pour vérifier l'image." />
+              <v:TestFacts Text="Le temps de regarder l'image. SoluPulse ne la voit pas." />
               <TextBlock Text="{Binding CameraResult}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding CameraResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             </StackPanel>
           </DockPanel>

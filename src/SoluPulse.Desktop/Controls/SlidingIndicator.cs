@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.Media.Transformation;
+using Avalonia.VisualTree;
 
 namespace SoluPulse.Desktop.Controls;
 
@@ -90,6 +91,10 @@ public sealed class SlidingIndicator : Control
         context.DrawGeometry(Fill, null, shape);
     }
 
+    /// <summary>La ligne elle-même, sans le nom de famille affiché au-dessus.</summary>
+    private static Visual Row(Control container) =>
+        container.GetVisualDescendants().FirstOrDefault(v => v.Name == "Body") ?? container;
+
     private void OnMoved(object? sender, EventArgs e)
     {
         if (Target is not { } target || Parent is not Visual parent)
@@ -98,15 +103,15 @@ public sealed class SlidingIndicator : Control
         }
 
         if (target.ContainerFromIndex(target.SelectedIndex) is not { } container
-            || container.Bounds.Height <= 0
-            || container.TranslatePoint(default, parent) is not { } origin)
+            || Row(container) is not { Bounds.Height: > 0 } row
+            || row.TranslatePoint(default, parent) is not { } origin)
         {
             IsVisible = false;
             _index = -1;
             return;
         }
 
-        if (_index == target.SelectedIndex && Math.Abs(origin.Y - _top) < 0.5)
+        if (_index == target.SelectedIndex && Math.Abs(origin.Y - _top) < 0.5 && Math.Abs(row.Bounds.Height - Height) < 0.5)
         {
             return;
         }
@@ -120,7 +125,7 @@ public sealed class SlidingIndicator : Control
             Transitions = [];
         }
 
-        Height = container.Bounds.Height;
+        Height = row.Bounds.Height;
         RenderTransform = TransformOperations.Parse(FormattableString.Invariant($"translateY({origin.Y}px)"));
         IsVisible = true;
         if (!slide)

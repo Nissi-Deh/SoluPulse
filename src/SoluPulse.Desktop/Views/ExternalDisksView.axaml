@@ -9,7 +9,7 @@
   <ScrollViewer>
     <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Classes="h1" Text="Disques branchés" />
+        <TextBlock Classes="h1" Text="Disques et clés USB" />
         <Button Grid.Column="1" Classes.busy="{Binding Busy}" Command="{Binding ReloadCommand}" IsEnabled="{Binding !Busy}" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <v:IconView Data="{x:Static s:Icons.Refresh}" />
@@ -17,7 +17,7 @@
           </StackPanel>
         </Button>
       </Grid>
-      <TextBlock Classes="lead" Text="Disques externes, SSD, clés USB et cartes mémoire branchés sur ce PC : leur santé, des tests complets, et la réparation d'un Windows qui ne démarre plus. Pour réparer un PC en panne, retirez son disque, mettez-le dans un boîtier USB, branchez-le ici puis cliquez sur « Actualiser »." />
+      <TextBlock Classes="lead" Text="Vérifiez la santé d'un disque externe, d'une clé ou d'une carte mémoire, ou réparez le disque d'un autre PC qui ne démarre plus." />
       <c:Notice Text="{Binding Error}" />
       <ProgressBar IsIndeterminate="True" Width="160" HorizontalAlignment="Left" IsVisible="{Binding Busy}" />
 
@@ -27,6 +27,15 @@
           <TextBlock Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Text="Aucun disque branché en dehors de celui de Windows. Branchez un disque, une clé USB ou une carte mémoire, puis cliquez sur « Actualiser »." />
         </Grid>
       </Border>
+
+      <Expander Header="Un autre PC ne démarre plus ?" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="8">
+          <TextBlock TextWrapping="Wrap" Text="SoluPulse peut examiner et réparer son Windows depuis ce PC-ci, sans l'allumer." />
+          <TextBlock TextWrapping="Wrap" Text="1. Éteignez le PC en panne, retirez son disque et mettez-le dans un boîtier USB." />
+          <TextBlock TextWrapping="Wrap" Text="2. Branchez ce boîtier ici, puis cliquez sur « Actualiser », en haut de la page." />
+          <TextBlock TextWrapping="Wrap" Text="3. Sur le volume où Windows est trouvé, cliquez sur « Diagnostiquer ce Windows » : le diagnostic lit le disque sans rien modifier, puis propose les réparations." />
+        </StackPanel>
+      </Expander>
 
       <ItemsControl ItemsSource="{Binding Disks}">
         <ItemsControl.ItemTemplate>
@@ -51,24 +60,27 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <ItemsControl ItemsSource="{Binding Details}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:DetailItem">
-                      <Grid ColumnDefinitions="240,*" Margin="0,2">
-                        <TextBlock Classes="muted" Text="{Binding Label}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Expander Header="Détails techniques du disque" IsVisible="{Binding Details.Count}" HorizontalAlignment="Stretch">
+                  <ItemsControl ItemsSource="{Binding Details}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:DetailItem">
+                        <Grid ColumnDefinitions="240,*" Margin="0,2">
+                          <TextBlock Classes="muted" Text="{Binding Label}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Expander>
 
                 <!-- Tests -->
                 <Border Classes="rule" />
-                <TextBlock Classes="label" Text="TESTS" />
-                <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasVolumes}">
-                  <TextBlock Text="Volume pour les tests de fichiers et d'écriture" VerticalAlignment="Center" />
+                <TextBlock Classes="label" Text="TESTER CE DISQUE" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Un seul test à la fois. Vos fichiers ne sont jamais modifiés ni effacés par un test." />
+                <WrapPanel IsVisible="{Binding HasVolumes}">
+                  <TextBlock Text="Volume à utiliser pour les tests d'écriture et de fichiers" VerticalAlignment="Center" Margin="0,4,10,4" />
                   <ComboBox ItemsSource="{Binding LetteredVolumes}" SelectedItem="{Binding SelectedVolume}" MinWidth="220" />
-                </StackPanel>
+                </WrapPanel>
                 <ItemsControl ItemsSource="{Binding Tests}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:TestButton">
@@ -98,7 +110,7 @@
 
                 <!-- Volumes, Windows trouvé et réparations -->
                 <Border Classes="rule" />
-                <TextBlock Classes="label" Text="VOLUMES ET RÉPARATIONS" />
+                <TextBlock Classes="label" Text="CE QUE CONTIENT CE DISQUE" />
                 <ItemsControl ItemsSource="{Binding Volumes}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:VolumeRow">
@@ -155,7 +167,8 @@
                             </StackPanel>
                           </Border>
 
-                          <ItemsControl ItemsSource="{Binding Repairs}" IsVisible="{Binding HasRepairs}">
+                          <Expander Header="Pour les techniciens : réparations possibles" IsVisible="{Binding HasRepairs}" HorizontalAlignment="Stretch">
+                          <ItemsControl ItemsSource="{Binding Repairs}">
                             <ItemsControl.ItemsPanel>
                               <ItemsPanelTemplate>
                                 <WrapPanel />
@@ -168,6 +181,7 @@
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
+                          </Expander>
                         </StackPanel>
                       </Border>
                     </DataTemplate>

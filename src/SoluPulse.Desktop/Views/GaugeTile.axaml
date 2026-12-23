@@ -9,7 +9,7 @@
       <TextBlock Text="{Binding Label}" Classes="label" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Classes="figure" Text="{Binding Value}" FontSize="23" TextWrapping="Wrap" />
-        <c:StateGlyph Grid.Column="1" State="{Binding Brush}" OnlyProblems="True" Width="20" Height="20" />
+        <c:StateGlyph Grid.Column="1" Margin="8,0,0,0" State="{Binding Brush}" OnlyProblems="True" Width="20" Height="20" />
       </Grid>
       <c:LevelBar Value="{Binding Percent}" State="{Binding Brush}" IsVisible="{Binding HasBar}" />
       <Border Classes="rule" Margin="0,5,0,4" IsVisible="{Binding !HasBar}" />

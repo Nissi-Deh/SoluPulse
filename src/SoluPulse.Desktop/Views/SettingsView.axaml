@@ -12,6 +12,7 @@
     <ScrollViewer>
       <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
         <TextBlock Classes="h1" Text="Paramètres" />
+        <TextBlock Classes="lead" Margin="0,-8,0,4" Text="Quand vous prévenir, ce que SoluPulse peut faire seul, la langue et les mises à jour. Cliquez sur « Enregistrer » pour garder vos choix." />
 
         <Border Classes="card">
           <StackPanel Spacing="12">
@@ -112,9 +113,8 @@
           </StackPanel>
         </Border>
 
-        <Border Classes="card">
+        <Expander Header="Pour les techniciens : seuils d'alerte" HorizontalAlignment="Stretch">
           <StackPanel Spacing="10">
-            <TextBlock Classes="h2" Text="Seuils d'alerte" />
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="Laissez vide pour garder le seuil recommandé." />
             <ItemsControl ItemsSource="{Binding Thresholds}">
               <ItemsControl.ItemTemplate>
@@ -130,7 +130,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </Border>
+        </Expander>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

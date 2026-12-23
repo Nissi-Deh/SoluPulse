@@ -34,18 +34,18 @@
                 <TextBlock Foreground="White" FontSize="12" Text="Diagnostic en cours : moins de 2 minutes." IsVisible="{Binding DiagnosticRunning}" />
               </StackPanel>
               <TextBlock Classes="figure" FontSize="27" Foreground="White" Text="{Binding Verdict}" TextWrapping="Wrap" />
-              <WrapPanel Margin="0,10,0,34">
-                <Button Classes="onhero primary" Classes.busy="{Binding DiagnosticRunning}" Margin="0,0,10,8"
+              <WrapPanel Margin="0,10,0,42" ItemSpacing="10" LineSpacing="8">
+                <Button Classes="onhero primary" Classes.busy="{Binding DiagnosticRunning}"
                         Command="{Binding RunDiagnosticCommand}" IsEnabled="{Binding !DiagnosticRunning}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <v:IconView Data="{x:Static s:Icons.Search}" />
                     <TextBlock Text="Lancer un diagnostic complet" />
                   </StackPanel>
                 </Button>
-                <Button Classes="onhero" Margin="0,0,0,8" Command="{Binding ShowAlertsCommand}">
+                <Button Classes="onhero" Command="{Binding ShowAlertsCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <v:IconView Data="{x:Static s:Icons.Alert}" />
-                    <TextBlock Text="Voir les alertes" />
+                    <TextBlock Text="Voir les problèmes" />
                   </StackPanel>
                 </Button>
               </WrapPanel>
@@ -54,6 +54,29 @@
         </Panel>
       </Border>
       <c:Notice Text="{Binding Error}" />
+
+      <StackPanel Spacing="12">
+        <TextBlock Classes="h2" Text="Que voulez-vous faire ?" />
+        <ItemsControl ItemsSource="{Binding Shortcuts}" Margin="0,0,-12,-12">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid Classes="trio" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:Shortcut">
+              <Button Theme="{StaticResource TileButton}" Margin="0,0,12,12" Command="{Binding Command}"
+                      AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Help}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Classes="chip" Width="38" Height="38"><v:IconView Data="{Binding Icon}" Width="20" Height="20" /></Border>
+                  <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" FontSize="13" Text="{Binding Help}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
 
       <ItemsControl ItemsSource="{Binding Domains}" Margin="0,0,-14,-14">
         <ItemsControl.ItemsPanel>
@@ -106,7 +129,7 @@
       </StackPanel>
 
       <StackPanel Spacing="12">
-        <TextBlock Classes="h2" Text="Alertes actives" />
+        <TextBlock Classes="h2" Text="Problèmes à régler" />
         <Border Classes="card" IsVisible="{Binding !HasAlerts}">
           <StackPanel Orientation="Horizontal" Spacing="14">
             <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Check}" /></Border>
@@ -140,7 +163,7 @@
         </ItemsControl>
       </StackPanel>
 
-      <Expander Header="Capteurs indisponibles sur ce PC" IsVisible="{Binding HasSensorIssues}" HorizontalAlignment="Stretch">
+      <Expander Header="Pour les techniciens : capteurs indisponibles sur ce PC" IsVisible="{Binding HasSensorIssues}" HorizontalAlignment="Stretch">
         <StackPanel Spacing="8">
           <TextBlock Classes="muted" TextWrapping="Wrap"
                      Text="La surveillance continue sans ces mesures. Certains capteurs n'existent pas sur tous les PC." />

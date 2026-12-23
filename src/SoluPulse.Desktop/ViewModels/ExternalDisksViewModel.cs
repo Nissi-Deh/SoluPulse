@@ -25,7 +25,7 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
         _poll.Tick += async (_, _) => await PollTestsAsync();
     }
 
-    public override string Title => "Disques branchés";
+    public override string Title => "Disques et clés USB";
 
     public ObservableCollection<DiskCard> Disks { get; } = [];
 

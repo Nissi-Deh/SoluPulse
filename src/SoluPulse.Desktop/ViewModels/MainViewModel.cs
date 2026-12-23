@@ -38,7 +38,14 @@ public abstract partial class PageViewModel : ObservableObject
     }
 }
 
-public sealed record NavigationItem(string Title, Avalonia.Media.Geometry Icon, PageViewModel Page);
+/// <summary>
+/// Une entrée du menu : ce qu'on y trouve (<paramref name="Title"/>), ce qu'on peut y faire (<paramref name="Help"/>),
+/// et le nom de sa famille sur la première entrée de chacune.
+/// </summary>
+public sealed record NavigationItem(string Title, string Help, Avalonia.Media.Geometry Icon, PageViewModel Page, string Group = "")
+{
+    public bool HasGroup => Group.Length > 0;
+}
 
 /// <summary>Fenêtre principale : navigation, connexion au service, notifications, ouverture des fiches.</summary>
 public sealed partial class MainViewModel : ObservableObject
@@ -53,7 +60,7 @@ public sealed partial class MainViewModel : ObservableObject
         _client = client;
         _notifications = notifications;
         Dashboard = new DashboardViewModel(client, this);
-        Computer = new ComputerViewModel(client);
+        Computer = new ComputerViewModel(client, this);
         Alerts = new AlertsViewModel(client, this);
         History = new HistoryViewModel(client);
         Journal = new JournalViewModel(client);
@@ -66,18 +73,19 @@ public sealed partial class MainViewModel : ObservableObject
         Settings = new SettingsViewModel(client, this);
         Navigation =
         [
-            new("Tableau de bord", Icons.Dashboard, Dashboard),
-            new("Mon PC", Icons.Computer, Computer),
-            new("Alertes", Icons.Alert, Alerts),
-            new("Historique", Icons.History, History),
-            new("Journal des corrections", Icons.Journal, Journal),
-            new("Réseau", Icons.Network, Network),
-            new("Applications", Icons.Apps, Apps),
-            new("Tests du matériel", Icons.Tests, DeviceTests),
-            new("Disques branchés", Icons.Disk, ExternalDisks),
-            new("Inventaire système", Icons.Inventory, Inventory),
-            new("Captures du système", Icons.Snapshot, Snapshots),
-            new("Paramètres", Icons.Settings, Settings),
+            // Les règles citent les pages « Mon PC » et « Applications » : ces deux noms ne changent pas sans elles.
+            new("Accueil", "La santé de votre PC", Icons.Dashboard, Dashboard),
+            new("Problèmes à régler", "Alertes et corrections", Icons.Alert, Alerts),
+            new("Mon PC", "Composants et place libre", Icons.Computer, Computer),
+            new("Internet et Wi-Fi", "Tester, voir qui est connecté", Icons.Network, Network, "TESTER ET ENTRETENIR"),
+            new("Applications", "Mettre à jour, désinstaller", Icons.Apps, Apps),
+            new("Tester le matériel", "Écran, clavier, son, caméra", Icons.Tests, DeviceTests),
+            new("Disques et clés USB", "Tester, réparer un Windows", Icons.Disk, ExternalDisks),
+            new("Corrections effectuées", "Journal : voir et annuler", Icons.Journal, Journal, "SUIVRE ET REVENIR EN ARRIÈRE"),
+            new("Revenir en arrière", "Remettre Windows comme avant", Icons.Snapshot, Snapshots),
+            new("Évolution des mesures", "Courbes jour après jour", Icons.History, History),
+            new("Détails de Windows", "Démarrage, services, pannes", Icons.Inventory, Inventory, "RÉGLAGES ET DÉTAILS"),
+            new("Paramètres", "Notifications, langue, seuils", Icons.Settings, Settings),
         ];
         _selectedNavigation = Navigation[0];
 
@@ -153,6 +161,25 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public void Navigate(PageViewModel page) => SelectedNavigation = Navigation.First(n => n.Page == page);
+
+    /// <summary>« Libérer de l'espace » : la page « Mon PC », ouverte sur la fiche de l'espace disque.</summary>
+    public void ShowDiskSpace()
+    {
+        Computer.OpenOnDiskSpace = true;
+        Navigate(Computer);
+    }
+
+    /// <summary>Ouvre la fiche d'une correction du catalogue, sans passer par une alerte.</summary>
+    public async Task OpenActionAsync(string actionId)
+    {
+        var actions = await _client.Api.ListActionsAsync(AgentClient.Empty);
+        if (actions.Actions.FirstOrDefault(a => a.Id == actionId) is not { } action)
+        {
+            throw new InvalidOperationException("Cette version du service ne connaît pas cette correction.");
+        }
+
+        await OpenCorrectionAsync(null, new ActionItem(action));
+    }
 
     public async Task OpenAlertAsync(string alertId, bool fix)
     {

@@ -9,7 +9,7 @@ namespace SoluPulse.Desktop.ViewModels;
 /// <summary>Alertes et leur fiche explicative, en français simple avec l'explication technique en option (EF-IHM-02).</summary>
 public sealed partial class AlertsViewModel(AgentClient client, MainViewModel main) : PageViewModel
 {
-    public override string Title => "Alertes";
+    public override string Title => "Problèmes à régler";
 
     public ObservableCollection<AlertItem> Items { get; } = [];
 
