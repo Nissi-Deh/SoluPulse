@@ -259,7 +259,7 @@ internal static unsafe partial class SafeFiles
     }
 
     /// <summary>
-    /// Compare l'emplacement réel d'un objet ouvert au chemin demandé. Les noms courts (NISSID~1) sont
+    /// Compare l'emplacement réel d'un objet ouvert au chemin demandé. Les noms courts (DOSSIE~1) sont
     /// d'abord convertis en noms longs ; cette conversion ne suit pas les liens. Une partition sans lettre est
     /// désignée par son identifiant (\\?\Volume{…}\).
     /// </summary>
