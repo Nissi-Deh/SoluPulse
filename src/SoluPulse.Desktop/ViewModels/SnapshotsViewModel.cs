@@ -105,7 +105,7 @@ public sealed partial class SnapshotsViewModel(AgentClient client, MainViewModel
         Error = null;
         try
         {
-            Process.Start(new ProcessStartInfo("RecoveryDrive.exe") { UseShellExecute = true })?.Dispose();
+            Process.Start(new ProcessStartInfo(WindowsTool("RecoveryDrive.exe")) { UseShellExecute = true })?.Dispose();
             Message = "Suivez l'assistant de Windows. La clé USB sera entièrement effacée.";
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -125,7 +125,7 @@ public sealed partial class SnapshotsViewModel(AgentClient client, MainViewModel
         RestoreHelp = $"Dans la fenêtre de Windows : cliquez sur « Suivant » (ou « Choisir un autre point de restauration »), sélectionnez la ligne « {item.WindowsLabel} », puis « Suivant » et « Terminer ». Windows redémarre le PC pour revenir à cet état. Vos documents ne sont pas touchés ; les logiciels et pilotes installés après cette date seront retirés.";
         try
         {
-            Process.Start(new ProcessStartInfo("rstrui.exe") { UseShellExecute = true })?.Dispose();
+            Process.Start(new ProcessStartInfo(WindowsTool("rstrui.exe")) { UseShellExecute = true })?.Dispose();
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
@@ -138,6 +138,9 @@ public sealed partial class SnapshotsViewModel(AgentClient client, MainViewModel
             Error = $"Impossible d'ouvrir la restauration de Windows : {ex.Message}";
         }
     }
+
+    /// <summary>L'outil de Windows par son chemin complet : jamais un programme du même nom trouvé ailleurs.</summary>
+    internal static string WindowsTool(string name) => Path.Combine(Environment.SystemDirectory, name);
 
     partial void OnWeeklyEnabledChanged(bool value)
     {
