@@ -66,6 +66,7 @@ public sealed partial class App : Application
             var background = desktop.Args?.Contains("--background", StringComparer.OrdinalIgnoreCase) == true;
             if (!background || NotificationService.WasLaunchedByNotification)
             {
+                _main.Intro = !NotificationService.WasLaunchedByNotification;
                 ShowWindow();
             }
         }
@@ -166,6 +167,11 @@ public sealed partial class App : Application
 
     private void OnTrayDiagnostic(object? sender, EventArgs e)
     {
+        if (_main is not null)
+        {
+            _main.Intro = false; // L'utilisateur a demandé une action précise.
+        }
+
         ShowWindow();
         _ = _main?.RunDiagnosticCommand.ExecuteAsync(null);
     }

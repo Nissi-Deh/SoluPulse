@@ -107,6 +107,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public TourViewModel Tour { get; }
 
+    /// <summary>L'animation du logo joue une fois, à la première ouverture depuis le démarrage de l'application, et jamais devant une alerte.</summary>
+    public bool Intro { get; set; } = true;
+
     public DashboardViewModel Dashboard { get; }
 
     public ComputerViewModel Computer { get; }
@@ -216,6 +219,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task OpenAlertAsync(string alertId, bool fix)
     {
         Tour.Postpone();
+        Intro = false;
         BringToFront?.Invoke();
         Navigate(Alerts);
         var alert = await Alerts.SelectAsync(alertId);

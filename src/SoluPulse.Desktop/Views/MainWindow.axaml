@@ -104,6 +104,7 @@
     </Border>
 
     <v:TourView Grid.ColumnSpan="2" DataContext="{Binding Tour}" IsVisible="{Binding Running}" />
+    <v:IntroView Name="Intro" Grid.ColumnSpan="2" />
 
     <!-- Bande de titre : déplace la fenêtre, un double clic l'agrandit. -->
     <Border Name="TitleStrip" Grid.ColumnSpan="2" Height="36" VerticalAlignment="Top" Background="Transparent" />

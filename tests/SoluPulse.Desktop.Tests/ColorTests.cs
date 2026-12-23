@@ -10,7 +10,7 @@ public class ColorTests
 {
     private static readonly (string Front, string Back, double Least)[] Pairs =
     [
-        ("Ink", "PageBackground", 4.5), ("Ink", "CardBackground", 4.5), ("Ink", "TileBackground", 4.5), ("Ink", "AccentSoft", 4.5),
+        ("Ink", "PageBackground", 4.5), ("Ink", "IntroBackground", 4.5), ("Ink", "CardBackground", 4.5), ("Ink", "TileBackground", 4.5), ("Ink", "AccentSoft", 4.5),
         ("MutedText", "PageBackground", 4.5), ("MutedText", "CardBackground", 4.5), ("MutedText", "TileBackground", 4.5), ("MutedText", "AccentSoft", 4.5),
         ("Accent", "PageBackground", 4.5), ("Accent", "CardBackground", 4.5), ("Accent", "TileBackground", 4.5), ("Accent", "AccentSoft", 4.5),
         ("AccentForeground", "AccentGradient", 4.5), ("Ink", "ActionBackground", 4.5), ("BannerText", "BannerBackground", 4.5),

@@ -59,6 +59,7 @@ Après une correction, SoluPulse vérifie que le problème a bien disparu. Si la
 
 ## 4. Application de bureau
 
+- **Animation du logo** de deux secondes à la première ouverture après le démarrage du PC, sur fond blanc ou presque noir selon le thème ; un clic ou une touche la passe, et elle suit le réglage « Effets d'animation » de Windows.
 - **Visite guidée** à la première ouverture, en six étapes, à revoir quand on veut depuis les paramètres.
 - **Accueil** : score de santé sur 100 avec ce qui le fait baisser, raccourcis vers les tâches courantes, score par domaine, valeurs en direct rafraîchies toutes les 15 secondes, problèmes à régler. Un simple conseil ne fait pas baisser le score ; sans alerte critique, il reste à 80 ou plus.
 - **Mon PC** : une fiche par composant (ordinateur et BIOS, sécurité, processeur, mémoire et chaque barrette, cartes graphiques, disques, espace disque avec ce qui occupe le disque système, batterie, réseau, périphériques : écrans, son, caméras, Bluetooth, lecteurs biométriques, imprimantes) et le tableau de tous les capteurs.

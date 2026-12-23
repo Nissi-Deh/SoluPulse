@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
 
         // Le réglage « Effets d'animation » de Windows peut avoir changé pendant que SoluPulse était en arrière-plan.
         Motion.Follow(this);
-        Opened += (_, _) => (DataContext as MainViewModel)?.Tour.StartIfFirstTime();
+        Opened += (_, _) => Welcome();
         Activated += (_, _) => Motion.Refresh();
         if (this.FindControl<Border>("TitleStrip") is { } strip)
         {
@@ -37,6 +37,25 @@ public sealed partial class MainWindow : Window
         if (change.Property == IsVisibleProperty && DataContext is MainViewModel main)
         {
             main.WindowVisible = change.GetNewValue<bool>();
+        }
+    }
+
+    /// <summary>Le logo s'anime à la première ouverture ; la visite guidée attend qu'il ait laissé la place.</summary>
+    private void Welcome()
+    {
+        if (DataContext is not MainViewModel main)
+        {
+            return;
+        }
+
+        if (main.Intro && this.FindControl<IntroView>("Intro") is { } intro)
+        {
+            main.Intro = false;
+            intro.Play(main.Tour.StartIfFirstTime);
+        }
+        else
+        {
+            main.Tour.StartIfFirstTime();
         }
     }
 

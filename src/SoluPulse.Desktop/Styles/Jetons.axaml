@@ -72,6 +72,7 @@
       <SolidColorBrush x:Key="SidebarGroup" Color="#7FD0F3" />
       <SolidColorBrush x:Key="Highlight" Color="#FFB400" />
       <SolidColorBrush x:Key="HighlightText" Color="#0E0942" />
+      <SolidColorBrush x:Key="IntroBackground" Color="#FFFFFF" />
       <SolidColorBrush x:Key="BannerBackground" Color="#FBE9E7" />
       <SolidColorBrush x:Key="BannerText" Color="#8A1C14" />
       <BoxShadows x:Key="CardShadow">0 1 2 0 #0F0E0942, 0 6 16 -6 #140E0942</BoxShadows>
@@ -154,6 +155,7 @@
       <SolidColorBrush x:Key="SidebarGroup" Color="#7FD0F3" />
       <SolidColorBrush x:Key="Highlight" Color="#FFB400" />
       <SolidColorBrush x:Key="HighlightText" Color="#0E0942" />
+      <SolidColorBrush x:Key="IntroBackground" Color="#050311" />
       <SolidColorBrush x:Key="BannerBackground" Color="#472120" />
       <SolidColorBrush x:Key="BannerText" Color="#FFD3CE" />
       <BoxShadows x:Key="CardShadow">0 1 2 0 #33000000, 0 6 16 -6 #40000000</BoxShadows>
