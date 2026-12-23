@@ -16,8 +16,8 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Light" Accent="#0B6876" RegionColor="#EDF3F4" BaseHigh="#0B2430" ErrorText="#B3261E" />
-        <ColorPaletteResources x:Key="Dark" Accent="#5EDFCF" RegionColor="#0E191E" BaseHigh="#E7F1F2" ErrorText="#FF9A8F" />
+        <ColorPaletteResources x:Key="Light" Accent="#1A0F6B" RegionColor="#F3F5F9" BaseHigh="#0E0942" ErrorText="#B3261E" />
+        <ColorPaletteResources x:Key="Dark" Accent="#5CC4F0" RegionColor="#0B0830" BaseHigh="#F3F5F9" ErrorText="#FF9A8F" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://SoluPulse.Desktop/Styles/Base.axaml" />

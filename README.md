@@ -8,11 +8,11 @@ Agent Windows qui surveille le PC en continu, explique les problèmes en frança
 
 Ce dépôt contient la **V1** : service Windows, application de bureau, diagnostic local, alertes, corrections réversibles et installeur MSI. La liste complète est dans [docs/fonctionnalites.md](docs/fonctionnalites.md).
 
-<p align="center"><img src="docs/images/tableau-de-bord.png" width="820" alt="Tableau de bord de SoluPulse : score de santé, domaines, valeurs en direct"></p>
+<p align="center"><img src="docs/images/tableau-de-bord.png" width="820" alt="Accueil de SoluPulse : score de santé, tâches courantes, domaines"></p>
 
 | Mon PC | Thème sombre |
 | --- | --- |
-| <img src="docs/images/mon-pc.png" width="400" alt="Page Mon PC : fiche de chaque composant"> | <img src="docs/images/tableau-de-bord-sombre.png" width="400" alt="Tableau de bord en thème sombre"> |
+| <img src="docs/images/mon-pc.png" width="400" alt="Page Mon PC : fiche de chaque composant"> | <img src="docs/images/tableau-de-bord-sombre.png" width="400" alt="Accueil en thème sombre"> |
 
 ## Téléchargement
 
@@ -39,7 +39,7 @@ Deux processus séparés sur le PC (cahier des charges §5) :
 | `SoluPulse.Platform.Windows` | Collecteurs (capteurs, disques, batterie, performances, journaux, inventaire matériel et système, réseau, sécurité, Windows Update) et catalogue d'actions. |
 | `SoluPulse.Contracts` | Contrat gRPC entre l'application et le service. |
 | `SoluPulse.Agent` | Service Windows : planification, évaluation, API sur canal nommé. |
-| `SoluPulse.Desktop` | Application Avalonia : tableau de bord, page Mon PC, alertes, fiche de validation, historique, journal, captures du système, paramètres, notifications, icône de zone de notification. |
+| `SoluPulse.Desktop` | Application Avalonia, en français et en anglais : accueil et visite guidée, problèmes à régler, Mon PC, Internet et Wi-Fi, applications, tests du matériel, disques et clés USB, corrections effectuées, retour en arrière, évolution des mesures, détails de Windows, paramètres ; notifications et icône près de l'horloge. |
 | `rules/` | Base de règles livrée (103 règles matériel, système, réseau, sécurité, dont des règles de tendance). Format : [docs/regles.md](docs/regles.md). |
 | `installer/` | Installeur MSI (WiX 5). |
 
@@ -72,7 +72,7 @@ dotnet src\SoluPulse.Agent\bin\Debug\net10.0-windows\win-x64\SoluPulse.Agent.dll
 dotnet run --project src\SoluPulse.Desktop
 ```
 
-Sans droits administrateur, certains capteurs sont absents (SMART, durée de démarrage) : ils sont signalés dans le tableau de bord et la surveillance continue. Lancé depuis un terminal administrateur, le service les lit tous.
+Sans droits administrateur, certains capteurs sont absents (SMART, durée de démarrage) : ils sont signalés à l'accueil et la surveillance continue. Lancé depuis un terminal administrateur, le service les lit tous.
 
 ## Installeur
 

@@ -162,7 +162,7 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
     <Setter Property="LetterSpacing" Value="0.6" />
-    <Setter Property="Foreground" Value="#8AEBDF" />
+    <Setter Property="Foreground" Value="{DynamicResource SidebarGroup}" />
     <Setter Property="Margin" Value="14,13,0,3" />
   </Style>
   <Style Selector="TextBlock.navhelp">
@@ -172,7 +172,7 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
   <Style Selector="ListBox.nav ListBoxItem:selected TextBlock.navhelp">
-    <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+    <Setter Property="Foreground" Value="{DynamicResource SidebarSelectedHelp}" />
   </Style>
 
   <!-- Grilles et listes qui se resserrent avec la page (fenêtre minimale : 860 x 580). -->
@@ -199,7 +199,7 @@
   </ContainerQuery>
 
   <Style Selector="Border.count">
-    <Setter Property="Background" Value="#5EEAD4" />
+    <Setter Property="Background" Value="{DynamicResource Highlight}" />
     <Setter Property="CornerRadius" Value="9" />
     <Setter Property="MinWidth" Value="20" />
     <Setter Property="Height" Value="18" />
@@ -210,7 +210,7 @@
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="#0B2430" />
+    <Setter Property="Foreground" Value="{DynamicResource HighlightText}" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>

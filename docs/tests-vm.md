@@ -62,7 +62,7 @@ Le premier script arrête de force le service pour vérifier sa reprise (I3) : n
 | I6 | Client autre que `SoluPulse.Desktop.exe` installé (copie de l'exe ailleurs) | Appel refusé (PermissionDenied) |
 | I7 | Analyse Microsoft Defender du MSI et du dossier installé | Aucune détection (ENF-SEC-07) |
 | I8 | Désinstallation | Service supprimé, fichiers du programme supprimés, PC sans erreur |
-| I9 | Mise à jour (installer 1.0.1 par-dessus 1.0.0) | Historique conservé, service redémarré |
+| I9 | Mise à jour (installer la 2.0 par-dessus une 1.0) | Historique conservé, service redémarré |
 | I10 | PawnIO absent avant installation | PawnIO installé, température CPU et ventilateurs visibles, aucun « capteur indisponible » pour eux |
 | I11 | PawnIO déjà installé (par LibreHardwareMonitor ou FanControl) | PawnIO non réinstallé ; désinstaller SoluPulse laisse PawnIO en place |
 | I12 | Échec forcé de PawnIO (fichier corrompu) | SoluPulse s'installe quand même, capteurs signalés absents |

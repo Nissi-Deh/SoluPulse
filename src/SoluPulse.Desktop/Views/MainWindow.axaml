@@ -52,7 +52,7 @@
           </StackPanel>
         </Button>
         <Grid ColumnDefinitions="54,*" Margin="8,0,0,0" Height="18">
-          <c:PulseTrace IsVisible="{Binding Connected}" Stroke="#5EEAD4" Period="54" StrokeThickness="1.6" Margin="0,1,10,1" />
+          <c:PulseTrace IsVisible="{Binding Connected}" Stroke="{DynamicResource Highlight}" Period="54" StrokeThickness="1.6" Margin="0,1,10,1" />
           <c:PulseTrace IsVisible="{Binding Disconnected}" Stroke="#FFA79E" Flat="True" StrokeThickness="1.6" Margin="0,1,10,1" />
           <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource SidebarText}" Text="Surveillance active" IsVisible="{Binding Connected}" />
           <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" Foreground="#FFC9C3" Text="Service non joignable" IsVisible="{Binding Disconnected}" />
@@ -60,7 +60,7 @@
       </StackPanel>
 
       <Panel Container.Name="navigation" Container.Sizing="Height">
-        <c:SlidingIndicator Target="{Binding #NavigationList}" Fill="{DynamicResource PageBackground}" VerticalAlignment="Top" />
+        <c:SlidingIndicator Target="{Binding #NavigationList}" Fill="{DynamicResource SidebarSelected}" VerticalAlignment="Top" />
         <ListBox Name="NavigationList" Classes="nav" AutomationProperties.Name="Menu" ItemsSource="{Binding Navigation}" SelectedItem="{Binding SelectedNavigation}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Hidden">
           <ListBox.DataTemplates>

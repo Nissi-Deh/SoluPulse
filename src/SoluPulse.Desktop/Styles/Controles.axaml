@@ -107,8 +107,8 @@
       </Style>
       <Style Selector="^.primary">
         <Setter Property="Background" Value="White" />
-        <Setter Property="Foreground" Value="#0B2430" />
-        <Style Selector="^ /template/ Border#Veil"><Setter Property="Background" Value="#1A0B6876" /></Style>
+        <Setter Property="Foreground" Value="#0E0942" />
+        <Style Selector="^ /template/ Border#Veil"><Setter Property="Background" Value="#1A1A0F6B" /></Style>
         <Style Selector="^ /template/ Border#Surface"><Setter Property="BoxShadow" Value="0 6 16 -6 #80000000" /></Style>
         <Style Selector="^:pointerover /template/ Border#Surface"><Setter Property="BoxShadow" Value="0 10 24 -6 #99000000" /></Style>
       </Style>
@@ -143,7 +143,7 @@
       </Style>
       <Style Selector="^.onhero.primary:disabled">
         <Setter Property="Background" Value="White" />
-        <Setter Property="Foreground" Value="#0B2430" />
+        <Setter Property="Foreground" Value="#0E0942" />
       </Style>
     </Style>
   </ControlTheme>
@@ -243,7 +243,7 @@
     </Style>
     <Style Selector="^:pressed /template/ Border#Veil"><Setter Property="Opacity" Value="0.6" /></Style>
     <Style Selector="^:focus-visible /template/ Border#Focus"><Setter Property="Opacity" Value="1" /></Style>
-    <Style Selector="^:selected /template/ Border#Focus"><Setter Property="BorderBrush" Value="{DynamicResource FocusRing}" /></Style>
+    <Style Selector="^:selected /template/ Border#Focus"><Setter Property="BorderBrush" Value="{DynamicResource SidebarSelectedText}" /></Style>
   </ControlTheme>
 
   <!-- Raccourci : un bouton de la taille d'une fiche, avec un titre et une ligne d'aide. -->

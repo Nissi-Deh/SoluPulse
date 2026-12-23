@@ -8,8 +8,8 @@
   <Canvas Name="Stage" ClipToBounds="True">
     <!-- Le voile a un trou autour de la partie expliquée ; il arrête les clics, même dans le trou. -->
     <Border Name="Shield" Background="Transparent" />
-    <Path Name="Shade" Fill="#B30A1626" IsHitTestVisible="False" />
-    <Border Name="Halo" BorderBrush="#5EEAD4" BorderThickness="3" CornerRadius="16" IsHitTestVisible="False" />
+    <Path Name="Shade" Fill="#B3080524" IsHitTestVisible="False" />
+    <Border Name="Halo" BorderBrush="{DynamicResource Highlight}" BorderThickness="3" CornerRadius="16" IsHitTestVisible="False" />
     <Border Name="Card" Width="380" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1"
             CornerRadius="{StaticResource RadiusCard}" Padding="24,22" BoxShadow="0 18 40 -12 #80000000"
             KeyboardNavigation.TabNavigation="Cycle">

@@ -17,12 +17,12 @@
       <Border Name="Score" CornerRadius="24" ClipToBounds="False" BoxShadow="{DynamicResource HeroShadow}"
               Background="{Binding ScoreBrush, Converter={x:Static c:HeroBrushConverter.Instance}}">
         <Panel>
-          <c:PulseTrace Height="66" VerticalAlignment="Bottom" Margin="216,0,0,10" Stroke="#4DFFFFFF" Head="#5EEAD4" StrokeThickness="2.5" Period="170"
+          <c:PulseTrace Height="66" VerticalAlignment="Bottom" Margin="216,0,0,10" Stroke="#4DFFFFFF" Head="{DynamicResource Highlight}" StrokeThickness="2.5" Period="170"
                         Level="{Binding ScoreValue}" Running="{Binding DiagnosticRunning}" />
           <Grid ColumnDefinitions="Auto,*" Margin="30,26,32,26">
             <Panel Width="184" Height="184">
               <c:HealthRing Name="Ring" Classes="live" Value="{Binding ScoreValue}" Text="{Binding ScoreText}" Thickness="14"
-                            Track="#38FFFFFF" Stroke="White" Dot="#5EEAD4" />
+                            Track="#38FFFFFF" Stroke="White" Dot="{DynamicResource Highlight}" />
               <TextBlock Classes="figure" Text="{Binding #Ring.DisplayText}" FontSize="68" Foreground="White"
                          HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,4" />
               <TextBlock Text="sur 100" Foreground="White" FontSize="13" FontWeight="Medium"

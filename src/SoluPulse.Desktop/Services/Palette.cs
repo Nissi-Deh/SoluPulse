@@ -74,7 +74,7 @@ public static class Palette
         : state == Information ? Color.Parse("#84BDF7")
         : state == Attention ? Color.Parse("#F3B557")
         : state == Critique ? Color.Parse("#FF9A8F")
-        : state == Unknown ? Color.Parse("#A7B6BC")
+        : state == Unknown ? Color.Parse("#B3B0D0")
         : state;
 
     public static IBrush Display(IBrush? state, StyledElement target) =>
@@ -82,7 +82,7 @@ public static class Palette
 
     /// <summary>Fond teinté discret, assorti à <see cref="Display(Color, bool)"/> ; opaque, pour un contraste connu partout.</summary>
     public static Color Soft(Color state, bool dark) =>
-        dark ? Mix(Display(state, dark: true), Color.Parse("#16252B"), 0.16) : Mix(state, Colors.White, 0.1);
+        dark ? Mix(Display(state, dark: true), Color.Parse("#16124A"), 0.16) : Mix(state, Colors.White, 0.1);
 
     public static IBrush Soft(Color state, StyledElement target) => new SolidColorBrush(Soft(state, IsDark(target)));
 
@@ -95,10 +95,10 @@ public static class Palette
     /// <summary>Dégradé du bandeau de santé ; le blanc y garde au moins 4,5:1 partout.</summary>
     public static IBrush Hero(Color state)
     {
-        var (from, to) = state == Ok ? ("#0D7680", "#1B3C86")
+        var (from, to) = state == Ok ? ("#17679F", "#1A0F6B")
             : state == Attention ? ("#A6500C", "#641F47")
             : state == Critique ? ("#BC2F22", "#4C1240")
-            : ("#4C6470", "#22343F");
+            : ("#56547A", "#232046");
         return new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
