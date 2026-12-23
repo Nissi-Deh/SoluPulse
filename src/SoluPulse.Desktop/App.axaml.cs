@@ -36,7 +36,8 @@ public sealed partial class App : Application
             _main.BringToFront = ShowWindow;
             _window.Closing += (_, e) =>
             {
-                if (!_quitting)
+                // La croix range la fenêtre ; Windows, lui, doit pouvoir fermer l'application (arrêt du PC, mise à jour).
+                if (!_quitting && e.CloseReason is not (WindowCloseReason.OSShutdown or WindowCloseReason.ApplicationShutdown))
                 {
                     e.Cancel = true;
                     _window.Hide();
