@@ -32,6 +32,7 @@ internal sealed class AgentGrpcService(
     WeeklySummaryService summaries,
     UpdateService updates,
     ProcessorModeService processorModes,
+    ExternalDiskService externalDisks,
     IHostApplicationLifetime lifetime,
     ILogger<AgentGrpcService> logger) : AgentService.AgentServiceBase
 {
@@ -365,6 +366,43 @@ internal sealed class AgentGrpcService(
             ? "Mode simplifié : cette opération est réservée à un technicien. Saisissez son code."
             : TechnicianLock.Message(check);
         throw new RpcException(new Status(StatusCode.PermissionDenied, message));
+    }
+
+    public override Task<ExternalDiskList> ListExternalDisks(Empty request, ServerCallContext context)
+    {
+        authenticator.Authenticate(context);
+        return Task.Run(ExternalDiskService.List, context.CancellationToken);
+    }
+
+    public override async Task<OfflineWindowsReport> AnalyzeOfflineWindows(OfflineWindowsRequest request, ServerCallContext context)
+    {
+        authenticator.Authenticate(context);
+        return await GuardAsync(() => Task.Run(() => ExternalDiskService.Analyze(request.Letter), context.CancellationToken));
+    }
+
+    public override async Task<DiskTestList> StartDiskTest(DiskTestRequest request, ServerCallContext context)
+    {
+        var caller = authenticator.Authenticate(context);
+        try
+        {
+            return await GuardAsync(() => externalDisks.StartAsync(request, caller, context.CancellationToken));
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message));
+        }
+    }
+
+    public override Task<DiskTestList> CancelDiskTest(DiskTestRequest request, ServerCallContext context)
+    {
+        authenticator.Authenticate(context);
+        return Task.FromResult(externalDisks.Cancel(request.Disk));
+    }
+
+    public override Task<DiskTestList> ListDiskTests(Empty request, ServerCallContext context)
+    {
+        authenticator.Authenticate(context);
+        return Task.FromResult(externalDisks.Tests());
     }
 
     public override Task<ProcessorModeReply> GetProcessorMode(Empty request, ServerCallContext context)

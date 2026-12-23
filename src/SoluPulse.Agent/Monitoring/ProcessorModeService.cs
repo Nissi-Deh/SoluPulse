@@ -11,7 +11,7 @@ namespace SoluPulse.Agent.Monitoring;
 /// Mode du processeur choisi par l'utilisateur. Les réglages d'origine de Windows sont enregistrés au
 /// premier changement, pour pouvoir y revenir à tout moment ; chaque changement est inscrit au journal.
 /// </summary>
-internal sealed class ProcessorModeService(IOptions<AgentOptions> options, IAuditLog audit, ILogger<ProcessorModeService> logger)
+internal sealed class ProcessorModeService(IOptions<AgentOptions> options, IAuditLog audit, ILogger<ProcessorModeService> logger) : IDisposable
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -52,6 +52,8 @@ internal sealed class ProcessorModeService(IOptions<AgentOptions> options, IAudi
             _lock.Release();
         }
     }
+
+    public void Dispose() => _lock.Dispose();
 
     private ProcessorSettings? LoadOriginal()
     {

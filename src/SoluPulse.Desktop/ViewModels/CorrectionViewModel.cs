@@ -16,11 +16,14 @@ public sealed partial class CorrectionViewModel : ObservableObject
     private readonly AgentClient _client;
     private readonly string? _alertId;
     private string? _token;
+    private readonly IReadOnlyDictionary<string, string>? _presets;
 
-    public CorrectionViewModel(AgentClient client, ActionInfo action, string? alertId)
+    /// <param name="presets">Valeurs déjà choisies (par exemple le disque sur lequel on a cliqué), si elles sont proposées.</param>
+    public CorrectionViewModel(AgentClient client, ActionInfo action, string? alertId, IReadOnlyDictionary<string, string>? presets = null)
     {
         _client = client;
         _alertId = alertId;
+        _presets = presets;
         Action = action;
         Steps = action.Steps.ToList();
         RiskText = action.Guide ? "Aucun : rien n'est modifié sur votre PC" : ActionItem.Risk(action.Risk);
@@ -147,6 +150,10 @@ public sealed partial class CorrectionViewModel : ObservableObject
             {
                 var choices = await _client.Api.GetActionChoicesAsync(new ChoicesRequest { ActionId = Action.Id, Parameter = parameter.Name });
                 parameter.Choices = choices.Choices.ToList();
+                if (parameter.IsSingle && _presets?.GetValueOrDefault(parameter.Name) is { Length: > 0 } preset)
+                {
+                    parameter.Selected = parameter.Choices.FirstOrDefault(c => c.Value == preset);
+                }
                 if (parameter.Choices.Count == 0)
                 {
                     Error = $"Aucun choix disponible pour « {parameter.Label} » : le problème a peut-être déjà disparu.";

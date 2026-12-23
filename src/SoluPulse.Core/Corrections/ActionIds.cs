@@ -96,6 +96,16 @@ public static class ActionIds
     public const string InstallDriver = "ACT-SYS-DRIVER-INSTALL";
     public const string GuideDriver = "ACT-SYS-GUIDE-DRIVER";
 
+    // Disques branchés : réparation d'un disque externe ou d'un Windows qui ne démarre plus
+    public const string RepairExternalFileSystem = "ACT-EXT-CHKDSK";
+    public const string RepairOfflineFiles = "ACT-EXT-WIN-SFC";
+    public const string RepairOfflineImage = "ACT-EXT-WIN-DISM";
+    public const string RevertOfflinePending = "ACT-EXT-WIN-REVERT";
+    public const string RepairOfflineBoot = "ACT-EXT-WIN-BOOT";
+    public const string RemoveOfflineDriver = "ACT-EXT-WIN-DRIVER";
+    public const string GuideExternalRescue = "ACT-EXT-GUIDE-RESCUE";
+    public const string GuideExternalBitLocker = "ACT-EXT-GUIDE-BITLOCKER";
+
     public static IReadOnlySet<string> All { get; } = typeof(ActionIds)
         .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
         .Where(f => f.IsLiteral)

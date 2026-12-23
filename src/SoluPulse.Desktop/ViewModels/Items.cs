@@ -226,6 +226,9 @@ public partial class ParameterItem(string name, bool multi = false) : Observable
         "dossier" => "Dossier à déplacer",
         "destination" => "Disque de destination",
         "fichiers" => "Fichiers à supprimer définitivement (cochez-les)",
+        "volume" => "Volume du disque branché",
+        "windows" => "Windows à réparer",
+        "pilote" => "Pilote à retirer (le plus récent en premier)",
         _ => name,
     };
 

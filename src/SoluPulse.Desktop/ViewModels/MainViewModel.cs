@@ -61,6 +61,7 @@ public sealed partial class MainViewModel : ObservableObject
         Snapshots = new SnapshotsViewModel(client, this);
         Network = new NetworkViewModel(client);
         DeviceTests = new DeviceTestsViewModel(client);
+        ExternalDisks = new ExternalDisksViewModel(client, this);
         Apps = new AppsViewModel(client);
         Settings = new SettingsViewModel(client, this);
         Navigation =
@@ -73,6 +74,7 @@ public sealed partial class MainViewModel : ObservableObject
             new("Réseau", Icons.Network, Network),
             new("Applications", Icons.Apps, Apps),
             new("Tests du matériel", Icons.Tests, DeviceTests),
+            new("Disques branchés", Icons.Disk, ExternalDisks),
             new("Inventaire système", Icons.Inventory, Inventory),
             new("Captures du système", Icons.Snapshot, Snapshots),
             new("Paramètres", Icons.Settings, Settings),
@@ -109,6 +111,8 @@ public sealed partial class MainViewModel : ObservableObject
     public SnapshotsViewModel Snapshots { get; }
 
     public NetworkViewModel Network { get; }
+
+    public ExternalDisksViewModel ExternalDisks { get; }
 
     public DeviceTestsViewModel DeviceTests { get; }
 
@@ -165,14 +169,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public async Task OpenCorrectionAsync(AlertItem? alert, ActionItem action)
+    public async Task OpenCorrectionAsync(AlertItem? alert, ActionItem action, IReadOnlyDictionary<string, string>? presets = null)
     {
         if (ShowCorrection is null)
         {
             return;
         }
 
-        var correction = new CorrectionViewModel(_client, action.Info, alert?.Id);
+        var correction = new CorrectionViewModel(_client, action.Info, alert?.Id, presets);
         await ShowCorrection(correction);
         if (correction.Completed)
         {
