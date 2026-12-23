@@ -148,6 +148,7 @@ Chaque entrée du journal a une empreinte, un nombre sans donnée personnelle. E
 | `C:\ProgramData\SoluPulse\Quarantaine` | Fichiers piégés retirés d'une clé USB | **Aucun** : ils permettent d'annuler |
 | `C:\ProgramData\SoluPulse\Sauvegardes` | Copie des pilotes retirés d'un disque branché | **Aucun** : même raison |
 | `C:\ProgramData\SoluPulse` (le reste) | Listes de détection, installeur d'une mise à jour, fichiers de travail | Remplacés ou supprimés après usage |
+| `C:\ProgramData\SoluPulse.ecarte-…` (rare) | Dossier du même nom créé par un autre compte avant SoluPulse, mis de côté sans être lu | **Aucun** : à vérifier, puis à supprimer par un administrateur |
 | `%LocalAppData%\SoluPulse`, dans chaque compte | Langue, dernier résumé et dernière version annoncés, appareils que vous avez nommés | Aucun |
 
 La base garde aussi, dans ses réglages, le code du technicien (mode simplifié) sous une forme qui ne permet pas de le relire directement.

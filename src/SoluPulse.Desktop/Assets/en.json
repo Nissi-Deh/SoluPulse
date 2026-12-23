@@ -1294,7 +1294,7 @@
  "Tension de l'alimentation hors tolérance": "Power supply voltage out of tolerance",
  "Test de débit Internet": "Internet speed test",
  "Tester l'écran": "Test the screen",
- "Tester la connexion Internet (quelques pings, aucune donnée envoyée)": "Test the Internet connection (a few pings, no data sent)",
+ "Tester la connexion Internet (quelques pings vers deux serveurs, qui voient votre adresse IP)": "Test the Internet connection (a few pings to two servers, which see your IP address)",
  "Tester la mémoire vive": "Test the memory",
  "Tester le clavier": "Test the keyboard",
  "Tester le micro (3 secondes)": "Test the microphone (3 seconds)",

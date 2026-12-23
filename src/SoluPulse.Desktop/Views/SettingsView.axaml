@@ -74,7 +74,7 @@
               <NumericUpDown Value="{Binding RetentionDays}" Minimum="7" Maximum="365" Increment="1" FormatString="0" Width="130" />
               <TextBlock Text="jours (ensuite, moyennes par heure)" VerticalAlignment="Center" Classes="muted" />
             </StackPanel>
-            <ToggleSwitch IsChecked="{Binding InternetProbes}" OnContent="Tester la connexion Internet (quelques pings, aucune donnée envoyée)" OffContent="Tests de connexion Internet désactivés" />
+            <ToggleSwitch IsChecked="{Binding InternetProbes}" OnContent="Tester la connexion Internet (quelques pings vers deux serveurs, qui voient votre adresse IP)" OffContent="Tests de connexion Internet désactivés" />
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="Langue / Language" VerticalAlignment="Center" />
               <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="160" />
