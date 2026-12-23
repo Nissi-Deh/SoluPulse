@@ -27,9 +27,9 @@ Full list (French): [docs/fonctionnalites.md](docs/fonctionnalites.md).
 
 - **Nothing runs without approval**: fixes need a single-use token issued when the user sees the fix card, bound to that Windows user and valid for 10 minutes.
 - **Closed catalog**: the service only runs the fixes compiled into it, with parameters picked from lists it provides; Windows tools are called with fixed arguments, never through a shell.
-- **Local only**: the app talks to the service over a local named pipe protected by an ACL; no network port is opened, and only the installed SoluPulse app is accepted as a client.
-- **Tamper-evident audit log** chained with SHA-256.
-- **No data leaves the PC**; no serial numbers, MAC addresses or file contents are collected. See [docs/donnees-collectees.md](docs/donnees-collectees.md).
+- **Local only**: the app talks to the service over a local named pipe protected by an ACL; no network port is opened, and only the installed SoluPulse app is accepted as a client. Anything that affects the whole PC requires an administrator account.
+- **Tamper-evident audit log** chained with SHA-256, with its fingerprints copied to the Windows event log. An administrator can still erase both: see [SECURITY.md](SECURITY.md).
+- **No measurement leaves the PC**. SoluPulse contacts a few outside services, for example GitHub once a day to look for a new version (can be turned off); they see your IP address. No serial numbers of this PC, MAC addresses or file contents are collected. See [docs/donnees-collectees.md](docs/donnees-collectees.md).
 - **No vulnerable driver**: sensors are read through PawnIO, never WinRing0.
 
 ## Download
