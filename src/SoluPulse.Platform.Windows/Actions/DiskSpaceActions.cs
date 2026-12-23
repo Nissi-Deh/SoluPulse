@@ -44,13 +44,19 @@ public static class UserFolders
 
         using (key)
         {
-            return Known
-                .Select(k => new UserFolder(
-                    k.Key, k.Label, k.ValueName, k.Alias,
-                    Expand(key?.GetValue(k.ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? System.IO.Path.Combine(profile, k.Leaf), profile)))
-                .ToList();
+            return FromRegistry(name => key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), profile);
         }
     }
+
+    /// <summary>
+    /// L'utilisateur peut écrire n'importe quoi dans ces valeurs. Un dossier qui n'est pas sur un disque fixe
+    /// du PC (réseau, chemin invalide) est laissé de côté : le service n'ira pas le lire.
+    /// </summary>
+    internal static IReadOnlyList<UserFolder> FromRegistry(Func<string, object?> value, string profile, Func<string, DriveType>? driveType = null) => Known
+        .Select(k => (Folder: k, Path: LocalPaths.Fixed(Expand(value(k.ValueName) as string ?? System.IO.Path.Combine(profile, k.Leaf), profile), driveType)))
+        .Where(f => f.Path is not null)
+        .Select(f => new UserFolder(f.Folder.Key, f.Folder.Label, f.Folder.ValueName, f.Folder.Alias, f.Path!))
+        .ToList();
 
     /// <summary>Les dossiers de l'utilisateur qui valide ; vide pour un compte qui n'est pas un utilisateur.</summary>
     public static IReadOnlyList<UserFolder> ForCaller(CallerIdentity caller) =>
@@ -58,19 +64,16 @@ public static class UserFolders
             ? List(caller.UserSid, profile)
             : [];
 
-    internal static string Expand(string raw, string profile)
-    {
-        var text = raw.Replace("%USERPROFILE%", profile, StringComparison.OrdinalIgnoreCase);
-        return System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(text));
-    }
+    internal static string Expand(string raw, string profile) =>
+        Environment.ExpandEnvironmentVariables(raw.Replace("%USERPROFILE%", profile, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Un dossier synchronisé par OneDrive : le déplacer ou y supprimer touche aussi la copie en ligne.</summary>
     public static bool IsSyncedByOneDrive(string path) =>
         path.Split(System.IO.Path.DirectorySeparatorChar).Any(s => s.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Un dossier que SoluPulse peut déplacer ou alléger : sur le disque système et hors OneDrive.</summary>
+    /// <summary>Un dossier que SoluPulse peut déplacer ou alléger : un vrai dossier (pas un lien), sur le disque système et hors OneDrive.</summary>
     public static bool IsLocalSystemFolder(UserFolder folder) =>
-        Directory.Exists(folder.Path) && Drives.IsOnSystemDrive(folder.Path) && !IsSyncedByOneDrive(folder.Path);
+        LocalPaths.IsDirectory(folder.Path) && Drives.IsOnSystemDrive(folder.Path) && !IsSyncedByOneDrive(folder.Path);
 }
 
 /// <summary>
@@ -177,6 +180,13 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
 
     private static ActionOutcome Move(Backup backup)
     {
+        // Ouvert avant de toucher aux fichiers : s'il ne peut pas être modifié, rien n'est déplacé.
+        using var location = FolderLocation.Open(backup.Sid);
+        if (location is null || !LocalPaths.IsDirectory(backup.OldPath))
+        {
+            return ActionOutcome.Failed("Le dossier ou ses réglages ne sont plus accessibles : rien n'a été déplacé.");
+        }
+
         var (count, bytes) = Files.Measure([backup.OldPath]);
         if (bytes + Margin > Drives.FreeBytes(Path.GetPathRoot(backup.NewPath)!))
         {
@@ -189,7 +199,7 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
             return ActionOutcome.Failed("Aucun fichier n'a pu être déplacé : ils sont peut-être ouverts dans un programme.");
         }
 
-        WriteLocation(backup.Sid, backup.ValueName, backup.AliasValueName, backup.NewPath, aliasExisted: backup.OldAlias is not null);
+        location.Write(backup);
         var message = $"{moved} fichiers déplacés vers {backup.NewPath} : {Files.Size(movedBytes)} libérés sur {Drives.SystemRoot.TrimEnd('\\')}.";
         if (skipped > 0)
         {
@@ -202,37 +212,65 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
     public override Task<ActionOutcome> UndoAsync(ActionContext context, string backup, CancellationToken cancellationToken) => Task.Run(() =>
     {
         var saved = Read(backup);
-        if (UserSession.TryRun(saved.Sid, () => MoveBack(saved), out var outcome))
+        if (UserSession.TryRun(saved.Sid, () => MoveBack(saved, context.Recovery), out var outcome))
         {
             return outcome!;
         }
 
-        // Reprise après une coupure, avant toute ouverture de session : le service remet lui-même les fichiers,
-        // seulement dans le profil de l'utilisateur, et personne n'est là pour changer les dossiers entre-temps.
-        return context.Recovery && StartupInventory.ProfilePath(saved.Sid) is { } profile && IsInside(saved.OldPath, profile)
-            ? MoveBack(saved)
+        // Sans session ouverte, les réglages du compte ne sont pas chargés : remettre les fichiers seuls
+        // laisserait Windows chercher le dossier au nouvel emplacement. Rien n'est touché.
+        return context.Recovery
+            ? throw new RecoveryPostponedException("Le dossier sera remis à sa place quand son propriétaire aura ouvert sa session.")
             : ActionOutcome.Failed("Ouvrez une session avec le compte à qui appartient ce dossier, puis réessayez.");
     }, cancellationToken);
 
     internal static bool IsInside(string path, string parent) =>
         Path.GetFullPath(path).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(parent)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    private static ActionOutcome MoveBack(Backup saved)
+    private static ActionOutcome MoveBack(Backup saved, bool recovery)
     {
-        var bytes = Directory.Exists(saved.NewPath) ? Files.SizeOf(saved.NewPath) : 0;
+        using var location = FolderLocation.Open(saved.Sid);
+        if (location is null)
+        {
+            return Later("Les réglages de ce compte ne sont pas encore chargés : rien n'a été déplacé.");
+        }
+
+        if (!Directory.Exists(Path.GetPathRoot(saved.NewPath)))
+        {
+            return Later($"Le disque {Path.GetPathRoot(saved.NewPath)} n'est pas branché : rebranchez-le pour remettre le dossier à sa place.");
+        }
+
+        if (LocalPaths.HasLink(saved.NewPath) == true || LocalPaths.HasLink(saved.OldPath) == true)
+        {
+            return ActionOutcome.Failed("Un des deux dossiers a été remplacé par un lien : rien n'a été déplacé.");
+        }
+
+        var bytes = Files.SizeOf(saved.NewPath);
         if (bytes > Drives.FreeBytes(Path.GetPathRoot(saved.OldPath)!))
         {
             return ActionOutcome.Failed($"Pas assez de place sur {Path.GetPathRoot(saved.OldPath)} pour y remettre les {Files.Size(bytes)} du dossier : libérez de la place puis réessayez.");
         }
 
-        Directory.CreateDirectory(saved.OldPath);
+        SafeFiles.CreateDirectory(saved.OldPath);
         var (moved, _, skipped) = Files.MoveTree(saved.NewPath, saved.OldPath);
-        RestoreLocation(saved);
+        try
+        {
+            location.Restore(saved);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Windows cherche encore le dossier au nouvel emplacement : les fichiers y retournent.
+            Files.MoveTree(saved.OldPath, saved.NewPath);
+            return ActionOutcome.Failed($"Windows a refusé de rétablir l'emplacement du dossier : les fichiers restent dans {saved.NewPath}.");
+        }
+
         SafeFiles.Delete(saved.NewPath);
 
         return skipped == 0
             ? ActionOutcome.Ok($"Le dossier est revenu à {saved.OldPath} ({moved} fichiers).")
             : ActionOutcome.Ok($"Le dossier est revenu à {saved.OldPath}. {skipped} fichiers ouverts dans un programme sont restés dans {saved.NewPath}.");
+
+        ActionOutcome Later(string message) => recovery ? throw new RecoveryPostponedException(message) : ActionOutcome.Failed(message);
     }
 
     private static (UserFolder Folder, string DestinationRoot, string Target) Plan(ActionContext context)
@@ -250,7 +288,7 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
             throw new ActionParameterException($"Le dossier {folder.Label} est synchronisé par OneDrive : déplacez-le depuis les paramètres de OneDrive.");
         }
 
-        if (!Directory.Exists(folder.Path) || !Drives.IsOnSystemDrive(folder.Path))
+        if (!UserFolders.IsLocalSystemFolder(folder))
         {
             throw new ActionParameterException($"Le dossier {folder.Label} n'est plus sur le disque système.");
         }
@@ -291,42 +329,63 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
         SafeFiles.CreateDirectory(path, security);
     }
 
-    private static void WriteLocation(string sid, string valueName, string aliasValueName, string path, bool aliasExisted)
+    /// <summary>
+    /// L'emplacement des dossiers personnels dans le registre de l'utilisateur. Les deux clés sont ouvertes
+    /// ensemble, avant le déplacement des fichiers, et avec les droits de l'utilisateur.
+    /// </summary>
+    private sealed class FolderLocation(RegistryKey userShell, RegistryKey shell) : IDisposable
     {
-        using (var userShell = Registry.Users.CreateSubKey($@"{sid}\{UserFolders.UserShellFoldersKey}", writable: true))
+        /// <summary><c>null</c> si le registre de ce compte n'est pas chargé.</summary>
+        public static FolderLocation? Open(string sid)
         {
-            userShell.SetValue(valueName, path, RegistryValueKind.ExpandString);
-            if (aliasExisted)
+            var userShell = UserHive.OpenWritable(sid, UserFolders.UserShellFoldersKey);
+            try
             {
-                userShell.SetValue(aliasValueName, path, RegistryValueKind.ExpandString);
+                return userShell is not null && UserHive.OpenWritable(sid, UserFolders.ShellFoldersKey) is { } shell
+                    ? new FolderLocation(userShell, shell)
+                    : null;
+            }
+            catch
+            {
+                userShell?.Dispose();
+                throw;
             }
         }
 
-        using var shell = Registry.Users.CreateSubKey($@"{sid}\{UserFolders.ShellFoldersKey}", writable: true);
-        shell.SetValue(valueName, path, RegistryValueKind.String);
-    }
+        public void Write(Backup backup)
+        {
+            userShell.SetValue(backup.ValueName, backup.NewPath, RegistryValueKind.ExpandString);
+            if (backup.OldAlias is not null)
+            {
+                userShell.SetValue(backup.AliasValueName, backup.NewPath, RegistryValueKind.ExpandString);
+            }
 
-    private static void RestoreLocation(Backup saved)
-    {
-        using (var userShell = Registry.Users.CreateSubKey($@"{saved.Sid}\{UserFolders.UserShellFoldersKey}", writable: true))
+            shell.SetValue(backup.ValueName, backup.NewPath, RegistryValueKind.String);
+        }
+
+        public void Restore(Backup saved)
         {
             Restore(userShell, saved.ValueName, saved.OldUserShell, RegistryValueKind.ExpandString);
             Restore(userShell, saved.AliasValueName, saved.OldAlias, RegistryValueKind.ExpandString);
+            Restore(shell, saved.ValueName, saved.OldShell, RegistryValueKind.String);
         }
 
-        using var shell = Registry.Users.CreateSubKey($@"{saved.Sid}\{UserFolders.ShellFoldersKey}", writable: true);
-        Restore(shell, saved.ValueName, saved.OldShell, RegistryValueKind.String);
-    }
-
-    private static void Restore(RegistryKey key, string name, string? value, RegistryValueKind kind)
-    {
-        if (value is null)
+        public void Dispose()
         {
-            key.DeleteValue(name, throwOnMissingValue: false);
+            userShell.Dispose();
+            shell.Dispose();
         }
-        else
+
+        private static void Restore(RegistryKey key, string name, string? value, RegistryValueKind kind)
         {
-            key.SetValue(name, value, kind);
+            if (value is null)
+            {
+                key.DeleteValue(name, throwOnMissingValue: false);
+            }
+            else
+            {
+                key.SetValue(name, value, kind);
+            }
         }
     }
 
@@ -412,7 +471,9 @@ public sealed class DeleteLargeFilesAction : SystemActionBase, IActionParameterC
     /// quel chemin : leur contenu n'est lu et supprimé qu'avec ses propres droits.
     /// </summary>
     private static T AsCaller<T>(CallerIdentity caller, Func<T> work) =>
-        UserFolders.ForCaller(caller).Count == 0 ? work() : UserSession.Run(caller.UserSid, work);
+        UserProfiles.IsPerson(caller.UserSid) && StartupInventory.ProfilePath(caller.UserSid) is not null
+            ? UserSession.Run(caller.UserSid, work)
+            : work(); // Compte sans profil sur ce PC : aucun dossier à lire, la demande est refusée.
 
     private static List<FileInfo> Selected(ActionContext context)
     {
@@ -484,7 +545,7 @@ public sealed class CleanDeveloperCachesAction : SystemActionBase, IApplicableAc
         ["Repérer les caches des outils installés dans votre profil", "Supprimer leur contenu"],
         RiskLevel.Faible, Reversible: false, RequiresReboot: false, TimeSpan.FromMinutes(3), PersonalFiles: true);
 
-    public bool IsApplicable() => StartupInventory.UserProfiles().Any(p => Caches.Any(c => Directory.Exists(Path.Combine(p.Path, c.RelativePath))));
+    public bool IsApplicable() => StartupInventory.UserProfiles().Any(p => Caches.Any(c => LocalPaths.IsDirectory(Path.Combine(p.Path, c.RelativePath))));
 
     public override Task<ActionEstimate> EstimateAsync(ActionContext context, CancellationToken cancellationToken) => Task.Run(() =>
     {
@@ -512,7 +573,7 @@ public sealed class CleanDeveloperCachesAction : SystemActionBase, IApplicableAc
             throw new ActionParameterException("Utilisateur inconnu.");
         }
 
-        return Caches.Select(c => (c.Tool, Path: Path.Combine(profile, c.RelativePath))).Where(c => Directory.Exists(c.Path)).ToList();
+        return Caches.Select(c => (c.Tool, Path: Path.Combine(profile, c.RelativePath))).Where(c => LocalPaths.IsDirectory(c.Path)).ToList();
     }
 }
 
@@ -522,6 +583,8 @@ public sealed class CleanDeveloperCachesAction : SystemActionBase, IApplicableAc
 /// </summary>
 public sealed class CleanUpdateLeftoversAction : SystemActionBase, IApplicableAction
 {
+    private const int MaxFolders = 200;
+
     public override ActionDescriptor Descriptor { get; } = new(
         ActionIds.CleanUpdateLeftovers, Family.Space,
         "Supprimer les installeurs de mises à jour déjà téléchargés",
@@ -550,19 +613,7 @@ public sealed class CleanUpdateLeftoversAction : SystemActionBase, IApplicableAc
     }, cancellationToken);
 
     internal static IEnumerable<string> Folders() => StartupInventory.UserProfiles()
-        .Select(p => Path.Combine(p.Path, "AppData", "Local"))
-        .Where(Directory.Exists)
-        .SelectMany(local =>
-        {
-            try
-            {
-                return Directory.EnumerateDirectories(local, "*-updater").ToList();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return [];
-            }
-        });
+        .SelectMany(p => LocalPaths.List(Path.Combine(p.Path, "AppData", "Local"), "*-updater", MaxFolders, directories: true));
 }
 
 /// <summary>Nettoyage du magasin de composants de Windows (WinSxS) : anciennes versions remplacées par les mises à jour.</summary>
@@ -688,6 +739,7 @@ public sealed class DisableFastStartupAction : SystemActionBase, IApplicableActi
 public sealed class DockerDiskGuide : SystemActionBase, IApplicableAction
 {
     private const long MinimumSize = 1L << 30;
+    private const int MaxDisks = 100;
 
     public override ActionDescriptor Descriptor { get; } = new(
         ActionIds.GuideDocker, Family.Space,
@@ -713,7 +765,7 @@ public sealed class DockerDiskGuide : SystemActionBase, IApplicableAction
 
     internal static IEnumerable<FileInfo> Disks() => StartupInventory.UserProfiles()
         .Select(p => Path.Combine(p.Path, @"AppData\Local\Docker\wsl"))
-        .Where(Directory.Exists)
-        .SelectMany(folder => new DirectoryInfo(folder).EnumerateFiles("*.vhdx", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 3 }))
+        .SelectMany(folder => LocalPaths.List(folder, "*.vhdx", MaxDisks, depth: 3))
+        .Select(file => new FileInfo(file))
         .Where(f => Drives.IsOnSystemDrive(f.FullName));
 }

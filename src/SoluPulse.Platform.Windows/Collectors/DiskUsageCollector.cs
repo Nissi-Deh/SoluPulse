@@ -1,5 +1,6 @@
 using SoluPulse.Core.Collection;
 using SoluPulse.Platform.Windows.Actions;
+using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Platform.Windows.Collectors;
 
@@ -30,7 +31,7 @@ public sealed class DiskUsageCollector(TimeProvider timeProvider) : ICollector
 
         var profiles = StartupInventory.UserProfiles();
         var folders = profiles.SelectMany(p => UserFolders.List(p.Sid, p.Path))
-            .Where(f => Directory.Exists(f.Path) && Drives.IsOnSystemDrive(f.Path))
+            .Where(f => Drives.IsOnSystemDrive(f.Path) && LocalPaths.IsDirectory(f.Path))
             .GroupBy(f => (f.Key, f.Label));
         foreach (var group in folders)
         {

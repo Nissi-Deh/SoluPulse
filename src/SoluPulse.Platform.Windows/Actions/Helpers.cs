@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.ServiceProcess;
 using SoluPulse.Platform.Windows.Interop;
 
@@ -10,8 +11,14 @@ internal static class Services
     public static async Task<bool> StopAsync(string name, CancellationToken cancellationToken)
     {
         using var service = new ServiceController(name);
-        if (service.Status is ServiceControllerStatus.Stopped or ServiceControllerStatus.StopPending)
+        if (service.Status == ServiceControllerStatus.Stopped)
         {
+            return false;
+        }
+
+        if (service.Status == ServiceControllerStatus.StopPending)
+        {
+            await WaitAsync(service, ServiceControllerStatus.Stopped, cancellationToken).ConfigureAwait(false);
             return false;
         }
 
@@ -28,8 +35,71 @@ internal static class Services
             return;
         }
 
+        // Un arrêt trop lent peut encore être en cours : Windows refuserait le démarrage.
+        if (service.Status == ServiceControllerStatus.StopPending)
+        {
+            await WaitAsync(service, ServiceControllerStatus.Stopped, cancellationToken).ConfigureAwait(false);
+        }
+
         service.Start();
         await WaitAsync(service, ServiceControllerStatus.Running, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Arrête les services, fait le travail, puis relance un par un ceux qui tournaient, même si un arrêt ou
+    /// le travail a échoué. Un service qui ne repart pas n'empêche pas de relancer les suivants.
+    /// </summary>
+    /// <returns>Vide, ou la phrase à ajouter au message quand des services n'ont pas pu être relancés.</returns>
+    public static async Task<string> WhileStoppedAsync(
+        IReadOnlyList<string> names, Action work, CancellationToken cancellationToken,
+        Func<string, CancellationToken, Task<bool>>? stop = null, Func<string, CancellationToken, Task>? start = null)
+    {
+        var toRestart = new Stack<string>();
+        ExceptionDispatchInfo? failure = null;
+        try
+        {
+            foreach (var name in names)
+            {
+                // Noté avant l'arrêt : un arrêt qui échoue en route laisse aussi le service à relancer.
+                toRestart.Push(name);
+                if (!await (stop ?? StopAsync)(name, cancellationToken).ConfigureAwait(false))
+                {
+                    toRestart.Pop();
+                }
+            }
+
+            await Task.Run(work, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            failure = ExceptionDispatchInfo.Capture(ex);
+        }
+
+        var errors = new List<string>();
+        while (toRestart.TryPop(out var name))
+        {
+            try
+            {
+                await (start ?? StartAsync)(name, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{name} ({ex.Message.TrimEnd('.', ' ')})");
+            }
+        }
+
+        var warning = errors.Count == 0 ? "" : $" Services non relancés : {string.Join(", ", errors)}. Redémarrez le PC pour les relancer.";
+        if (failure is not null)
+        {
+            if (warning.Length > 0 && failure.SourceException is not OperationCanceledException)
+            {
+                throw new InvalidOperationException(failure.SourceException.Message + warning, failure.SourceException);
+            }
+
+            failure.Throw();
+        }
+
+        return warning;
     }
 
     private static Task WaitAsync(ServiceController service, ServiceControllerStatus status, CancellationToken cancellationToken) =>
@@ -79,7 +149,7 @@ internal static class Files
             }
         }
 
-        foreach (var folder in folders.Where(Directory.Exists))
+        foreach (var folder in folders.Where(LocalPaths.IsDirectory))
         {
             DeleteEmptyDirectories(folder);
         }
@@ -93,23 +163,28 @@ internal static class Files
     /// jamais laisser de doublon. Un fichier déjà présent à la destination n'est pas écrasé.
     /// </summary>
     /// <remarks>
-    /// Toujours appelé sous l'identité de l'utilisateur (<see cref="UserSession"/>), sauf à la reprise après
-    /// une coupure, quand personne n'est connecté. Dans les deux cas, un dossier qui est un lien est ignoré.
+    /// Toujours appelé sous l'identité de l'utilisateur (<see cref="UserSession"/>). Un dossier qui est un lien
+    /// est ignoré, au départ comme à l'arrivée : rien n'est créé derrière lui.
     /// </remarks>
     public static (int Moved, long Bytes, int Skipped) MoveTree(string source, string target)
     {
         int moved = 0, skipped = 0;
         long bytes = 0;
-        if (!Directory.Exists(source))
+        if (!LocalPaths.IsDirectory(source))
         {
             return (0, 0, 0);
         }
 
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        Directory.CreateDirectory(target);
+        SafeFiles.CreateDirectory(target);
         foreach (var directory in Directory.EnumerateDirectories(source, "*", options).ToList())
         {
-            Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(source, directory)));
+            // Un parent se vérifie avant chaque création : un dossier existant peut être un lien.
+            var copy = Path.Combine(target, Path.GetRelativePath(source, directory));
+            if (SafeFiles.IsGenuine(Path.GetDirectoryName(copy)!))
+            {
+                Directory.CreateDirectory(copy);
+            }
         }
 
         foreach (var file in new DirectoryInfo(source).EnumerateFiles("*", options).ToList())
@@ -167,7 +242,7 @@ internal static class Files
         foreach (var profile in StartupInventory.UserProfilePaths())
         {
             var temp = Path.Combine(profile, "AppData", "Local", "Temp");
-            if (Directory.Exists(temp))
+            if (LocalPaths.IsDirectory(temp))
             {
                 yield return temp;
             }
@@ -177,7 +252,7 @@ internal static class Files
     private static IEnumerable<FileInfo> Enumerate(IEnumerable<string> folders)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        foreach (var folder in folders.Where(Directory.Exists))
+        foreach (var folder in folders.Where(LocalPaths.IsDirectory))
         {
             foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", options))
             {

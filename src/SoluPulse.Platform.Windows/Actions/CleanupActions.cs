@@ -48,19 +48,9 @@ public abstract class ServiceCacheCleanupAction(string serviceName, string folde
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var wasRunning = await Services.StopAsync(serviceName, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var (count, bytes, _) = await Task.Run(() => Files.Delete([folder]), cancellationToken).ConfigureAwait(false);
-            return ActionOutcome.Ok($"{count} fichiers supprimés, {Files.Size(bytes)} libérés.");
-        }
-        finally
-        {
-            if (wasRunning)
-            {
-                await Services.StartAsync(serviceName, CancellationToken.None).ConfigureAwait(false);
-            }
-        }
+        var (count, bytes) = (0, 0L);
+        var warning = await Services.WhileStoppedAsync([serviceName], () => (count, bytes, _) = Files.Delete([folder]), cancellationToken).ConfigureAwait(false);
+        return ActionOutcome.Ok($"{count} fichiers supprimés, {Files.Size(bytes)} libérés.{warning}");
     }
 }
 

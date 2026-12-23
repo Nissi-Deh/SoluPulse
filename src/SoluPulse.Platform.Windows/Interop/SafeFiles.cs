@@ -17,6 +17,8 @@ internal static unsafe partial class SafeFiles
 {
     private const uint AccessDelete = 0x00010000;
     private const uint AccessListDirectory = 0x0001;
+    private const uint AccessReadData = 0x0001;
+    private const uint AccessWriteData = 0x0002;
     private const uint AccessReadAttributes = 0x0080;
     private const uint AccessWriteAttributes = 0x0100;
     private const uint AccessReadControl = 0x00020000;
@@ -26,6 +28,11 @@ internal static unsafe partial class SafeFiles
     private const uint OpenExisting = 3;
     private const uint OpenReparsePoint = 0x00200000;
     private const uint BackupSemantics = 0x02000000;
+    private const uint VolumeNameGuid = 1;
+    private const string VolumePrefix = @"\\?\Volume{";
+
+    private const int FileExists = unchecked((int)0x80070050);
+    private const int AlreadyExists = unchecked((int)0x800700B7);
 
     private const int FileBasicInfo = 0;
     private const int FileDispositionInfo = 4;
@@ -75,6 +82,118 @@ internal static unsafe partial class SafeFiles
     }
 
     /// <summary>
+    /// Lit un fichier en entier. <c>null</c> s'il est absent, illisible, plus gros que la limite, ou si le
+    /// chemin passe par un lien.
+    /// </summary>
+    public static byte[]? Read(string path, int maximum)
+    {
+        try
+        {
+            using var handle = OpenRead(path);
+            if (handle is null || RandomAccess.GetLength(handle) is var length && length > maximum)
+            {
+                return null;
+            }
+
+            var content = new byte[length];
+            var read = 0;
+            while (read < content.Length && RandomAccess.Read(handle, content.AsSpan(read), read) is > 0 and var count)
+            {
+                read += count;
+            }
+
+            return read == content.Length ? content : content[..read];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Ouvre un fichier en lecture, même utilisé par un autre programme ; <c>null</c> si le chemin passe par un lien.</summary>
+    public static SafeFileHandle? OpenRead(string path)
+    {
+        if (LocalPaths.HasLink(path) != false)
+        {
+            return null;
+        }
+
+        var handle = Open(path, AccessReadData | AccessReadAttributes, ShareAll);
+        if (IsPlainFile(handle, path))
+        {
+            return handle;
+        }
+
+        handle.Dispose();
+        return null;
+    }
+
+    /// <summary>
+    /// Remplace le contenu d'un fichier, ou le crée s'il n'existe plus. Le fichier est vérifié une fois
+    /// ouvert, puis écrit à travers ce même handle.
+    /// </summary>
+    public static void Write(string path, ReadOnlySpan<byte> content)
+    {
+        using var handle = LocalPaths.HasLink(path) switch
+        {
+            false => Open(path, AccessReadData | AccessWriteData | AccessReadAttributes, 0),
+            null when LocalPaths.IsDirectory(Path.GetDirectoryName(path)!) => CreateNew(path, FileOptions.None, 0),
+            _ => throw new IOException($"Le dossier de {Path.GetFileName(path)} est absent ou est un lien : opération arrêtée."),
+        };
+        if (!IsPlainFile(handle, path, onlyName: true))
+        {
+            throw new IOException($"{Path.GetFileName(path)} est utilisé par un autre programme ou est un lien : opération arrêtée.");
+        }
+
+        RandomAccess.Write(handle, content, 0);
+        RandomAccess.SetLength(handle, content.Length);
+        RandomAccess.FlushToDisk(handle);
+    }
+
+    /// <summary>
+    /// Copie un fichier vers un fichier neuf, en vérifiant les deux une fois ouverts. Faux si la source est
+    /// absente, est un lien ou dépasse la limite ; une copie incomplète est supprimée.
+    /// </summary>
+    public static bool Copy(string source, string destination, long maximum = long.MaxValue)
+    {
+        using var input = OpenRead(source);
+        if (input is null || RandomAccess.GetLength(input) > maximum)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var output = CreateNew(destination, FileOptions.None, 0);
+            var buffer = new byte[1 << 20];
+            long offset = 0;
+            for (int read; (read = RandomAccess.Read(input, buffer, offset)) > 0; offset += read)
+            {
+                if (offset + read > maximum)
+                {
+                    throw new IOException($"{Path.GetFileName(source)} a grossi pendant la copie : opération arrêtée.");
+                }
+
+                RandomAccess.Write(output, buffer.AsSpan(0, read), offset);
+            }
+
+            return true;
+        }
+        catch (IOException ex) when (ex.HResult is not (AlreadyExists or FileExists))
+        {
+            Delete(destination);
+            throw;
+        }
+    }
+
+    /// <param name="onlyName">Refuse aussi un fichier qui a un autre nom ailleurs (lien physique) : y écrire modifierait l'autre.</param>
+    private static bool IsPlainFile(SafeFileHandle handle, string path, bool onlyName = false) =>
+        !handle.IsInvalid && IsAt(handle, path)
+        && GetFileInformationByHandle(handle, out var information)
+        && (!onlyName || information.Links <= 1)
+        && ((FileAttributes)information.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0;
+
+    /// <summary>
     /// Crée un fichier neuf et vérifie qu'il est bien à l'endroit demandé avant d'y écrire quoi que ce soit.
     /// S'il a été créé ailleurs, il est supprimé tout de suite et l'opération échoue.
     /// </summary>
@@ -110,18 +229,7 @@ internal static unsafe partial class SafeFiles
     /// </summary>
     public static void CreateDirectory(string path, DirectorySecurity security)
     {
-        var root = Path.GetPathRoot(path)!;
-        var current = root;
-        foreach (var segment in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            current = Path.Combine(current, segment);
-            Directory.CreateDirectory(current);
-            if (!IsGenuine(current))
-            {
-                throw new IOException($"{current} est un lien vers un autre dossier : opération arrêtée.");
-            }
-        }
-
+        CreateDirectory(path);
         using var handle = Open(path, AccessReadAttributes | AccessReadControl | AccessWriteDac, ShareReadWrite);
         if (handle.IsInvalid || !IsAt(handle, path))
         {
@@ -134,13 +242,34 @@ internal static unsafe partial class SafeFiles
         }
     }
 
+    /// <summary>Crée les dossiers manquants un par un ; s'arrête au premier qui est un lien, sans rien créer derrière.</summary>
+    public static void CreateDirectory(string path)
+    {
+        var root = Path.GetPathRoot(path)!;
+        var current = root;
+        foreach (var segment in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            Directory.CreateDirectory(current);
+            if (!IsGenuine(current))
+            {
+                throw new IOException($"{current} est un lien vers un autre dossier : opération arrêtée.");
+            }
+        }
+    }
+
     /// <summary>
     /// Compare l'emplacement réel d'un objet ouvert au chemin demandé. Les noms courts (NISSID~1) sont
-    /// d'abord convertis en noms longs ; cette conversion ne suit pas les liens.
+    /// d'abord convertis en noms longs ; cette conversion ne suit pas les liens. Une partition sans lettre est
+    /// désignée par son identifiant (\\?\Volume{…}\).
     /// </summary>
-    internal static bool IsAt(SafeFileHandle handle, string path) =>
-        FinalPath(handle) is { } actual
-        && string.Equals(actual, Path.TrimEndingDirectorySeparator(LongPath(Path.GetFullPath(path))), StringComparison.OrdinalIgnoreCase);
+    internal static bool IsAt(SafeFileHandle handle, string path)
+    {
+        var byVolume = path.StartsWith(VolumePrefix, StringComparison.OrdinalIgnoreCase);
+        var expected = LongPath(Path.GetFullPath(path));
+        return FinalPath(handle, byVolume ? VolumeNameGuid : 0) is { } actual
+            && string.Equals(actual, Path.TrimEndingDirectorySeparator(byVolume && expected.StartsWith(@"\\?\", StringComparison.Ordinal) ? expected[4..] : expected), StringComparison.OrdinalIgnoreCase);
+    }
 
     private static SafeFileHandle Open(string path, uint access, uint share) =>
         CreateFile(Extended(path), access, share, 0, OpenExisting, OpenReparsePoint | BackupSemantics, 0);
@@ -169,7 +298,7 @@ internal static unsafe partial class SafeFiles
         }
     }
 
-    private static string? FinalPath(SafeFileHandle handle)
+    private static string? FinalPath(SafeFileHandle handle, uint nameKind = 0)
     {
         var buffer = new char[512];
         while (true)
@@ -177,7 +306,7 @@ internal static unsafe partial class SafeFiles
             uint length;
             fixed (char* pointer = buffer)
             {
-                length = GetFinalPathNameByHandle(handle, pointer, (uint)buffer.Length, 0);
+                length = GetFinalPathNameByHandle(handle, pointer, (uint)buffer.Length, nameKind);
             }
 
             if (length == 0)

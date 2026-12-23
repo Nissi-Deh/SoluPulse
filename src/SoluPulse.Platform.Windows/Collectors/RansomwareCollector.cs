@@ -128,7 +128,7 @@ public sealed partial class RansomwareCollector(TimeProvider timeProvider) : ICo
     {
         var wanted = UserProfiles.All()
             .SelectMany(p => WatchedFolders.Select(f => Path.Combine(p.Folder, f)))
-            .Where(Directory.Exists)
+            .Where(LocalPaths.IsDirectory)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var stale in _watchers.Where(w => !wanted.Contains(w.Path)).ToList())
         {

@@ -14,6 +14,8 @@ internal static unsafe partial class UserSession
 {
     private const int ErrorNoToken = 1008;
     private const int ErrorFileNotFound = 2;
+    private const int ErrorNoSuchLogonSession = 1312;
+    private const int ErrorSessionNotFound = 7022;
 
     /// <summary>
     /// Refuse d'agir si l'utilisateur n'a pas de session ouverte : le travail ne se rabat jamais sur les
@@ -63,9 +65,9 @@ internal static unsafe partial class UserSession
                 {
                     var error = Marshal.GetLastPInvokeError();
                     token.Dispose();
-                    if (error is ErrorNoToken or ErrorFileNotFound)
+                    if (IsWithoutUser(error))
                     {
-                        continue; // Session sans utilisateur : services, écran de connexion.
+                        continue;
                     }
 
                     throw new ActionParameterException($"Windows ne donne pas accès à la session de l'utilisateur (erreur {error}).");
@@ -87,6 +89,13 @@ internal static unsafe partial class UserSession
             WTSFreeMemory(sessions);
         }
     }
+
+    /// <summary>
+    /// Une session sans utilisateur (services, écran de connexion), ou qui s'est fermée depuis la lecture de
+    /// la liste : pour l'appelant, c'est la même chose que « pas de session ouverte ».
+    /// </summary>
+    internal static bool IsWithoutUser(int error) =>
+        error is ErrorNoToken or ErrorFileNotFound or ErrorNoSuchLogonSession or ErrorSessionNotFound;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct SessionInfo
