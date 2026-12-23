@@ -1,5 +1,6 @@
 using Grpc.Core;
 using SoluPulse.Agent.Grpc;
+using SoluPulse.Agent.Monitoring;
 using SoluPulse.Agent.Tests.Support;
 using SoluPulse.Contracts;
 using SoluPulse.Core.Corrections;
@@ -18,9 +19,10 @@ public sealed class ActionRightsTests : IAsyncLifetime
     private readonly FakeAction _files = FakeAction.Create("TEST-FICHIERS", personalFiles: true);
     private readonly FakeAction _automatic = FakeAction.Create("TEST-AUTO", automatic: true);
     private readonly FakeAction _guide = FakeAction.Create("TEST-GUIDE", ActionKind.Guide);
+    private readonly FakeChoiceAction _choices = new();
     private TestAgent _agent = null!;
 
-    public async Task InitializeAsync() => _agent = await TestAgent.StartAsync(_system, _risky, _files, _automatic, _guide);
+    public async Task InitializeAsync() => _agent = await TestAgent.StartAsync(_system, _risky, _files, _automatic, _guide, _choices);
 
     public async Task DisposeAsync() => await _agent.DisposeAsync();
 
@@ -159,6 +161,51 @@ public sealed class ActionRightsTests : IAsyncLifetime
         Assert.False((await UpdateAsync(Admin, new SettingsUpdate { InternetProbes = false, TechnicianCode = Code })).InternetProbes);
     }
 
+    [Fact]
+    public async Task InSimpleModeUndoingATechniciansCorrectionNeedsTheCode()
+    {
+        await _agent.CallAsync<SimpleModeRequest, SettingsReply>(Admin, s => s.SetSimpleMode, new SimpleModeRequest { Enabled = true, TechnicianCode = Code });
+        var done = await RunAsync(Admin, _risky, Code);
+
+        await RefusedAsync(StatusCode.PermissionDenied, () => UndoAsync(Admin, done.ExecutionId));
+        Assert.Equal(0, _risky.Undos);
+
+        Assert.Equal(nameof(ExecutionState.Annulee), (await UndoAsync(Admin, done.ExecutionId, Code)).State);
+    }
+
+    [Fact]
+    public async Task TheTechnicianCodeCannotBeReplacedWhileSimpleModeIsOn()
+    {
+        var request = new SimpleModeRequest { Enabled = true, TechnicianCode = Code };
+        await _agent.CallAsync<SimpleModeRequest, SettingsReply>(Admin, s => s.SetSimpleMode, request);
+
+        await RefusedAsync(StatusCode.FailedPrecondition, () => _agent.CallAsync<SimpleModeRequest, SettingsReply>(Admin, s => s.SetSimpleMode, request));
+        await RefusedAsync(StatusCode.FailedPrecondition, () => _agent.CallAsync<SimpleModeRequest, SettingsReply>(Admin, s => s.SetSimpleMode, new SimpleModeRequest { Enabled = true, TechnicianCode = "999999" }));
+        Assert.NotEmpty((await PrepareAsync(Admin, _risky, Code)).Token);
+    }
+
+    [Fact]
+    public async Task NothingActsBeforeTheServiceIsReady()
+    {
+        _agent.Get<AgentState>().Ready = false;
+
+        await RefusedAsync(StatusCode.FailedPrecondition, () => PrepareAsync(Admin, _system));
+        await RefusedAsync(StatusCode.FailedPrecondition, () => ConfirmAsync(Admin, "jeton"));
+        await RefusedAsync(StatusCode.FailedPrecondition, () => UndoAsync(Admin, Guid.NewGuid().ToString()));
+        Assert.Equal(0, _system.Validations);
+    }
+
+    [Fact]
+    public async Task TheChoicesOfASystemActionAreForAdministrators()
+    {
+        var request = new ChoicesRequest { ActionId = _choices.Descriptor.Id, Parameter = "cible" };
+
+        await RefusedAsync(StatusCode.PermissionDenied, () => _agent.CallAsync<ChoicesRequest, ChoicesReply>(Alice, s => s.GetActionChoices, request));
+        Assert.Equal(0, _choices.Reads);
+
+        Assert.Single((await _agent.CallAsync<ChoicesRequest, ChoicesReply>(Admin, s => s.GetActionChoices, request)).Choices);
+    }
+
     /// <summary>Sinon un compte standard pourrait bloquer le technicien en envoyant des codes faux.</summary>
     [Fact]
     public async Task AStandardAccountDoesNotUseUpTheTechniciansAttempts()
@@ -182,6 +229,7 @@ public sealed class ActionRightsTests : IAsyncLifetime
         ["reset_thresholds"] = r => r.ResetThresholds.Add(TestAgent.RuleId),
         ["automatic_corrections"] = r => r.AutomaticCorrections = false,
         ["weekly_snapshots"] = r => r.WeeklySnapshots = false,
+        ["automatic_update_checks"] = r => r.AutomaticUpdateChecks = false,
     };
 
     private Task<CorrectionCard> PrepareAsync(CallerIdentity caller, FakeAction action, string code = "") =>
@@ -190,11 +238,11 @@ public sealed class ActionRightsTests : IAsyncLifetime
     private Task<CorrectionReply> ConfirmAsync(CallerIdentity caller, string token) =>
         _agent.CallAsync<TokenRequest, CorrectionReply>(caller, s => s.ConfirmCorrection, new TokenRequest { Token = token });
 
-    private async Task<CorrectionReply> RunAsync(CallerIdentity caller, FakeAction action) =>
-        await ConfirmAsync(caller, (await PrepareAsync(caller, action)).Token);
+    private async Task<CorrectionReply> RunAsync(CallerIdentity caller, FakeAction action, string code = "") =>
+        await ConfirmAsync(caller, (await PrepareAsync(caller, action, code)).Token);
 
-    private Task<CorrectionReply> UndoAsync(CallerIdentity caller, string executionId) =>
-        _agent.CallAsync<UndoRequest, CorrectionReply>(caller, s => s.UndoCorrection, new UndoRequest { ExecutionId = executionId });
+    private Task<CorrectionReply> UndoAsync(CallerIdentity caller, string executionId, string code = "") =>
+        _agent.CallAsync<UndoRequest, CorrectionReply>(caller, s => s.UndoCorrection, new UndoRequest { ExecutionId = executionId, TechnicianCode = code });
 
     private Task<SettingsReply> UpdateAsync(CallerIdentity caller, SettingsUpdate request) =>
         _agent.CallAsync<SettingsUpdate, SettingsReply>(caller, s => s.UpdateSettings, request);

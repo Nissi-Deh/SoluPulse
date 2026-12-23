@@ -208,6 +208,8 @@ message CorrectionReply {
 
 message UndoRequest {
   string execution_id = 1;
+  // Exigé en mode simplifié pour une correction réservée au technicien.
+  string technician_code = 2;
 }
 
 message ListRequest {
@@ -393,6 +395,8 @@ message ExternalDiskInfo {
   repeated string findings = 11;
   repeated DetailRow details = 12;
   repeated ExternalVolumeInfo volumes = 13;
+  // Empreinte du disque : Windows redonne le même numéro à un autre disque branché ensuite.
+  string fingerprint = 14;
 }
 
 message ExternalDiskList {
@@ -446,6 +450,7 @@ message DiskTestRequest {
   int32 disk = 1;
   DiskTestKind kind = 2;
   string volume = 3;          // « E: » pour les tests d'un volume
+  string fingerprint = 4;     // celle du disque affiché ; le test est refusé si ce n'est plus lui
 }
 
 message DiskTestInfo {
@@ -457,6 +462,7 @@ message DiskTestInfo {
   string result = 6;
   DiskCondition verdict = 7;
   google.protobuf.Timestamp started_at = 8;
+  string fingerprint = 9;
 }
 
 message DiskTestList {
@@ -488,6 +494,8 @@ message AuditReply {
   int64 first_broken = 3;
   // Empreintes de contrôle retrouvées dans le journal d'événements de Windows.
   int64 anchors = 4;
+  // Empreintes que la base ne reconnaît pas : base remplacée ou modifiée, ou écriture d'un autre programme.
+  int64 unrecognized = 5;
 }
 
 message AgentEvent {

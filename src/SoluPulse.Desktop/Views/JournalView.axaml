@@ -12,6 +12,7 @@
         <Button Content="Vérifier l'intégrité du journal" Command="{Binding VerifyAuditCommand}" />
         <TextBlock Text="{Binding AuditStatus}" VerticalAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
+      <TextBox Text="{Binding TechnicianCode}" PasswordChar="•" Watermark="Code du technicien, pour annuler une correction à risque" Width="380" HorizontalAlignment="Left" IsVisible="{Binding SimpleMode}" />
       <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <TextBlock Classes="muted" Text="Aucune correction pour le moment." IsVisible="{Binding IsEmpty}" />
     </StackPanel>

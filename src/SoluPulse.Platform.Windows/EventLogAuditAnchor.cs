@@ -35,9 +35,9 @@ public sealed class EventLogAuditAnchor : IAuditAnchor
         }
     }
 
-    public IReadOnlyList<string> Read()
+    public IReadOnlyList<AuditCopy> Read()
     {
-        var texts = new List<string>();
+        var texts = new List<AuditCopy>();
         try
         {
             var query = new EventLogQuery(LogName, PathType.LogName, $"*[System[Provider[@Name='{Source}'] and (EventID={EventId})]]") { ReverseDirection = true };
@@ -48,7 +48,7 @@ public sealed class EventLogAuditAnchor : IAuditAnchor
                 {
                     if (record.Properties.Count > 0 && record.Properties[0].Value is string text)
                     {
-                        texts.Add(text);
+                        texts.Add(new AuditCopy(record.TimeCreated ?? DateTime.MinValue.ToUniversalTime(), text));
                     }
                 }
             }

@@ -13,6 +13,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="SoluPulse.Agent.Tests" />
     <Protobuf Include="Protos\solupulse.proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>

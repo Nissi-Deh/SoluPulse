@@ -10,10 +10,10 @@ namespace SoluPulse.Agent.Monitoring;
 /// (surface, écriture, capacité réelle, système de fichiers) suivis par l'application. Un seul test à
 /// la fois par disque ; chaque test lancé est inscrit au journal.
 /// </summary>
-internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runner, IHostApplicationLifetime lifetime, ILogger<ExternalDiskService> logger)
+internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runner, DiskActivity activity, IHostApplicationLifetime lifetime, ILogger<ExternalDiskService> logger)
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<int, TestJob> _jobs = [];
+    private readonly Dictionary<string, TestJob> _jobs = new(StringComparer.Ordinal);
 
     public static ExternalDiskList List()
     {
@@ -32,6 +32,7 @@ internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runne
                 Offline = disk.Offline,
                 Health = Verdict(disk.Verdict.Health),
                 HealthSummary = disk.Verdict.Summary,
+                Fingerprint = Fingerprint(disk),
             };
             info.Findings.AddRange(disk.Verdict.Findings);
             info.Details.AddRange(disk.Details.Select(d => new DetailRow { Label = d.Label, Value = d.Value }));
@@ -92,6 +93,12 @@ internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runne
         }
 
         var disk = await Task.Run(() => runner.Find(request.Disk), cancellationToken).ConfigureAwait(false) ?? throw new ArgumentException("Ce disque n'est plus branché.");
+        var fingerprint = Fingerprint(disk);
+        if (request.Fingerprint != fingerprint)
+        {
+            throw new ArgumentException("Un autre disque a pris la place de celui qui était affiché. Actualisez la page, puis choisissez le disque à tester.");
+        }
+
         DiskVolume? volume = null;
         if (request.Kind is DiskTestKind.Fichiers or DiskTestKind.Ecriture or DiskTestKind.Capacite)
         {
@@ -104,13 +111,18 @@ internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runne
         TestJob? previous;
         lock (_gate)
         {
-            if (_jobs.TryGetValue(disk.Number, out previous) && previous.State == DiskTestState.EnCours)
+            if (_jobs.TryGetValue(fingerprint, out previous) && previous.State == DiskTestState.EnCours)
             {
                 throw new InvalidOperationException("Un test est déjà en cours sur ce disque.");
             }
 
-            job = new TestJob(_gate, disk.Number, request.Kind, volume?.Letter ?? "", CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping));
-            _jobs[disk.Number] = job;
+            if (!activity.TryBeginTest())
+            {
+                throw new InvalidOperationException("Une réparation est en cours sur un disque branché. Attendez sa fin avant de lancer un test.");
+            }
+
+            job = new TestJob(_gate, disk.Number, fingerprint, request.Kind, volume?.Letter ?? "", CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping));
+            _jobs[fingerprint] = job;
         }
 
         try
@@ -121,16 +133,17 @@ internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runne
         catch
         {
             // Pas de trace au journal, pas de test : la place est rendue et le résultat précédent revient.
+            activity.EndTest();
             lock (_gate)
             {
                 job.Cancellation.Dispose();
                 if (previous is null)
                 {
-                    _jobs.Remove(disk.Number);
+                    _jobs.Remove(fingerprint);
                 }
                 else
                 {
-                    _jobs[disk.Number] = previous;
+                    _jobs[fingerprint] = previous;
                 }
             }
 
@@ -141,12 +154,12 @@ internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runne
         return Tests();
     }
 
-    public DiskTestList Cancel(int disk)
+    public DiskTestList Cancel(string fingerprint)
     {
         TestJob? job;
         lock (_gate)
         {
-            _jobs.TryGetValue(disk, out job);
+            _jobs.TryGetValue(fingerprint, out job);
         }
 
         try
@@ -179,7 +192,15 @@ internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runne
             logger.LogWarning(ex, "Test {Kind} du disque {Disk} en échec.", job.Kind, job.Disk);
             job.Finish(DiskTestState.Echouee, $"Le test n'a pas pu aller au bout : {ex.Message}", DiskCondition.Inconnu);
         }
+        finally
+        {
+            activity.EndTest();
+        }
     }
+
+    /// <summary>Numéro compris : deux clés identiques sans numéro de série restent distinctes.</summary>
+    private static string Fingerprint(ExternalDisk disk) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{disk.Number}|{disk.Serial}|{disk.Model}|{disk.Size}");
 
     private static DiskCondition Verdict(DiskHealth health) => health switch
     {
@@ -199,7 +220,7 @@ internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runne
     };
 
     /// <summary>État d'un test ; lu et modifié sous le verrou du service. Reçoit aussi l'avancement.</summary>
-    private sealed class TestJob(Lock gate, int disk, DiskTestKind kind, string volume, CancellationTokenSource cancellation) : IProgress<double>
+    private sealed class TestJob(Lock gate, int disk, string fingerprint, DiskTestKind kind, string volume, CancellationTokenSource cancellation) : IProgress<double>
     {
         private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
         private double _progress;
@@ -241,6 +262,7 @@ internal sealed class ExternalDiskService(IAuditLog audit, IDiskTestRunner runne
         public DiskTestInfo ToInfo() => new()
         {
             Disk = Disk,
+            Fingerprint = fingerprint,
             Kind = Kind,
             Volume = volume,
             State = State,

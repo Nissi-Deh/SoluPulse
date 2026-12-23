@@ -6,6 +6,7 @@ using NSubstitute;
 using SoluPulse.Agent.Grpc;
 using SoluPulse.Agent.Monitoring;
 using SoluPulse.Agent.Security;
+using SoluPulse.Contracts;
 using SoluPulse.Core;
 using SoluPulse.Core.Audit;
 using SoluPulse.Core.Collection;
@@ -35,6 +36,8 @@ internal sealed class TestAgent : IAsyncDisposable
     }
 
     public StubAuthenticator Authenticator { get; } = new(Callers.Alice);
+
+    public T Get<T>() where T : notnull => _services.GetRequiredService<T>();
 
     public SettingsService Settings => _services.GetRequiredService<SettingsService>();
 
@@ -76,14 +79,17 @@ internal sealed class TestAgent : IAsyncDisposable
         restorePoints.CreateAsync(default!, default).ReturnsForAnyArgs(new RestorePointResult(true, "Doublure."));
         services.AddSingleton(restorePoints);
         services.AddSingleton<IAlertVerifier, AlertVerifier>();
-        services.AddSingleton<CorrectionExecutor>();
+        services.AddSingleton<DiskActivity>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CorrectionExecutor>(sp, sp.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping));
         services.AddSingleton<AgentState>();
         services.AddSingleton<EventHub>();
         services.AddSingleton<AlertMapper>();
         services.AddSingleton<TechnicianLock>();
         services.AddSingleton<WeeklySummaryService>();
         services.AddSingleton(Substitute.For<IHttpClientFactory>()); // Aucun accès à Internet.
+        services.AddSingleton(new UpdateOptions(folder.Path, ThreatLists.PublicKeyPem));
         services.AddSingleton<UpdateService>();
+        services.AddSingleton<IDiskTestRunner>(new NoDisks()); // Aucun disque du PC n'est lu.
         services.AddSingleton<ProcessorModeService>();
         services.AddSingleton<ExternalDiskService>();
         services.AddSingleton<SettingsService>();
@@ -91,14 +97,18 @@ internal sealed class TestAgent : IAsyncDisposable
         services.AddSingleton<SnapshotService>();
     }
 
-    public static void UseTestRule(IServiceProvider services) =>
-        services.GetRequiredService<AgentState>().Engine = new RuleEngine(
+    public static void UseTestRule(IServiceProvider services)
+    {
+        var state = services.GetRequiredService<AgentState>();
+        state.Ready = true;
+        state.Engine = new RuleEngine(
         [
             new Rule(
                 RuleId, 1, HealthDomain.Materiel, "Règle de test", Severity.Attention, default,
                 [new RuleCondition("test.valeur", ComparisonOperator.GreaterThan, 90, 0)],
                 TimeSpan.Zero, "", "", null, [], "test.yaml"),
         ]);
+    }
 
     /// <summary>Appelle une méthode comme le fait gRPC : à travers l'intercepteur, avec l'identité donnée.</summary>
     public Task<TResponse> CallAsync<TRequest, TResponse>(
@@ -117,6 +127,14 @@ internal sealed class TestAgent : IAsyncDisposable
         await _services.DisposeAsync();
         _folder.Dispose();
     }
+}
+
+internal sealed class NoDisks : IDiskTestRunner
+{
+    public ExternalDisk? Find(int number) => null;
+
+    public Task<DiskTestOutcome> RunAsync(DiskTestKind kind, ExternalDisk disk, DiskVolume? volume, IProgress<double> progress, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 }
 
 internal static class Refusals

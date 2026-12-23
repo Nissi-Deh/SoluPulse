@@ -26,13 +26,20 @@ public sealed class CorrectionRejectedException(string message) : Exception(mess
 /// un point de restauration (EF-COR-03) et sauvegarde l'état (EF-COR-04).
 /// Après, il relance la règle (EF-COR-06) et inscrit le résultat au journal d'audit (EF-COR-05).
 /// </summary>
+/// <remarks>
+/// Une correction commencée va jusqu'au bout et laisse toujours sa trace, même si l'application se ferme :
+/// l'annulation de l'appel ne compte qu'avant le début. Seul l'arrêt du service (<c>shutdown</c>)
+/// l'interrompt ; elle reste alors « en cours » et est reprise au démarrage suivant.
+/// </remarks>
 public sealed class CorrectionExecutor(
     ActionCatalog catalog,
     IExecutionJournal journal,
     IAuditLog audit,
     IRestorePointService restorePoints,
     IAlertVerifier verifier,
-    TimeProvider timeProvider) : IDisposable
+    TimeProvider timeProvider,
+    DiskActivity? disks = null,
+    CancellationToken shutdown = default) : IDisposable
 {
     public static readonly TimeSpan ValidationWindow = TimeSpan.FromMinutes(10);
 
@@ -118,92 +125,122 @@ public sealed class CorrectionExecutor(
         DateTimeOffset validatedAt,
         CancellationToken cancellationToken)
     {
-        var descriptor = action.Descriptor;
-        var context = new ActionContext(parameters, caller);
-
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var repair = false;
         try
         {
+            if (DiskActivity.IsRepair(action.Descriptor) && disks is not null && !(repair = disks.TryBeginRepair()))
+            {
+                throw new CorrectionRejectedException("Un test est en cours sur un disque branché. Attendez sa fin ou arrêtez-le, puis réessayez.");
+            }
+
             // Les paramètres sont revalidés : l'état du PC a pu changer depuis l'affichage de la fiche.
+            var context = new ActionContext(parameters, caller);
             await action.ValidateAsync(context, cancellationToken).ConfigureAwait(false);
 
-            var executionId = Guid.NewGuid();
             var record = new ExecutionRecord(
-                executionId, descriptor.Id, alertId, origin, parameters,
+                Guid.NewGuid(), action.Descriptor.Id, alertId, origin, parameters,
                 caller, validatedAt, timeProvider.GetUtcNow(), null, ExecutionState.EnCours, null, null,
                 VerificationResult.NonApplicable, null);
             await journal.BeginAsync(record, cancellationToken).ConfigureAwait(false);
 
-            if (descriptor.Kind == ActionKind.Guide)
-            {
-                var guided = await action.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
-                return await FinishAsync(record, ExecutionState.Reussie, guided.Message, VerificationResult.NonApplicable, cancellationToken).ConfigureAwait(false);
-            }
-
-            // Un point de restauration est tenté avant chaque action. S'il échoue (protection du système
-            // désactivée, disque plein…), une action à faible risque continue avec sa propre sauvegarde ;
-            // au-delà, elle n'est pas appliquée.
-            var restoreNote = "";
-            if (descriptor.RequiresRestorePoint)
-            {
-                var restorePoint = await restorePoints.CreateAsync($"SoluPulse - {descriptor.Title}", cancellationToken).ConfigureAwait(false);
-                if (!restorePoint.Success && descriptor.RestorePointMandatory)
-                {
-                    return await FinishAsync(
-                        record, ExecutionState.Echouee,
-                        $"Correction non appliquée : le point de restauration n'a pas pu être créé ({restorePoint.Message}).",
-                        VerificationResult.NonApplicable, cancellationToken).ConfigureAwait(false);
-                }
-
-                if (!restorePoint.Success)
-                {
-                    restoreNote = $" (Point de restauration non créé : {restorePoint.Message}.)";
-                }
-            }
-
-            string? backup = null;
-            if (descriptor.Reversible)
-            {
-                backup = await action.BackupAsync(context, cancellationToken).ConfigureAwait(false);
-                if (backup is null)
-                {
-                    return await FinishAsync(
-                        record, ExecutionState.Echouee, "Correction non appliquée : la sauvegarde de l'état a échoué.",
-                        VerificationResult.NonApplicable, cancellationToken).ConfigureAwait(false);
-                }
-
-                await journal.SaveBackupAsync(executionId, backup, cancellationToken).ConfigureAwait(false);
-                context = context with { Backup = backup };
-            }
-
             ActionOutcome outcome;
             try
             {
-                outcome = await action.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
+                outcome = await ApplyAsync(action, record.Id, context).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!shutdown.IsCancellationRequested)
             {
-                outcome = ActionOutcome.Failed(ex.Message);
+                outcome = ActionOutcome.Failed($"Correction non appliquée : {ex.Message}");
             }
 
-            if (!outcome.Success && backup is not null)
-            {
-                var rollback = await TryUndoAsync(action, context, backup, cancellationToken).ConfigureAwait(false);
-                outcome = outcome with { Message = $"{outcome.Message} Retour à l'état précédent : {rollback.Message}" };
-            }
-
-            var verification = outcome.Success && alertId is { } verifiedAlert && !descriptor.RequiresReboot
-                ? await verifier.VerifyAsync(verifiedAlert, cancellationToken).ConfigureAwait(false)
+            var verification = outcome.Success && alertId is { } verifiedAlert && !action.Descriptor.RequiresReboot
+                ? await VerifyAsync(verifiedAlert).ConfigureAwait(false)
                 : VerificationResult.NonApplicable;
-
-            return await FinishAsync(
-                record with { Backup = backup },
-                outcome.Success ? ExecutionState.Reussie : ExecutionState.Echouee,
-                outcome.Message + restoreNote, verification, cancellationToken).ConfigureAwait(false);
+            return await FinishAsync(record, outcome.Success ? ExecutionState.Reussie : ExecutionState.Echouee, outcome.Message, verification).ConfigureAwait(false);
         }
         finally
         {
+            if (repair)
+            {
+                disks!.EndRepair();
+            }
+
             _gate.Release();
+        }
+    }
+
+    /// <summary>Point de restauration, sauvegarde, action, et retour à l'état précédent si l'action échoue.</summary>
+    private async Task<ActionOutcome> ApplyAsync(ISystemAction action, Guid executionId, ActionContext context)
+    {
+        var descriptor = action.Descriptor;
+        if (descriptor.Kind == ActionKind.Guide)
+        {
+            return await action.ExecuteAsync(context, shutdown).ConfigureAwait(false) with { Success = true };
+        }
+
+        // Un point de restauration est tenté avant chaque action. S'il échoue (protection du système
+        // désactivée, disque plein…), une action à faible risque continue avec sa propre sauvegarde ;
+        // au-delà, elle n'est pas appliquée.
+        var restoreNote = "";
+        if (descriptor.RequiresRestorePoint)
+        {
+            var restorePoint = await restorePoints.CreateAsync($"SoluPulse - {descriptor.Title}", shutdown).ConfigureAwait(false);
+            if (!restorePoint.Success && descriptor.RestorePointMandatory)
+            {
+                return ActionOutcome.Failed($"Correction non appliquée : le point de restauration n'a pas pu être créé ({restorePoint.Message}).");
+            }
+
+            if (!restorePoint.Success)
+            {
+                restoreNote = $" (Point de restauration non créé : {restorePoint.Message}.)";
+            }
+        }
+
+        string? backup = null;
+        if (descriptor.Reversible)
+        {
+            backup = await action.BackupAsync(context, shutdown).ConfigureAwait(false);
+            if (backup is null)
+            {
+                return ActionOutcome.Failed("Correction non appliquée : la sauvegarde de l'état a échoué.");
+            }
+
+            await journal.SaveBackupAsync(executionId, backup, CancellationToken.None).ConfigureAwait(false);
+            context = context with { Backup = backup };
+        }
+
+        ActionOutcome outcome;
+        try
+        {
+            outcome = await action.ExecuteAsync(context, shutdown).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!shutdown.IsCancellationRequested)
+        {
+            outcome = ActionOutcome.Failed(ex.Message);
+        }
+
+        if (!outcome.Success && backup is not null)
+        {
+            var rollback = await TryUndoAsync(action, context, backup).ConfigureAwait(false);
+            outcome = outcome with { Message = $"{outcome.Message} Retour à l'état précédent : {rollback.Message}" };
+        }
+
+        return outcome with { Message = outcome.Message + restoreNote };
+    }
+
+    /// <summary>La correction est faite : une vérification impossible ne la transforme pas en échec.</summary>
+    private async Task<VerificationResult> VerifyAsync(Guid alertId)
+    {
+        try
+        {
+            return await verifier.VerifyAsync(alertId, shutdown).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Quelle que soit l'erreur, le résultat de la correction doit être enregistré.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return VerificationResult.Indeterminee;
         }
     }
 
@@ -211,6 +248,7 @@ public sealed class CorrectionExecutor(
     public async Task<CorrectionResult> UndoAsync(Guid executionId, CallerIdentity caller, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var repair = false;
         try
         {
             var record = await journal.GetAsync(executionId, cancellationToken).ConfigureAwait(false)
@@ -226,17 +264,80 @@ public sealed class CorrectionExecutor(
             }
 
             var action = catalog.Get(record.ActionId);
-            var outcome = await TryUndoAsync(action, new ActionContext(record.Parameters, caller), record.Backup, cancellationToken).ConfigureAwait(false);
+            if (DiskActivity.IsRepair(action.Descriptor) && disks is not null && !(repair = disks.TryBeginRepair()))
+            {
+                throw new CorrectionRejectedException("Un test est en cours sur un disque branché. Attendez sa fin ou arrêtez-le, puis réessayez.");
+            }
+
+            var outcome = await TryUndoAsync(action, new ActionContext(record.Parameters, caller), record.Backup).ConfigureAwait(false);
             var now = timeProvider.GetUtcNow();
             if (outcome.Success)
             {
-                await journal.MarkUndoneAsync(executionId, now, outcome.Message, cancellationToken).ConfigureAwait(false);
+                await journal.MarkUndoneAsync(executionId, now, outcome.Message, CancellationToken.None).ConfigureAwait(false);
             }
 
             await audit.AppendAsync(
                 new AuditEntry(now, "Annulation", record.ActionId, executionId, record.AlertId, nameof(ExecutionOrigin.Utilisateur), caller.UserName, now, outcome.Success ? "Réussie" : "Échouée", outcome.Message),
-                cancellationToken).ConfigureAwait(false);
+                CancellationToken.None).ConfigureAwait(false);
             return new CorrectionResult(executionId, outcome.Success ? ExecutionState.Annulee : record.State, outcome.Message, VerificationResult.NonApplicable);
+        }
+        finally
+        {
+            if (repair)
+            {
+                disks!.EndRepair();
+            }
+
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Des corrections interrompues attendent le bon moment pour être annulées.</summary>
+    public bool RecoveryPending { get; private set; }
+
+    /// <summary>
+    /// Au démarrage du service : toute exécution restée « en cours » a été interrompue (coupure,
+    /// plantage). Si une sauvegarde existe, l'état précédent est restauré ; sinon l'exécution est
+    /// marquée interrompue (ENF-FIA-02).
+    /// </summary>
+    /// <returns>Le nombre d'exécutions traitées ; celles qui sont reportées restent « en cours ».</returns>
+    public async Task<int> RecoverInterruptedAsync(CancellationToken cancellationToken)
+    {
+        // Sous le même verrou que les corrections : « en cours » veut alors toujours dire « interrompue ».
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var recovered = 0;
+            var postponed = false;
+            foreach (var record in await journal.ListInProgressAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var state = ExecutionState.Interrompue;
+                var message = "Correction interrompue avant sa fin ; aucune sauvegarde à restaurer.";
+                if (record.Backup is not null && catalog.Contains(record.ActionId))
+                {
+                    ActionOutcome outcome;
+                    try
+                    {
+                        outcome = await TryUndoAsync(catalog.Get(record.ActionId), new ActionContext(record.Parameters, record.ValidatedBy, Recovery: true), record.Backup).ConfigureAwait(false);
+                    }
+                    catch (RecoveryPostponedException)
+                    {
+                        postponed = true;
+                        continue;
+                    }
+
+                    state = outcome.Success ? ExecutionState.AnnuleeAuRedemarrage : ExecutionState.Interrompue;
+                    message = $"Correction interrompue. Retour à l'état précédent : {outcome.Message}";
+                }
+
+                var now = timeProvider.GetUtcNow();
+                await journal.CompleteAsync(record.Id, state, message, VerificationResult.NonApplicable, now, CancellationToken.None).ConfigureAwait(false);
+                await audit.AppendAsync(new AuditEntry(now, "Reprise", record.ActionId, record.Id, record.AlertId, record.Origin.ToString(), record.ValidatedBy.UserName, record.ValidatedAt, state.ToString(), message), CancellationToken.None).ConfigureAwait(false);
+                recovered++;
+            }
+
+            RecoveryPending = postponed;
+            return recovered;
         }
         finally
         {
@@ -244,53 +345,24 @@ public sealed class CorrectionExecutor(
         }
     }
 
-    /// <summary>
-    /// Au démarrage du service : toute exécution restée « en cours » a été interrompue (coupure,
-    /// plantage). Si une sauvegarde existe, l'état précédent est restauré ; sinon l'exécution est
-    /// marquée interrompue (ENF-FIA-02).
-    /// </summary>
-    public async Task<int> RecoverInterruptedAsync(CancellationToken cancellationToken)
-    {
-        var interrupted = await journal.ListInProgressAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var record in interrupted)
-        {
-            var now = timeProvider.GetUtcNow();
-            if (record.Backup is not null && catalog.Contains(record.ActionId))
-            {
-                var outcome = await TryUndoAsync(catalog.Get(record.ActionId), new ActionContext(record.Parameters, record.ValidatedBy, Recovery: true), record.Backup, cancellationToken).ConfigureAwait(false);
-                var state = outcome.Success ? ExecutionState.AnnuleeAuRedemarrage : ExecutionState.Interrompue;
-                var message = $"Correction interrompue. Retour à l'état précédent : {outcome.Message}";
-                await journal.CompleteAsync(record.Id, state, message, VerificationResult.NonApplicable, now, cancellationToken).ConfigureAwait(false);
-                await audit.AppendAsync(new AuditEntry(now, "Reprise", record.ActionId, record.Id, record.AlertId, record.Origin.ToString(), record.ValidatedBy.UserName, record.ValidatedAt, state.ToString(), message), cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                const string message = "Correction interrompue avant sa fin ; aucune sauvegarde à restaurer.";
-                await journal.CompleteAsync(record.Id, ExecutionState.Interrompue, message, VerificationResult.NonApplicable, now, cancellationToken).ConfigureAwait(false);
-                await audit.AppendAsync(new AuditEntry(now, "Reprise", record.ActionId, record.Id, record.AlertId, record.Origin.ToString(), record.ValidatedBy.UserName, record.ValidatedAt, nameof(ExecutionState.Interrompue), message), cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        return interrupted.Count;
-    }
-
-    private async Task<CorrectionResult> FinishAsync(ExecutionRecord record, ExecutionState state, string message, VerificationResult verification, CancellationToken cancellationToken)
+    /// <summary>L'état final et la trace d'audit s'écrivent toujours, même appel annulé ou service en train de s'arrêter.</summary>
+    private async Task<CorrectionResult> FinishAsync(ExecutionRecord record, ExecutionState state, string message, VerificationResult verification)
     {
         var now = timeProvider.GetUtcNow();
-        await journal.CompleteAsync(record.Id, state, message, verification, now, cancellationToken).ConfigureAwait(false);
+        await journal.CompleteAsync(record.Id, state, message, verification, now, CancellationToken.None).ConfigureAwait(false);
         await audit.AppendAsync(
             new AuditEntry(now, "Execution", record.ActionId, record.Id, record.AlertId, record.Origin.ToString(), record.ValidatedBy.UserName, record.ValidatedAt, state.ToString(), message),
-            cancellationToken).ConfigureAwait(false);
+            CancellationToken.None).ConfigureAwait(false);
         return new CorrectionResult(record.Id, state, message, verification);
     }
 
-    private static async Task<ActionOutcome> TryUndoAsync(ISystemAction action, ActionContext context, string backup, CancellationToken cancellationToken)
+    private async Task<ActionOutcome> TryUndoAsync(ISystemAction action, ActionContext context, string backup)
     {
         try
         {
-            return await action.UndoAsync(context, backup, cancellationToken).ConfigureAwait(false);
+            return await action.UndoAsync(context, backup, shutdown).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!shutdown.IsCancellationRequested && !(context.Recovery && ex is RecoveryPostponedException))
         {
             return ActionOutcome.Failed(ex.Message);
         }

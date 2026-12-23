@@ -42,6 +42,12 @@ public sealed class UpdateService(
     private static readonly Uri ListsUrl = new($"https://raw.githubusercontent.com/{Repository}/main/data/{ThreatLists.FileName}");
     private static readonly Uri ReleasesUrl = new($"https://api.github.com/repos/{Repository}/releases?per_page=10");
 
+    /// <summary>Taille maximale acceptée pour les listes et la page des versions.</summary>
+    private const int MaxTextBytes = 4 * 1024 * 1024;
+
+    /// <summary>Le téléchargement s'arrête si rien n'arrive pendant ce temps, quelle que soit sa durée totale.</summary>
+    private static readonly TimeSpan DownloadIdle = TimeSpan.FromSeconds(60);
+
     private readonly SemaphoreSlim _installing = new(1, 1);
 
     private string InstallerFolder => Path.Combine(options.Folder, "maj");
@@ -75,7 +81,7 @@ public sealed class UpdateService(
             {
                 if ((await settings.GetAsync(stoppingToken).ConfigureAwait(false)).AutomaticUpdateChecks)
                 {
-                    await CheckAsync(stoppingToken).ConfigureAwait(false);
+                    await CheckSafelyAsync(stoppingToken).ConfigureAwait(false);
                 }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
@@ -86,6 +92,21 @@ public sealed class UpdateService(
         }
     }
 
+    /// <summary>Une réponse inattendue de GitHub ne doit pas arrêter les vérifications des jours suivants.</summary>
+    private async Task CheckSafelyAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await CheckAsync(stoppingToken).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Tâche de fond : l'erreur est inscrite au journal technique et la vérification reprend demain.
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "Vérification des mises à jour en échec.");
+        }
+    }
+
     public async Task CheckAsync(CancellationToken cancellationToken)
     {
         string? error = null;
@@ -93,7 +114,7 @@ public sealed class UpdateService(
         {
             await UpdateListsAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or CryptographicException or JsonException)
         {
             error = "listes de détection injoignables";
             logger.LogInformation("Listes de détection injoignables : {Message}", ex.Message);
@@ -149,12 +170,12 @@ public sealed class UpdateService(
             await AuditAsync(caller, release, "Lancée", path).ConfigureAwait(false);
             return (true, $"Installation de la version {release.Version} lancée : SoluPulse redémarre dans une minute.");
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException or CryptographicException or System.ComponentModel.Win32Exception)
         {
-            logger.LogWarning(ex, "Téléchargement de la version {Version} impossible.", release.Version);
+            logger.LogWarning(ex, "Installation de la version {Version} impossible.", release.Version);
             CleanInstallers();
-            await AuditAsync(caller, release, "Échec", "téléchargement interrompu").ConfigureAwait(false);
-            return (false, "Le téléchargement n'a pas abouti. Vérifiez la connexion, puis réessayez.");
+            await AuditAsync(caller, release, "Échec", "téléchargement ou lancement impossible").ConfigureAwait(false);
+            return (false, "L'installation n'a pas pu être lancée. Vérifiez la connexion, puis réessayez.");
         }
         finally
         {
@@ -197,8 +218,11 @@ public sealed class UpdateService(
         var buffer = new byte[128 * 1024];
         long total = 0;
         int read;
-        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        idle.CancelAfter(DownloadIdle);
+        while ((read = await source.ReadAsync(buffer, idle.Token).ConfigureAwait(false)) > 0)
         {
+            idle.CancelAfter(DownloadIdle);
             total += read;
             if (total > manifest.Size)
             {
@@ -279,7 +303,7 @@ public sealed class UpdateService(
                 logger.LogInformation("Liste de détection en cache ignorée : {Reason}.", reason);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException)
         {
             logger.LogWarning(ex, "Liste de détection en cache illisible.");
         }
@@ -291,6 +315,7 @@ public sealed class UpdateService(
     {
         var http = httpFactory.CreateClient("mises-a-jour");
         http.Timeout = TimeSpan.FromSeconds(60);
+        http.MaxResponseContentBufferSize = MaxTextBytes;
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"SoluPulse/{Current.ToString(3)}");
         return http;
     }
