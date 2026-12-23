@@ -4,13 +4,13 @@
              x:Class="SoluPulse.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
   <DockPanel>
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="12" Margin="0,16,0,0">
-      <Button Classes="primary" Content="Enregistrer" Command="{Binding SaveCommand}" />
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="12" Margin="8,14,28,18">
+      <Button Classes="primary" Content="Enregistrer" Classes.busy="{Binding SaveCommand.IsRunning}" Command="{Binding SaveCommand}" />
       <TextBlock Text="{Binding Message}" VerticalAlignment="Center" />
       <TextBlock Classes="error" Text="{Binding Error}" VerticalAlignment="Center" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel>
     <ScrollViewer>
-      <StackPanel Spacing="16">
+      <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
         <TextBlock Classes="h1" Text="Paramètres" />
 
         <Border Classes="card">
@@ -44,7 +44,7 @@
           <StackPanel Spacing="12">
             <TextBlock Classes="h2" Text="Mode du processeur" />
             <TextBlock TextWrapping="Wrap" Text="Choisissez comment le processeur utilise son turbo : moins de chaleur et de bruit, ou le maximum de vitesse pour jouer." />
-            <ListBox ItemsSource="{Binding ProcessorModes}" SelectedItem="{Binding ProcessorMode}" IsVisible="{Binding ProcessorModeSupported}" IsEnabled="{Binding !Busy}" Background="Transparent">
+            <ListBox AutoScrollToSelectedItem="False" ItemsSource="{Binding ProcessorModes}" SelectedItem="{Binding ProcessorMode}" IsVisible="{Binding ProcessorModeSupported}" IsEnabled="{Binding !Busy}" Background="Transparent">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ProcessorModeItem">
                   <StackPanel Spacing="2" Margin="0,4">

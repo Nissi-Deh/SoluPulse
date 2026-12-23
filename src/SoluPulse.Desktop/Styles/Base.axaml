@@ -1,0 +1,222 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:SoluPulse.Desktop.Controls"
+        xmlns:v="using:SoluPulse.Desktop.Views">
+  <!-- Textes -->
+  <Style Selector="Window">
+    <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="Background" Value="{DynamicResource PageBackground}" />
+  </Style>
+  <Style Selector="TextBlock.h1">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="32" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.figure">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.lead">
+    <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="LineHeight" Value="22" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="MaxWidth" Value="720" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+  </Style>
+  <Style Selector="TextBlock.error">
+    <Setter Property="Foreground" Value="{DynamicResource BannerText}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- Cartes et tuiles -->
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
+    <Setter Property="Padding" Value="{StaticResource CardPadding}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+  </Style>
+  <Style Selector="Border.card:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderHover}" />
+  </Style>
+  <Style Selector="Border.card.lift:pointerover">
+    <Setter Property="BoxShadow" Value="{DynamicResource CardShadowHover}" />
+    <Setter Property="RenderTransform" Value="translateY(-2px)" />
+  </Style>
+  <Style Selector="Border.card.lift">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+  <Style Selector="Border.gauge">
+    <Setter Property="Background" Value="{DynamicResource TileBackground}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusTile}" />
+    <Setter Property="Padding" Value="16,14" />
+  </Style>
+  <Style Selector="ItemsControl.live Border.gauge">
+    <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+  </Style>
+  <Style Selector="ItemsControl.live Border.gauge:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderHover}" />
+  </Style>
+  <Style Selector="Border.rule">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource CardBorder}" />
+  </Style>
+
+  <Style Selector="Border.fact">
+    <Setter Property="Margin" Value="0,0,10,10" />
+    <Setter Property="Padding" Value="16,14" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusTile}" />
+  </Style>
+  <Style Selector="Border.fact v|IconView">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Border.keycap">
+    <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderThickness" Value="1,1,1,3" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="13,8" />
+    <Setter Property="Margin" Value="4" />
+  </Style>
+
+  <!-- Pastille d'icône -->
+  <Style Selector="Border.chip">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    <Setter Property="CornerRadius" Value="13" />
+    <Setter Property="Width" Value="44" />
+    <Setter Property="Height" Value="44" />
+  </Style>
+  <Style Selector="Border.chip v|IconView">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+  <Style Selector="Border.badge">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Border.badge > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="c|HealthRing">
+    <Setter Property="Track" Value="{DynamicResource Track}" />
+  </Style>
+  <Style Selector="c|LevelBar">
+    <Setter Property="Track" Value="{DynamicResource Track}" />
+    <Setter Property="Height" Value="10" />
+  </Style>
+  <Style Selector="Button v|IconView">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+  </Style>
+
+  <!-- Navigation -->
+  <Style Selector="ListBox.nav">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ItemContainerTheme" Value="{StaticResource NavItem}" />
+  </Style>
+  <!-- Quatre groupes séparés par un espace : votre PC, son suivi, les outils, le système (ordre de MainViewModel.Navigation). -->
+  <Style Selector="ListBox.nav ListBoxItem:nth-child(4), ListBox.nav ListBoxItem:nth-child(6), ListBox.nav ListBoxItem:nth-child(10)">
+    <Setter Property="Margin" Value="0,15,0,1" />
+  </Style>
+
+  <!-- Grilles et listes qui se resserrent avec la page (fenêtre minimale : 860 x 580). -->
+  <Style Selector="UniformGrid.quad"><Setter Property="Columns" Value="4" /></Style>
+  <Style Selector="ListBox.master"><Setter Property="Width" Value="344" /></Style>
+  <Style Selector="Border.card.detail"><Setter Property="Padding" Value="26,24" /></Style>
+  <ContainerQuery Name="page" Query="max-width:720">
+    <Style Selector="UniformGrid.quad"><Setter Property="Columns" Value="2" /></Style>
+    <Style Selector="ListBox.master"><Setter Property="Width" Value="236" /></Style>
+    <Style Selector="Border.card.detail"><Setter Property="Padding" Value="18,16" /></Style>
+  </ContainerQuery>
+  <ContainerQuery Name="navigation" Query="max-height:520">
+    <Style Selector="ListBox.nav ListBoxItem"><Setter Property="Height" Value="31" /></Style>
+    <Style Selector="ListBox.nav ListBoxItem:nth-child(4), ListBox.nav ListBoxItem:nth-child(6), ListBox.nav ListBoxItem:nth-child(10)">
+      <Setter Property="Margin" Value="0,7,0,1" />
+    </Style>
+  </ContainerQuery>
+
+  <Style Selector="Border.count">
+    <Setter Property="Background" Value="#5EEAD4" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="MinWidth" Value="20" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+  </Style>
+  <Style Selector="Border.count > TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="#0B2430" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Listes ordinaires, sans fond ni marge propres : les éléments sont déjà des fiches. -->
+  <Style Selector="ListBox">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="HyperlinkButton">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="CheckBox, ToggleSwitch, ComboBox, TextBox, NumericUpDown, HyperlinkButton">
+    <Setter Property="FocusAdorner" Value="{StaticResource FocusTemplate}" />
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
+  <!-- Sans cela, les ombres et l'anneau de focus seraient coupés au bord des listes. -->
+  <Style Selector="ItemsControl, UserControl, ContentControl">
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
+  <!-- « :empty » donne au style assez de priorité pour remplacer l'opacité de 50 % écrite dans le modèle de Fluent. -->
+  <Style Selector="TextBox:empty /template/ TextBlock#PART_Watermark">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource TextControlPlaceholderForeground}" />
+  </Style>
+  <Style Selector="ButtonSpinner /template/ RepeatButton#PART_DecreaseButton">
+    <Setter Property="CornerRadius" Value="0,9,9,0" />
+  </Style>
+  <Style Selector="ButtonSpinner /template/ RepeatButton#PART_DecreaseButton /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="0,9,9,0" />
+  </Style>
+  <Style Selector="CheckBox">
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+  </Style>
+</Styles>
