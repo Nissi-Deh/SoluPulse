@@ -14,6 +14,7 @@ using SoluPulse.Core.Corrections;
 using SoluPulse.Core.Rules;
 using SoluPulse.Platform.Windows;
 using SoluPulse.Platform.Windows.Collectors;
+using SoluPulse.Platform.Windows.Recovery;
 using SoluPulse.Storage;
 
 namespace SoluPulse.Agent.Tests.Support;
@@ -94,6 +95,11 @@ internal sealed class TestAgent : IAsyncDisposable
         services.AddSingleton<IDiskTestRunner>(new NoDisks()); // Aucun disque du PC n'est lu.
         services.AddSingleton<ProcessorModeService>();
         services.AddSingleton<ExternalDiskService>();
+        services.AddSingleton<FakeRecoveryPlatform>();
+        services.AddSingleton<IRecoveryPlatform>(sp => sp.GetRequiredService<FakeRecoveryPlatform>());
+        services.AddSingleton<FakeScanner>();
+        services.AddSingleton(sp => new RecoveryScanners([sp.GetRequiredService<FakeScanner>()], null));
+        services.AddSingleton<FileRecoveryService>();
         services.AddSingleton<SettingsService>();
         services.AddSingleton<DiagnosticRunner>();
         services.AddSingleton<SnapshotService>();

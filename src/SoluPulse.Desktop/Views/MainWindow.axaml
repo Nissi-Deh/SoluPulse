@@ -19,6 +19,7 @@
     <DataTemplate DataType="vm:NetworkViewModel"><v:NetworkView /></DataTemplate>
     <DataTemplate DataType="vm:DeviceTestsViewModel"><v:DeviceTestsView /></DataTemplate>
     <DataTemplate DataType="vm:ExternalDisksViewModel"><v:ExternalDisksView /></DataTemplate>
+    <DataTemplate DataType="vm:RecoveryViewModel"><v:RecoveryView /></DataTemplate>
     <DataTemplate DataType="vm:AppsViewModel"><v:AppsView /></DataTemplate>
     <DataTemplate DataType="vm:HistoryViewModel"><v:HistoryView /></DataTemplate>
     <DataTemplate DataType="vm:JournalViewModel"><v:JournalView /></DataTemplate>

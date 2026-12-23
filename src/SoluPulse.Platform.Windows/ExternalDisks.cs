@@ -72,7 +72,7 @@ public sealed record DiskVerdict(DiskHealth Health, string Summary, IReadOnlyLis
 /// </summary>
 public static class ExternalDisks
 {
-    private const string StorageScope = @"\\.\root\Microsoft\Windows\Storage";
+    internal const string StorageScope = @"\\.\root\Microsoft\Windows\Storage";
     private const string CimScope = @"\\.\root\cimv2";
     private const string WmiScope = @"\\.\root\WMI";
     private const string BitLockerScope = @"\\.\root\cimv2\Security\MicrosoftVolumeEncryption";
@@ -187,7 +187,7 @@ public static class ExternalDisks
         return $"{name} (version {version})";
     }
 
-    private static List<DiskVolume> Volumes(int diskNumber, HashSet<string> locked)
+    internal static List<DiskVolume> Volumes(int diskNumber, HashSet<string> locked)
     {
         var volumes = new List<DiskVolume>();
         foreach (var partition in Wmi.Query(StorageScope, $"SELECT DriveLetter, Size, GptType, MbrType, AccessPaths, IsHidden FROM MSFT_Partition WHERE DiskNumber = {diskNumber}"))
@@ -254,7 +254,7 @@ public static class ExternalDisks
     }
 
     /// <summary>Volumes chiffrés par BitLocker et encore verrouillés : rien n'y est lisible sans la clé.</summary>
-    private static HashSet<string> LockedVolumes()
+    internal static HashSet<string> LockedVolumes()
     {
         var locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try

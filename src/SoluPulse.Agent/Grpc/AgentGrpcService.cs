@@ -34,6 +34,7 @@ internal sealed class AgentGrpcService(
     UpdateService updates,
     ProcessorModeService processorModes,
     ExternalDiskService externalDisks,
+    FileRecoveryService recovery,
     IHostApplicationLifetime lifetime,
     ILogger<AgentGrpcService> logger) : AgentService.AgentServiceBase
 {
@@ -589,6 +590,75 @@ internal sealed class AgentGrpcService(
     public override Task<DiskTestList> ListDiskTests(Empty request, ServerCallContext context)
     {
         return Task.FromResult(externalDisks.Tests());
+    }
+
+    /// <summary>Administrateur pour toute la récupération : les fichiers supprimés des autres comptes y sont visibles.</summary>
+    [Requires(RpcAccess.Administrateur)]
+    public override Task<RecoveryVolumeList> ListRecoveryVolumes(Empty request, ServerCallContext context)
+    {
+        return Task.Run(recovery.Volumes, context.CancellationToken);
+    }
+
+    [Requires(RpcAccess.Administrateur)]
+    public override Task<RecoveryScanInfo> StartRecoveryScan(RecoveryScanRequest request, ServerCallContext context)
+    {
+        RequireReady();
+        return RecoveryAsync(() => recovery.StartAsync(request, AccessInterceptor.Caller(context), context.CancellationToken));
+    }
+
+    [Requires(RpcAccess.Administrateur)]
+    public override Task<RecoveryScanInfo> GetRecoveryScan(RecoveryScanId request, ServerCallContext context)
+    {
+        return RecoveryAsync(() => Task.FromResult(recovery.Get(request.Id, AccessInterceptor.Caller(context))));
+    }
+
+    [Requires(RpcAccess.Administrateur)]
+    public override Task<DeletedFileList> ListDeletedFiles(DeletedFilesRequest request, ServerCallContext context)
+    {
+        return RecoveryAsync(() => Task.FromResult(recovery.Files(request, AccessInterceptor.Caller(context))));
+    }
+
+    [Requires(RpcAccess.Administrateur)]
+    public override async Task ReadDeletedFile(DeletedFileRequest request, IServerStreamWriter<DeletedFileChunk> responseStream, ServerCallContext context)
+    {
+        RequireReady();
+        await RecoveryAsync(async () =>
+        {
+            await recovery.ReadAsync(request, AccessInterceptor.Caller(context), chunk => responseStream.WriteAsync(chunk, context.CancellationToken), context.CancellationToken);
+            return true;
+        });
+    }
+
+    [Requires(RpcAccess.Administrateur)]
+    public override async Task<Empty> CloseRecoveryScan(RecoveryScanId request, ServerCallContext context)
+    {
+        await recovery.CloseAsync(request.Id, AccessInterceptor.Caller(context));
+        return new Empty();
+    }
+
+    /// <summary>Un envoi interrompu se termine toujours par une erreur : l'application ne prend pas un début de fichier pour un fichier entier.</summary>
+    private static async Task<T> RecoveryAsync<T>(Func<Task<T>> call)
+    {
+        try
+        {
+            return await GuardAsync(call);
+        }
+        catch (RecoveryNotFoundException ex)
+        {
+            throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message));
+        }
+        catch (Platform.Windows.Recovery.VolumeRemovedException ex)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, ex.Message));
+        }
+        catch (OperationCanceledException)
+        {
+            throw new RpcException(new Status(StatusCode.Cancelled, "Opération arrêtée."));
+        }
     }
 
     [Requires(RpcAccess.Utilisateur)]

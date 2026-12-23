@@ -155,7 +155,7 @@
     <Setter Property="AutomationProperties.HelpText" Value="{Binding Help}" />
   </Style>
   <Style Selector="ListBox.nav > ListBoxItem /template/ Panel#Body">
-    <Setter Property="Height" Value="40" />
+    <Setter Property="Height" Value="38" />
   </Style>
   <Style Selector="ListBox.nav > ListBoxItem /template/ TextBlock#Group">
     <Setter Property="FontSize" Value="12" />
@@ -163,7 +163,7 @@
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
     <Setter Property="LetterSpacing" Value="0.6" />
     <Setter Property="Foreground" Value="{DynamicResource SidebarGroup}" />
-    <Setter Property="Margin" Value="14,13,0,3" />
+    <Setter Property="Margin" Value="14,11,0,3" />
   </Style>
   <Style Selector="TextBlock.navhelp">
     <Setter Property="FontSize" Value="12" />
@@ -187,15 +187,19 @@
     <Style Selector="Border.card.detail"><Setter Property="Padding" Value="18,16" /></Style>
   </ContainerQuery>
   <!-- Menu : plus aéré dans une grande fenêtre ; dans une petite, l'aide passe en infobulle pour que tout tienne. -->
-  <ContainerQuery Name="navigation" Query="min-height:660">
+  <ContainerQuery Name="navigation" Query="min-height:714">
     <Style Selector="ListBox.nav > ListBoxItem /template/ Panel#Body"><Setter Property="Height" Value="45" /></Style>
     <Style Selector="ListBox.nav > ListBoxItem /template/ TextBlock#Group"><Setter Property="Margin" Value="14,20,0,5" /></Style>
   </ContainerQuery>
-  <ContainerQuery Name="navigation" Query="max-height:545">
+  <ContainerQuery Name="navigation" Query="max-height:583">
     <Style Selector="ListBox.nav > ListBoxItem" x:DataType="vm:NavigationItem"><Setter Property="ToolTip.Tip" Value="{Binding Help}" /></Style>
     <Style Selector="ListBox.nav > ListBoxItem /template/ Panel#Body"><Setter Property="Height" Value="28" /></Style>
     <Style Selector="ListBox.nav > ListBoxItem /template/ TextBlock#Group"><Setter Property="Margin" Value="14,7,0,1" /></Style>
     <Style Selector="TextBlock.navhelp"><Setter Property="IsVisible" Value="False" /></Style>
+  </ContainerQuery>
+  <ContainerQuery Name="navigation" Query="max-height:432">
+    <Style Selector="ListBox.nav > ListBoxItem /template/ Panel#Body"><Setter Property="Height" Value="26" /></Style>
+    <Style Selector="ListBox.nav > ListBoxItem /template/ TextBlock#Group"><Setter Property="Margin" Value="14,4,0,0" /></Style>
   </ContainerQuery>
 
   <Style Selector="Border.count">
@@ -220,6 +224,80 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="0" />
   </Style>
+  <!-- Filtres : des pastilles qui passent à la ligne quand la place manque. -->
+  <Style Selector="ListBox.chips">
+    <Setter Property="ItemsPanel"><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Setter>
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ListBox.chips > ListBoxItem">
+    <Setter Property="Margin" Value="0,3,6,3" />
+    <Setter Property="Padding" Value="13,6" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ListBox.chips > ListBoxItem:selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="ListBox.chips > ListBoxItem /template/ Border#Mark"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector="ListBox.chips > ListBoxItem /template/ Border#Focus"><Setter Property="CornerRadius" Value="13" /></Style>
+
+  <!-- Longue liste de fichiers : des lignes de même hauteur, sans cadre. La coche dit ce qui est choisi, pas la couleur. -->
+  <Style Selector="ListBox.files > ListBoxItem">
+    <Setter Property="Height" Value="50" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="12,0,22,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ListBox.files > ListBoxItem:selected">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+  </Style>
+  <Style Selector="ListBox.files > ListBoxItem:selected:pointerover /template/ Border#Veil"><Setter Property="Opacity" Value="1" /></Style>
+  <Style Selector="ListBox.files > ListBoxItem:pressed /template/ Panel#Body"><Setter Property="RenderTransform" Value="none" /></Style>
+  <Style Selector="ListBox.files > ListBoxItem /template/ Border#Mark"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector="ListBox.files > ListBoxItem /template/ Border#Focus">
+    <Setter Property="Margin" Value="2" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <!-- Avec les flèches, Avalonia ne pose pas « :focus-visible » : sans ce style, on ne verrait plus la ligne en cours. -->
+  <Style Selector="ListBox.files > ListBoxItem:focus /template/ Border#Focus"><Setter Property="Opacity" Value="1" /></Style>
+
+  <!-- Étapes d'un parcours : celle en cours est pleine, celles qui sont faites portent une coche. -->
+  <Style Selector="Border.step">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MutedText}" />
+  </Style>
+  <Style Selector="Border.step TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+  </Style>
+  <Style Selector="Border.step.past">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Border.step.current">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Border.step.current TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentForeground}" /></Style>
+  <Style Selector="TextBlock.steplabel"><Setter Property="Foreground" Value="{DynamicResource MutedText}" /></Style>
+  <Style Selector="TextBlock.steplabel.current">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <Style Selector="HyperlinkButton">
     <Setter Property="Foreground" Value="{DynamicResource Accent}" />
     <Setter Property="Cursor" Value="Hand" />

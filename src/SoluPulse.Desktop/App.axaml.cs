@@ -61,7 +61,11 @@ public sealed partial class App : Application
             }
 
             Program.ShowRequested += (_, _) => Dispatcher.UIThread.Post(ShowWindow);
-            desktop.Exit += (_, _) => client.Dispose();
+            desktop.Exit += (_, _) =>
+            {
+                _main.Recovery.Shutdown();
+                client.Dispose();
+            };
             client.StartWatching();
 
             var background = desktop.Args?.Contains("--background", StringComparer.OrdinalIgnoreCase) == true;

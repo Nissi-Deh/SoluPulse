@@ -28,7 +28,7 @@ public sealed partial class TourViewModel(Action showHome, Func<Task> diagnose, 
         new("menu:1", "Problèmes à régler", "Chaque problème est expliqué, avec un bouton pour le corriger ou pour ouvrir le bon réglage. Rien n'est modifié sans votre accord."),
         new("Shortcuts", "Les tâches courantes", "Tester votre connexion, libérer de l'espace, vérifier un disque : chaque bouton ouvre la bonne page."),
         new("NavigationList", "Le menu", "Toutes les pages sont ici, rangées par famille : tester et entretenir, suivre, régler."),
-        new("menu:8", "Revenir en arrière", "Une installation a mal tourné ? Cette page remet Windows comme avant. Vos corrections s'annulent aussi, depuis « Corrections effectuées »."),
+        new("menu:9", "Revenir en arrière", "Une installation a mal tourné ? Cette page remet Windows comme avant. Vos corrections s'annulent aussi, depuis « Corrections effectuées »."),
         new("Diagnostic", "Votre premier diagnostic", "Ce bouton vérifie tout le PC en moins de 2 minutes. Vous pouvez le lancer maintenant."),
     ];
 

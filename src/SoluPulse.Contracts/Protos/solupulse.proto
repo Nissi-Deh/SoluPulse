@@ -71,6 +71,16 @@ service AgentService {
   rpc CancelDiskTest (DiskTestRequest) returns (DiskTestList);
   rpc ListDiskTests (google.protobuf.Empty) returns (DiskTestList);
 
+  // Fichiers supprimés : le support est seulement lu. L'application reçoit le contenu et l'écrit elle-même, avec les
+  // droits de l'utilisateur, sur un autre volume : le service n'écrit jamais rien.
+  rpc ListRecoveryVolumes (google.protobuf.Empty) returns (RecoveryVolumeList);
+  rpc StartRecoveryScan (RecoveryScanRequest) returns (RecoveryScanInfo);
+  rpc GetRecoveryScan (RecoveryScanId) returns (RecoveryScanInfo);
+  rpc ListDeletedFiles (DeletedFilesRequest) returns (DeletedFileList);
+  rpc ReadDeletedFile (DeletedFileRequest) returns (stream DeletedFileChunk);
+  // Arrête la recherche si elle tourne, et oublie ses résultats.
+  rpc CloseRecoveryScan (RecoveryScanId) returns (google.protobuf.Empty);
+
   // Captures du système : points de restauration Windows.
   rpc ListSnapshots (google.protobuf.Empty) returns (SnapshotList);
   rpc CreateSnapshot (google.protobuf.Empty) returns (SnapshotReply);
@@ -545,4 +555,94 @@ message AgentEvent {
   string kind = 1;      // alerte_ouverte, alerte_revenue, alerte_resolue, etat, resume
   AlertInfo alert = 2;
   StatusReply status = 3;
+}
+
+message RecoveryVolume {
+  string letter = 1;          // « E: »
+  string label = 2;
+  string file_system = 3;     // NTFS, FAT32, exFAT… ; vide si le support n'est plus lisible par Windows
+  uint64 size = 4;
+  string disk = 5;            // modèle du disque
+  bool external = 6;
+  // SSD : Windows efface vraiment les fichiers supprimés peu après (TRIM), la récupération est rarement possible.
+  bool ssd = 7;
+  bool system = 8;            // volume de Windows : l'utiliser efface peu à peu ce qui est supprimé
+  bool locked = 9;            // BitLocker verrouillé
+  // Identité du volume : une autre clé branchée entre-temps peut reprendre la même lettre.
+  string fingerprint = 10;
+}
+
+message RecoveryVolumeList {
+  repeated RecoveryVolume volumes = 1;
+}
+
+message RecoveryScanRequest {
+  string letter = 1;
+  string fingerprint = 2;
+  // Lit tout le support à la recherche de photos, vidéos et documents reconnus à leur contenu : support formaté ou
+  // abîmé. Long, et les noms d'origine sont perdus.
+  bool deep = 3;
+}
+
+message RecoveryScanId {
+  string id = 1;              // vide : la recherche de ce compte, pour une application rouverte entre-temps
+}
+
+enum RecoveryScanState {
+  RECOVERY_SCAN_STATE_UNSPECIFIED = 0;
+  RECOVERY_SCAN_STATE_EN_COURS = 1;
+  RECOVERY_SCAN_STATE_TERMINEE = 2;
+  RECOVERY_SCAN_STATE_ECHOUEE = 3;
+  RECOVERY_SCAN_STATE_ANNULEE = 4;
+}
+
+message RecoveryScanInfo {
+  string id = 1;
+  string letter = 2;
+  RecoveryScanState state = 3;
+  double percent = 4;         // 0 à 100
+  int32 found = 5;
+  string message = 6;         // échec, ou limite atteinte
+}
+
+enum RecoveryChance {
+  RECOVERY_CHANCE_UNSPECIFIED = 0;
+  RECOVERY_CHANCE_BONNE = 1;      // emplacement toujours libre
+  RECOVERY_CHANCE_PARTIELLE = 2;  // une partie a été réutilisée ou l'emplacement est incertain
+  RECOVERY_CHANCE_PERDU = 3;      // contenu réécrit ou effacé par le SSD
+}
+
+message DeletedFilesRequest {
+  string id = 1;
+  string search = 2;          // partie du nom ou du dossier
+  string category = 3;        // photos, videos, musique, documents, autres ; vide = tout
+  int32 offset = 4;
+  int32 limit = 5;            // 500 au plus
+  bool include_lost = 6;
+}
+
+message DeletedFileInfo {
+  int32 index = 1;
+  string name = 2;
+  string folder = 3;          // dossier d'origine, « E:\Photos », vide s'il est inconnu
+  uint64 size = 4;
+  google.protobuf.Timestamp modified_at = 5;
+  string category = 6;
+  RecoveryChance chance = 7;
+}
+
+message DeletedFileList {
+  repeated DeletedFileInfo files = 1;
+  int32 total = 2;            // nombre de fichiers qui répondent au filtre
+}
+
+message DeletedFileRequest {
+  string id = 1;
+  int32 index = 2;
+}
+
+message DeletedFileChunk {
+  bytes data = 1;             // 256 Ko au plus
+  // Des secteurs illisibles ont été remplacés par des zéros dans ce morceau.
+  bool damaged = 2;
 }

@@ -3,6 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
+using Microsoft.Extensions.DependencyInjection;
 using SoluPulse.Agent.Grpc;
 using SoluPulse.Agent.Security;
 using SoluPulse.Agent.Tests.Support;
@@ -82,6 +83,51 @@ public sealed class PipeEndToEndTests
         authenticator.Refusal = new RpcException(new Status(StatusCode.PermissionDenied, "Appelant inconnu."));
         refused = await Assert.ThrowsAsync<RpcException>(async () => await host.Client.GetStatusAsync(new Empty(), Options));
         Assert.Equal("Appelant inconnu.", refused.Status.Detail);
+    }
+
+    /// <summary>Le contenu passe par le vrai flux gRPC : le tampon du service, réutilisé, ne doit pas mélanger les morceaux.</summary>
+    [Fact]
+    public async Task ADeletedFileIsStreamedToItsOwnerOnly()
+    {
+        var authenticator = new StubAuthenticator(Callers.Admin);
+        await using var host = await PipeHost.StartAsync(_ => { }, authenticator);
+        var platform = host.Services.GetRequiredService<FakeRecoveryPlatform>();
+        platform.Data = new byte[3_000_000];
+        new Random(7).NextBytes(platform.Data);
+        host.Services.GetRequiredService<FakeScanner>().Results = [new Platform.Windows.Recovery.DeletedFile("", "a.mp4", 2_500_001, null, Platform.Windows.Recovery.RecoveryChance.Bonne, [new(1000, 2_500_001)])];
+
+        var volume = Assert.Single((await host.Client.ListRecoveryVolumesAsync(new Empty(), Options)).Volumes);
+        var scan = await host.Client.StartRecoveryScanAsync(new RecoveryScanRequest { Letter = volume.Letter, Fingerprint = volume.Fingerprint }, Options);
+        while (scan.State == RecoveryScanState.EnCours)
+        {
+            await Task.Delay(20);
+            scan = await host.Client.GetRecoveryScanAsync(new RecoveryScanId { Id = scan.Id }, Options);
+        }
+
+        using var content = new MemoryStream();
+        using (var call = host.Client.ReadDeletedFile(new DeletedFileRequest { Id = scan.Id }, Options))
+        {
+            await foreach (var chunk in call.ResponseStream.ReadAllAsync())
+            {
+                chunk.Data.WriteTo(content);
+            }
+        }
+
+        Assert.True(content.ToArray().AsSpan().SequenceEqual(platform.Data.AsSpan(1000, 2_500_001)));
+
+        async Task<StatusCode> ReadStatusAsync()
+        {
+            using var call = host.Client.ReadDeletedFile(new DeletedFileRequest { Id = scan.Id }, Options);
+            return (await Assert.ThrowsAsync<RpcException>(() => call.ResponseStream.MoveNext(CancellationToken.None))).StatusCode;
+        }
+
+        authenticator.Caller = Callers.OtherAdmin;
+        Assert.Equal(StatusCode.NotFound, await ReadStatusAsync());
+        authenticator.Caller = Callers.Alice;
+        Assert.Equal(StatusCode.PermissionDenied, await ReadStatusAsync());
+        authenticator.Caller = Callers.Admin;
+        await host.Client.CloseRecoveryScanAsync(new RecoveryScanId { Id = scan.Id }, Options);
+        Assert.Equal(StatusCode.NotFound, await ReadStatusAsync());
     }
 
     [Fact]

@@ -25,6 +25,11 @@ public abstract partial class PageViewModel : ObservableObject
 
     public abstract Task RefreshAsync();
 
+    /// <summary>L'utilisateur passe à une autre page.</summary>
+    public virtual void Leave()
+    {
+    }
+
     protected async Task RunAsync(Func<Task> work)
     {
         // Une relecture de la page pendant un long travail ne doit pas le faire passer pour fini.
@@ -81,6 +86,7 @@ public sealed partial class MainViewModel : ObservableObject
         Network = new NetworkViewModel(client);
         DeviceTests = new DeviceTestsViewModel(client);
         ExternalDisks = new ExternalDisksViewModel(client, this);
+        Recovery = new RecoveryViewModel(client.Api, () => Navigate(Settings!));
         Apps = new AppsViewModel(client);
         Settings = new SettingsViewModel(client, this);
         Navigation =
@@ -93,6 +99,7 @@ public sealed partial class MainViewModel : ObservableObject
             new("Applications", "Mettre à jour, désinstaller", Icons.Apps, Apps),
             new("Tester le matériel", "Écran, clavier, son, caméra", Icons.Tests, DeviceTests),
             new("Disques et clés USB", "Tester, réparer un Windows", Icons.Disk, ExternalDisks),
+            new("Fichiers supprimés", "Les retrouver et les copier", Icons.Recovery, Recovery),
             new("Corrections effectuées", "Journal : voir et annuler", Icons.Journal, Journal, "SUIVRE ET REVENIR EN ARRIÈRE"),
             new("Revenir en arrière", "Remettre Windows comme avant", Icons.Snapshot, Snapshots),
             new("Évolution des mesures", "Courbes jour après jour", Icons.History, History),
@@ -140,6 +147,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ExternalDisksViewModel ExternalDisks { get; }
 
+    public RecoveryViewModel Recovery { get; }
+
     public DeviceTestsViewModel DeviceTests { get; }
 
     public AppsViewModel Apps { get; }
@@ -175,10 +184,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Faux quand l'application tourne dans la zone de notification ; fourni par la fenêtre.</summary>
     public bool WindowVisible { get; set; } = true;
 
-    partial void OnSelectedNavigationChanged(NavigationItem value)
+    partial void OnSelectedNavigationChanged(NavigationItem? oldValue, NavigationItem newValue)
     {
+        oldValue?.Page.Leave();
         OnPropertyChanged(nameof(CurrentPage));
-        _ = value.Page.RefreshAsync();
+        _ = newValue.Page.RefreshAsync();
     }
 
     public void Navigate(PageViewModel page) => SelectedNavigation = Navigation.First(n => n.Page == page);
@@ -188,6 +198,14 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Computer.OpenOnDiskSpace = true;
         Navigate(Computer);
+    }
+
+    /// <summary>« Retrouver des fichiers supprimés » : la page, avec ce support déjà choisi.</summary>
+    /// <param name="letter">« E: »</param>
+    public void ShowRecovery(string letter)
+    {
+        Recovery.Open(letter);
+        Navigate(Recovery);
     }
 
     /// <summary>Ouvre la fiche d'une correction du catalogue, sans passer par une alerte.</summary>

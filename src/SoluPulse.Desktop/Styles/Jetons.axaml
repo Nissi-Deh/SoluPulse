@@ -162,6 +162,10 @@
       <BoxShadows x:Key="CardShadowHover">0 2 4 0 #40000000, 0 14 28 -10 #80000000</BoxShadows>
       <BoxShadows x:Key="HeroShadow">0 18 36 -18 #B3000000</BoxShadows>
 
+      <!-- La coche blanche de Fluent se perd sur le bleu ciel. -->
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#0E0942" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#0E0942" />
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#0E0942" />
       <SolidColorBrush x:Key="TextControlBackground" Color="#100C3C" />
       <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#100C3C" />
       <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#100C3C" />

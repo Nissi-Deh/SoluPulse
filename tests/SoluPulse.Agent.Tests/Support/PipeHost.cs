@@ -33,6 +33,8 @@ internal sealed class PipeHost : IAsyncDisposable
 
     public AgentService.AgentServiceClient Client { get; }
 
+    public IServiceProvider Services => _app.Services;
+
     /// <param name="authenticator">Une doublure, ou <c>null</c> pour le vrai <see cref="CallerAuthenticator"/>.</param>
     public static async Task<PipeHost> StartAsync(Action<AgentOptions> configure, ICallerAuthenticator? authenticator = null)
     {

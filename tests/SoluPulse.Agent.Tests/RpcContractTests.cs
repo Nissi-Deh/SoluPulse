@@ -19,11 +19,17 @@ public sealed class RpcContractTests
     [
         "AnalyzeOfflineWindows",
         "CancelDiskTest",
+        "CloseRecoveryScan",
         "CreateSnapshot",
+        "GetRecoveryScan",
         "InstallUpdate",
+        "ListDeletedFiles",
+        "ListRecoveryVolumes",
+        "ReadDeletedFile",
         "SetProcessorMode",
         "SetSimpleMode",
         "StartDiskTest",
+        "StartRecoveryScan",
     ];
 
     /// <summary>Figée exprès : les seules corrections qu'un compte standard peut lancer, avec les guides.</summary>

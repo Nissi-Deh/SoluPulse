@@ -11,6 +11,7 @@ using SoluPulse.Core.Corrections;
 using SoluPulse.Core.Audit;
 using SoluPulse.Platform.Windows;
 using SoluPulse.Platform.Windows.Collectors;
+using SoluPulse.Platform.Windows.Recovery;
 using SoluPulse.Storage;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -96,6 +97,10 @@ builder.Services.AddSingleton<UpdateService>();
 builder.Services.AddSingleton<ProcessorModeService>();
 builder.Services.AddSingleton<IDiskTestRunner, DiskTestRunner>();
 builder.Services.AddSingleton<ExternalDiskService>();
+builder.Services.AddSingleton<IRecoveryPlatform, RecoveryPlatform>();
+builder.Services.AddSingleton(RecoveryScanners.Default);
+builder.Services.AddSingleton<FileRecoveryService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<FileRecoveryService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WeeklySummaryService>());
 builder.Services.AddSingleton<SettingsService>();

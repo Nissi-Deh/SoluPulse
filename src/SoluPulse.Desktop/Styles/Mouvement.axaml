@@ -68,6 +68,14 @@
         </Transitions>
       </Setter>
     </Style>
+    <Style Selector="^ Border.step">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.2" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.2" />
+        </Transitions>
+      </Setter>
+    </Style>
     <Style Selector="^ Border.gauge">
       <Setter Property="Transitions">
         <Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.16" /></Transitions>

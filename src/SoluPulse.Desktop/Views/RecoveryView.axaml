@@ -1,0 +1,309 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
+             xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+             x:Class="SoluPulse.Desktop.Views.RecoveryView"
+             x:DataType="vm:RecoveryViewModel">
+  <UserControl.Resources>
+    <!-- Les trois étapes, en haut des deux dispositions de la page. -->
+    <DataTemplate x:Key="Trail" x:DataType="vm:RecoveryViewModel">
+      <ItemsControl ItemsSource="{Binding Steps}" AutomationProperties.Name="{Binding StepsText}" AutomationProperties.LiveSetting="Polite">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:StepItem">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,22,2">
+              <Border Classes="step" Classes.current="{Binding IsCurrent}" Classes.past="{Binding IsPast}">
+                <Panel>
+                  <TextBlock Text="{Binding Number}" IsVisible="{Binding !IsPast}" />
+                  <v:IconView Data="M6 12.5 L10.5 17 L18 8" Width="14" Height="14" StrokeThickness="2.6" Foreground="{DynamicResource Accent}" IsVisible="{Binding IsPast}" />
+                </Panel>
+              </Border>
+              <TextBlock Classes="steplabel" Classes.current="{Binding IsCurrent}" Text="{Binding Label}" VerticalAlignment="Center" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Panel>
+    <!-- Choix, recherche, copie et bilan : une page qui défile. -->
+    <ScrollViewer IsVisible="{Binding IsWide}">
+      <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="h1" Text="Fichiers supprimés" />
+          <Button Grid.Column="1" Classes.busy="{Binding Busy}" Command="{Binding ReloadCommand}" IsEnabled="{Binding !Busy}" IsVisible="{Binding IsChoosing}" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <v:IconView Data="{x:Static s:Icons.Refresh}" />
+              <TextBlock Text="Actualiser" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <TextBlock Classes="lead" Margin="0,-8,0,0" IsVisible="{Binding IsPreparing}"
+                   Text="Retrouvez ce qui a été effacé d'un disque, d'une clé USB ou d'une carte mémoire, puis copiez-le ailleurs." />
+
+        <!-- Rien n'est possible : service trop ancien ou compte sans droits. -->
+        <Border Classes="card" IsVisible="{Binding !IsUsable}">
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Classes="chip" VerticalAlignment="Top"><v:IconView Data="{x:Static s:Icons.Lock}" /></Border>
+            <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="8">
+              <TextBlock Classes="h2" Text="{Binding BlockedTitle}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding BlockedText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <Button Classes="primary" Content="Voir les mises à jour" Command="{Binding OpenUpdatesCommand}" IsVisible="{Binding NeedsUpdate}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <StackPanel Spacing="16" IsVisible="{Binding IsUsable}">
+          <Panel IsVisible="{Binding IsPreparing}">
+            <c:Notice Text="N'enregistrez plus rien sur ce support : ce qui est supprimé peut être écrasé." State="{x:Static s:Palette.AttentionBrush}" />
+          </Panel>
+          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Trail}" Focusable="False" />
+          <c:Notice Text="{Binding Error}" />
+          <c:Notice Text="{Binding Message}" State="{x:Static s:Palette.InformationBrush}" />
+
+          <!-- 1. Le support -->
+          <Border Classes="card" IsVisible="{Binding IsChoosing}">
+            <StackPanel Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Disk}" /></Border>
+                <TextBlock Classes="h2" Text="Où étaient les fichiers ?" VerticalAlignment="Center" />
+              </StackPanel>
+              <c:WorkProgress Width="300" HorizontalAlignment="Left" Active="{Binding Busy}" Expected="3" />
+              <TextBlock TextWrapping="Wrap" IsVisible="{Binding NoSource}" Text="Aucun support trouvé. Branchez la clé, la carte ou le disque, puis cliquez sur « Actualiser »." />
+              <ListBox Name="SourceList" Classes="sources" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" IsVisible="{Binding !NoSource}"
+                       AutomationProperties.Name="Choisir le support" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                <ListBox.Styles>
+                  <Style Selector="ListBox.sources > ListBoxItem" x:DataType="vm:RecoverySource">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                    <Setter Property="AutomationProperties.HelpText" Value="{Binding Warning}" />
+                    <Setter Property="Margin" Value="0,0,0,8" />
+                    <Setter Property="Padding" Value="20,11" />
+                  </Style>
+                  <Style Selector="ListBox.sources > ListBoxItem:selected Border.badge">
+                    <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RecoverySource">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <TextBlock Classes="figure" FontSize="18" Text="{Binding Letter}" VerticalAlignment="Center" MinWidth="34" />
+                      <StackPanel Grid.Column="1" Margin="8,0,12,0" Spacing="1">
+                        <!-- Le nom du support est affiché par un Run : il ne passe pas par la traduction. -->
+                        <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><Run Text="{Binding Label}" /></TextBlock>
+                        <TextBlock FontWeight="SemiBold" Text="{Binding Kind}" IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Border Grid.Column="2" Classes="badge" IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><TextBlock Text="{Binding Kind}" /></Border>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+          <!-- 2. La recherche -->
+          <Border Classes="card" IsVisible="{Binding IsChoosing}">
+            <StackPanel Spacing="14">
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Search}" /></Border>
+                <TextBlock Classes="h2" Text="Que s'est-il passé ?" VerticalAlignment="Center" />
+              </StackPanel>
+              <c:Notice Text="{Binding SelectedSource.Warning, FallbackValue={x:Null}}" State="{x:Static s:Palette.AttentionBrush}" />
+              <TextBlock Classes="muted" Text="Choisissez d'abord un support ci-dessus." IsVisible="{Binding !HasSource}" />
+              <Grid ColumnDefinitions="*,24,*">
+                <DockPanel>
+                  <Button DockPanel.Dock="Bottom" Classes="primary" Content="Recherche rapide" Command="{Binding QuickScanCommand}" Margin="0,12,0,0" />
+                  <StackPanel Spacing="6">
+                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="J'ai supprimé des fichiers" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="Quelques minutes au plus. Retrouve les noms et les dossiers d'origine. À essayer en premier." />
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                  <Button DockPanel.Dock="Bottom" Content="Recherche approfondie" Command="{Binding DeepScanCommand}" Margin="0,12,0,0" />
+                  <StackPanel Spacing="6">
+                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Le support a été formaté, ou il est abîmé" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="Lit tout le support : souvent plusieurs heures pour un grand disque. Les fichiers sont reconnus à leur contenu, et leurs noms sont perdus." />
+                  </StackPanel>
+                </DockPanel>
+              </Grid>
+              <v:TestFacts Text="La recherche ne fait que lire. Rien n'est modifié sur le support." />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" Classes.appear="{Binding IsSearching}" IsVisible="{Binding IsSearching}">
+            <StackPanel Spacing="14">
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Search}" /></Border>
+                <TextBlock Classes="h2" Text="{Binding ScanTitle}" VerticalAlignment="Center" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <c:WorkProgress Width="300" Active="{Binding IsSearching}" Value="{Binding ScanPercent}" />
+                <Button Name="StopScan" Content="Arrêter" Command="{Binding StopScanCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding ScanText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+              <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Deep}" Text="Cette recherche est longue. Laissez le PC allumé et le support branché." />
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Restez sur cette page : en ouvrir une autre arrête la recherche. Vous pouvez fermer la fenêtre, la recherche continue. Une fois finie, ses résultats sont gardés 30 minutes." />
+            </StackPanel>
+          </Border>
+
+          <!-- 3. La copie -->
+          <Border Classes="card" Classes.appear="{Binding IsCopying}" IsVisible="{Binding IsCopying}">
+            <StackPanel Spacing="14">
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Download}" /></Border>
+                <TextBlock Classes="h2" Text="Copie en cours" VerticalAlignment="Center" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <c:WorkProgress Width="300" Active="{Binding IsCopying}" Value="{Binding CopyPercent}" />
+                <Button Name="StopCopy" Content="Arrêter" Command="{Binding StopCopyCommand}" />
+              </StackPanel>
+              <StackPanel Spacing="3">
+                <TextBlock FontWeight="SemiBold" TextTrimming="PrefixCharacterEllipsis"><Run Text="{Binding CopyName}" /></TextBlock>
+                <TextBlock Classes="muted" Text="{Binding CopyText}" TextWrapping="Wrap" />
+              </StackPanel>
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Laissez les deux supports branchés. Vous pouvez aller sur une autre page ou fermer la fenêtre : la copie continue." />
+            </StackPanel>
+          </Border>
+
+          <!-- Le bilan -->
+          <Border Classes="card" Classes.appear="{Binding IsDone}" IsVisible="{Binding IsDone}">
+            <StackPanel Spacing="16">
+              <c:StateBadge State="{Binding DoneBrush}" Text="{Binding DoneTitle}" />
+              <ItemsControl ItemsSource="{Binding Counts}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CopyCount">
+                    <Border Classes="gauge" Margin="0,0,10,8" MinWidth="118">
+                      <StackPanel Spacing="4">
+                        <TextBlock Classes="figure" FontSize="26" Text="{Binding Text}" />
+                        <c:StateBadge State="{Binding Brush}" Text="{Binding Label}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding DoneText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <StackPanel Spacing="2" IsVisible="{Binding CanOpenFolder}">
+                <TextBlock Classes="label" Text="DOSSIER DES COPIES" />
+                <SelectableTextBlock TextWrapping="Wrap"><Run Text="{Binding DoneFolder}" /></SelectableTextBlock>
+              </StackPanel>
+              <WrapPanel>
+                <Button Name="OpenCopies" Classes="primary" Content="Ouvrir le dossier" Margin="0,0,10,8" Command="{Binding OpenFolderCommand}" IsVisible="{Binding CanOpenFolder}" />
+                <Button Content="Revenir aux résultats" Margin="0,0,10,8" Command="{Binding PickMoreCommand}" IsVisible="{Binding CanPickMore}" />
+                <Button Content="Changer de support" Margin="0,0,0,8" Command="{Binding ChangeSourceCommand}" />
+              </WrapPanel>
+              <StackPanel Spacing="4" IsVisible="{Binding Problems.Count}">
+                <Border Classes="rule" Margin="0,0,0,8" />
+                <TextBlock Classes="label" Text="FICHIERS ABÎMÉS OU ÉCHOUÉS" />
+                <ItemsControl ItemsSource="{Binding Problems}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CopyProblem">
+                      <StackPanel Margin="0,5" Spacing="1">
+                        <TextBlock FontWeight="SemiBold" TextTrimming="PrefixCharacterEllipsis"><Run Text="{Binding Name}" /></TextBlock>
+                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Reason}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="muted" Text="{Binding MoreProblems}" IsVisible="{Binding MoreProblems, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Résultats : la liste défile seule, les filtres et la copie restent sous la main. -->
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="8,4,28,20" IsVisible="{Binding IsPicking}">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="h1" Text="Fichiers supprimés" />
+        <Button Grid.Column="1" Content="Changer de support" Command="{Binding ChangeSourceCommand}" />
+      </Grid>
+      <ContentControl Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource Trail}" Focusable="False" Margin="0,8,0,10" />
+      <StackPanel Grid.Row="2" Spacing="8">
+        <c:Notice Text="{Binding Error}" />
+        <c:Notice Text="{Binding Message}" State="{x:Static s:Palette.InformationBrush}" />
+      </StackPanel>
+
+      <WrapPanel Grid.Row="3" IsVisible="{Binding CanFilter}" Margin="0,4,0,8">
+        <TextBox Name="SearchBox" Text="{Binding Search}" Watermark="Chercher un nom ou un dossier" Width="250" MaxLength="100" Margin="0,3,14,3" AutomationProperties.Name="Chercher un nom ou un dossier" />
+        <CheckBox IsChecked="{Binding IncludeLost}" Margin="0,3,14,3"><TextBlock Text="Montrer aussi les fichiers perdus" /></CheckBox>
+        <ListBox Classes="chips" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" SelectionMode="AlwaysSelected" AutomationProperties.Name="Genre de fichier">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CategoryChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </WrapPanel>
+
+      <Border Grid.Row="4" Classes="card" Padding="0" ClipToBounds="True">
+        <Panel>
+          <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasRows}">
+            <Grid ColumnDefinitions="*,Auto,Auto" Margin="16,10,14,10">
+              <TextBlock FontWeight="SemiBold" Text="{Binding RowsText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+              <Button Grid.Column="1" Classes.busy="{Binding TickAllCommand.IsRunning}" Content="Tout cocher" Command="{Binding TickAllCommand}" Margin="0,0,8,0"
+                      AutomationProperties.HelpText="Coche tous les fichiers que le filtre affiche" ToolTip.Tip="Coche tous les fichiers que le filtre affiche" />
+              <Button Grid.Column="2" Content="Tout décocher" Command="{Binding UntickAllCommand}" />
+            </Grid>
+            <Border Grid.Row="1" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" ClipToBounds="True">
+              <ListBox Name="FileList" Classes="files" ItemsSource="{Binding Rows}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="Fichiers trouvés" AutomationProperties.HelpText="Espace pour cocher ou décocher">
+                <ListBox.Styles>
+                  <Style Selector="ListBox.files > ListBoxItem" x:DataType="vm:DeletedFileRow">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DeletedFileRow">
+                    <Grid ColumnDefinitions="34,*,82,90,104" IsVisible="{Binding IsLoaded}">
+                      <CheckBox IsChecked="{Binding Ticked, Mode=OneWay}" IsVisible="{Binding CanTick}" IsHitTestVisible="False" Focusable="False" MinWidth="0" AutomationProperties.AccessibilityView="Raw" />
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <!-- Noms du support, affichés par un Run : ils ne passent pas par la traduction. -->
+                        <TextBlock TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding Name}"><Run Text="{Binding Name}" /></TextBlock>
+                        <Panel>
+                          <TextBlock Classes="muted" FontSize="12" TextTrimming="LeadingCharacterEllipsis" ToolTip.Tip="{Binding Folder}" IsVisible="{Binding Folder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><Run Text="{Binding Folder}" /></TextBlock>
+                          <TextBlock Classes="muted" FontSize="12" Text="Dossier d'origine inconnu" IsVisible="{Binding Folder, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                        </Panel>
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding Size}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Date}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      <c:StateBadge Grid.Column="4" State="{Binding ChanceBrush}" Text="{Binding Chance}" HorizontalAlignment="Right" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Border>
+          </Grid>
+
+          <ScrollViewer IsVisible="{Binding !HasRows}">
+            <StackPanel Spacing="10" Margin="28,24" MaxWidth="560" VerticalAlignment="Center">
+              <Border Classes="chip" HorizontalAlignment="Left"><v:IconView Data="{x:Static s:Icons.Recovery}" /></Border>
+              <TextBlock Classes="h2" Text="{Binding EmptyTitle}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding EmptyText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <WrapPanel Margin="0,4,0,0">
+                <Button Classes="primary" Content="Lancer la recherche approfondie" Margin="0,0,10,8" Command="{Binding RetryDeepCommand}" IsVisible="{Binding CanRetryDeep}" />
+                <Button Content="Voir les fichiers perdus" Margin="0,0,10,8" Command="{Binding ShowLostCommand}" IsVisible="{Binding CanShowLost}" />
+                <Button Content="Effacer les filtres" Margin="0,0,10,8" Command="{Binding ClearFiltersCommand}" IsVisible="{Binding CanClearFilters}" />
+              </WrapPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Panel>
+      </Border>
+
+      <Grid Grid.Row="5" ColumnDefinitions="*,Auto" Margin="0,14,0,0" IsVisible="{Binding CanFilter}">
+        <StackPanel VerticalAlignment="Center" Spacing="1">
+          <TextBlock FontWeight="SemiBold" Text="{Binding TicksText}" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="Copiez-les ailleurs que sur ce support. Changer de page efface ces résultats." />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="primary" Margin="16,0,0,0" Command="{Binding CopyCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <v:IconView Data="{x:Static s:Icons.Download}" />
+            <TextBlock Text="Copier vers…" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Grid>
+  </Panel>
+</UserControl>

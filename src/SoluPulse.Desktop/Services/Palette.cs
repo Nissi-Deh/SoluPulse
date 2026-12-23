@@ -28,6 +28,8 @@ public static class Palette
 
     public static IBrush InformationBrush { get; } = new SolidColorBrush(Information).ToImmutable();
 
+    public static IBrush UnknownBrush { get; } = new SolidColorBrush(Unknown).ToImmutable();
+
     public static Color ForSeverity(string? severity) => severity switch
     {
         "critique" => Critique,

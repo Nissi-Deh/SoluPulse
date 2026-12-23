@@ -122,6 +122,9 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
         await RefreshAsync();
     }
 
+    [RelayCommand]
+    private void RecoverFiles(VolumeRow volume) => _main.ShowRecovery(volume.Letter);
+
     private async Task PollTestsAsync()
     {
         try
@@ -337,6 +340,9 @@ public sealed partial class VolumeRow : ObservableObject
     public string Description { get; }
 
     public bool Locked { get; }
+
+    /// <summary>Un volume que Windows ne sait plus lire compte aussi : c'est là qu'on perd le plus de fichiers.</summary>
+    public bool CanRecover => Letter.Length > 0 && !Locked;
 
     public bool IsWindows { get; }
 

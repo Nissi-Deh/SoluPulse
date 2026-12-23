@@ -123,6 +123,13 @@
                                     Command="{Binding $parent[UserControl].((vm:ExternalDisksViewModel)DataContext).AnalyzeCommand}" CommandParameter="{Binding}" IsEnabled="{Binding !Analyzing}" />
                             <c:WorkProgress Width="260" Active="{Binding Analyzing}" Expected="30" />
                           </StackPanel>
+                          <Button IsVisible="{Binding CanRecover}"
+                                  Command="{Binding $parent[UserControl].((vm:ExternalDisksViewModel)DataContext).RecoverFilesCommand}" CommandParameter="{Binding}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <v:IconView Data="{x:Static s:Icons.Recovery}" />
+                              <TextBlock Text="Retrouver des fichiers supprimés" />
+                            </StackPanel>
+                          </Button>
 
                           <Border Background="{DynamicResource CardBackground}" CornerRadius="10" Padding="14,12" IsVisible="{Binding HasReport}">
                             <StackPanel Spacing="10">

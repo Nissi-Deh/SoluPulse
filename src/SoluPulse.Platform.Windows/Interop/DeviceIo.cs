@@ -51,14 +51,19 @@ public sealed record NvmeHealth(
 
 /// <summary>
 /// Requêtes directes aux disques et volumes. Les handles sont ouverts sans droit de lecture ni
-/// d'écriture : ces requêtes ne lisent que des propriétés, jamais les données du disque.
+/// d'écriture : ces requêtes ne lisent que des propriétés, jamais les données du disque. Seule la recherche des
+/// fichiers supprimés passe un handle ouvert en lecture.
 /// </summary>
 internal static unsafe partial class DeviceIo
 {
     private const uint IoctlStorageQueryProperty = 0x002D1400;
     private const uint FsctlIsVolumeDirty = 0x00090078;
+    private const uint IoctlDiskGetLengthInfo = 0x0007405C;
+    private const uint IoctlDiskGetDriveGeometry = 0x00070000;
+    private const uint FsctlAllowExtendedDasdIo = 0x00090083;
     private const uint ShareReadWrite = 3;
     private const uint OpenExisting = 3;
+    private const int StorageDeviceTrimProperty = 8;
     private const int StorageDeviceProtocolSpecificProperty = 50;
     private const int ProtocolTypeNvme = 3;
     private const int NvmeDataTypeLogPage = 2;
@@ -115,6 +120,33 @@ internal static unsafe partial class DeviceIo
             ? (BinaryPrimitives.ReadUInt32LittleEndian(output) & 1) != 0
             : null;
     }
+
+    /// <summary>Windows efface-t-il vraiment les blocs libérés (TRIM) ? C'est le cas des SSD, même quand leur type n'est pas annoncé.</summary>
+    public static bool SupportsTrim(int diskNumber)
+    {
+        using var handle = Open($@"\\.\PhysicalDrive{diskNumber}");
+        var query = new byte[12];
+        BinaryPrimitives.WriteInt32LittleEndian(query, StorageDeviceTrimProperty);
+        var descriptor = new byte[12];
+        return !handle.IsInvalid && Control(handle, IoctlStorageQueryProperty, query, descriptor, out var returned) && returned > 8 && descriptor[8] != 0;
+    }
+
+    /// <summary>Taille d'un volume ouvert en lecture ; <c>null</c> si la question échoue.</summary>
+    public static long? VolumeLength(SafeFileHandle volume)
+    {
+        var output = new byte[8];
+        return Control(volume, IoctlDiskGetLengthInfo, [], output, out _) ? BinaryPrimitives.ReadInt64LittleEndian(output) : null;
+    }
+
+    /// <summary>Taille du secteur logique, dernier champ de DISK_GEOMETRY.</summary>
+    public static int? SectorSize(SafeFileHandle volume)
+    {
+        var output = new byte[24];
+        return Control(volume, IoctlDiskGetDriveGeometry, [], output, out _) ? BinaryPrimitives.ReadInt32LittleEndian(output.AsSpan(20)) : null;
+    }
+
+    /// <summary>Sans cela, le système de fichiers cache les derniers secteurs du volume. Un refus est sans conséquence.</summary>
+    public static void AllowReadToTheEnd(SafeFileHandle volume) => Control(volume, FsctlAllowExtendedDasdIo, [], [], out _);
 
     private static SafeFileHandle Open(string path) => CreateFile(path, 0, ShareReadWrite, 0, OpenExisting, 0, 0);
 

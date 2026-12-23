@@ -46,6 +46,7 @@ public static class Icons
     public static readonly Geometry Download = Parse("M12 4 V14.5 M7.5 10.5 L12 15 L16.5 10.5 M4.5 19.5 H19.5");
     public static readonly Geometry Duration = Parse("M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 M12 7.5 V12 L15 14");
     public static readonly Geometry Undo = Parse("M8.5 5 L4 9.5 L8.5 14 M4 9.5 H14.5 A5 5 0 0 1 14.5 19.5 H10");
+    public static readonly Geometry Recovery = Parse("M13 3.5 H6 V20.5 H10 M13 3.5 L18 8.5 V10 M13 3.5 V8.5 H18 M12 15.5 A3.5 3.5 0 1 0 19 15.5 A3.5 3.5 0 1 0 12 15.5 M18 18 L21 21");
     public static readonly Geometry Lock = Parse("M5.5 11 H18.5 V20 H5.5 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11 M12 14.5 V16.5");
 
     /// <summary>Icône d'un état (couleurs de <see cref="Palette"/>) : une forme différente par gravité.</summary>

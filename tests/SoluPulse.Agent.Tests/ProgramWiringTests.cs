@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using SoluPulse.Agent.Grpc;
+using SoluPulse.Agent.Monitoring;
 using SoluPulse.Agent.Security;
 using SoluPulse.Agent.Tests.Support;
 
@@ -29,6 +30,9 @@ public sealed class ProgramWiringTests
         Assert.Equal([typeof(ErrorLoggingInterceptor), typeof(AccessInterceptor)], interceptors);
         Assert.IsType<CallerAuthenticator>(services.GetRequiredService<ICallerAuthenticator>());
         Assert.True(services.GetRequiredService<IOptions<AgentOptions>>().Value.RequireTrustedClient);
+
+        // La recherche oubliée après un délai, ou à l'arrêt du service, dépend de cette inscription.
+        Assert.Contains(services.GetRequiredService<FileRecoveryService>(), services.GetServices<IHostedService>());
 
         var pipe = services.GetRequiredService<IOptions<NamedPipeTransportOptions>>().Value;
         Assert.Equal(
