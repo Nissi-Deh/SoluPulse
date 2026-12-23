@@ -1,4 +1,5 @@
 using SoluPulse.Core.Corrections;
+using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Platform.Windows.Actions;
 
@@ -109,7 +110,7 @@ public sealed class EmptyRecycleBinAction : SystemActionBase
 
     private static IEnumerable<string> Folders(string sid)
     {
-        if (!StartupInventory.IsUserSid(sid))
+        if (!UserProfiles.IsPerson(sid))
         {
             throw new ActionParameterException("Utilisateur inconnu.");
         }

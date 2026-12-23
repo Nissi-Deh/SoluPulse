@@ -36,7 +36,7 @@ public static class UserFolders
         RegistryKey? key = null;
         try
         {
-            key = StartupInventory.IsUserSid(sid) ? Registry.Users.OpenSubKey($@"{sid}\{UserShellFoldersKey}") : null;
+            key = UserProfiles.IsPerson(sid) ? Registry.Users.OpenSubKey($@"{sid}\{UserShellFoldersKey}") : null;
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException)
         {
@@ -54,7 +54,7 @@ public static class UserFolders
 
     /// <summary>Les dossiers de l'utilisateur qui valide ; vide pour un compte qui n'est pas un utilisateur.</summary>
     public static IReadOnlyList<UserFolder> ForCaller(CallerIdentity caller) =>
-        StartupInventory.IsUserSid(caller.UserSid) && StartupInventory.ProfilePath(caller.UserSid) is { } profile
+        UserProfiles.IsPerson(caller.UserSid) && StartupInventory.ProfilePath(caller.UserSid) is { } profile
             ? List(caller.UserSid, profile)
             : [];
 
@@ -237,7 +237,7 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
 
     private static (UserFolder Folder, string DestinationRoot, string Target) Plan(ActionContext context)
     {
-        if (StartupInventory.ProfilePath(context.Caller.UserSid) is not { } profile || !StartupInventory.IsUserSid(context.Caller.UserSid))
+        if (StartupInventory.ProfilePath(context.Caller.UserSid) is not { } profile || !UserProfiles.IsPerson(context.Caller.UserSid))
         {
             throw new ActionParameterException("Utilisateur inconnu.");
         }
@@ -429,7 +429,7 @@ public sealed class DeleteLargeFilesAction : SystemActionBase, IActionParameterC
 
     private static IEnumerable<(string Id, FileInfo File, string Folder)> Candidates(CallerIdentity caller)
     {
-        if (!StartupInventory.IsUserSid(caller.UserSid))
+        if (!UserProfiles.IsPerson(caller.UserSid))
         {
             throw new ActionParameterException("Utilisateur inconnu.");
         }
@@ -507,7 +507,7 @@ public sealed class CleanDeveloperCachesAction : SystemActionBase, IApplicableAc
 
     private static List<(string Tool, string Path)> Folders(CallerIdentity caller)
     {
-        if (!StartupInventory.IsUserSid(caller.UserSid) || StartupInventory.ProfilePath(caller.UserSid) is not { } profile)
+        if (!UserProfiles.IsPerson(caller.UserSid) || StartupInventory.ProfilePath(caller.UserSid) is not { } profile)
         {
             throw new ActionParameterException("Utilisateur inconnu.");
         }

@@ -33,7 +33,7 @@ internal sealed partial class CallerAuthenticator(IOptions<AgentOptions> options
 
         var identity = PipeCaller.Identify(pipe);
         var caller = identity is null ? null : new CallerIdentity(identity.User.Value, identity.UserName, identity.Administrator);
-        if (caller is null || !caller.UserSid.StartsWith("S-1-5-21-", StringComparison.Ordinal) || identity?.Interactive != true)
+        if (caller is null || !UserProfiles.IsPerson(caller.UserSid) || identity?.Interactive != true)
         {
             logger.LogWarning("Appel refusé : appelant non interactif ou inconnu ({Caller}).", caller?.UserName);
             throw new RpcException(new Status(StatusCode.PermissionDenied, "Le service SoluPulse a refusé l'accès à cette application."));
