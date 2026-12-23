@@ -22,6 +22,30 @@ public sealed class StorageHealthCollector(TimeProvider timeProvider) : ICollect
 
     public TimeSpan Interval => TimeSpan.FromHours(6);
 
+    /// <summary>
+    /// Le nom de mesure d'un disque SMART : son modèle. S'il est introuvable, un nom neutre et numéroté
+    /// (« disque inconnu », « disque inconnu 2 ») : l'identifiant de Windows contient parfois le numéro de
+    /// série, et les noms de mesure sont gardés 2 ans.
+    /// </summary>
+    /// <param name="unknown">Disques sans modèle déjà rencontrés pendant ce relevé, complétée au besoin.</param>
+    internal static string SmartMetric(string instanceName, IReadOnlyDictionary<string, string> models, List<string> unknown)
+    {
+        var pnp = instanceName.EndsWith("_0", StringComparison.Ordinal) ? instanceName[..^2] : instanceName;
+        if (models.TryGetValue(pnp, out var model) && model.Length > 0)
+        {
+            return MetricName.Segment(model);
+        }
+
+        var index = unknown.FindIndex(u => string.Equals(u, pnp, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            index = unknown.Count;
+            unknown.Add(pnp);
+        }
+
+        return MetricName.Segment(index == 0 ? "disque inconnu" : string.Create(CultureInfo.InvariantCulture, $"disque inconnu {index + 1}"));
+    }
+
     public Task<CollectorResult> CollectAsync(CancellationToken cancellationToken)
     {
         var result = new CollectorResultBuilder(Name, timeProvider);
@@ -110,15 +134,12 @@ public sealed class StorageHealthCollector(TimeProvider timeProvider) : ICollect
             }
         });
 
-        string MetricFor(string instanceName)
-        {
-            var pnp = instanceName.EndsWith("_0", StringComparison.Ordinal) ? instanceName[..^2] : instanceName;
-            return MetricName.Segment(models.TryGetValue(pnp, out var model) && model.Length > 0 ? model : pnp);
-        }
+        var unknown = new List<string>();
+        string MetricFor(string instanceName) => SmartMetric(instanceName, models, unknown);
 
         result.Try("smart.prediction", () =>
         {
-            foreach (var status in Wmi.Query(WmiScope, "SELECT InstanceName, PredictFailure FROM MSStorageDriver_FailurePredictStatus"))
+            foreach (var status in Wmi.Query(WmiScope, "SELECT InstanceName, PredictFailure FROM MSStorageDriver_FailurePredictStatus").OrderBy(s => Wmi.Get<string>(s, "InstanceName"), StringComparer.OrdinalIgnoreCase))
             {
                 var metric = MetricFor(Wmi.Get<string>(status, "InstanceName") ?? "");
                 result.Add($"disque_physique.{metric}.prediction_panne", Wmi.Get<bool>(status, "PredictFailure") ? 1 : 0, "");
@@ -131,7 +152,7 @@ public sealed class StorageHealthCollector(TimeProvider timeProvider) : ICollect
 
         result.Try("smart.attributs", () =>
         {
-            foreach (var data in Wmi.Query(WmiScope, "SELECT InstanceName, VendorSpecific FROM MSStorageDriver_FailurePredictData"))
+            foreach (var data in Wmi.Query(WmiScope, "SELECT InstanceName, VendorSpecific FROM MSStorageDriver_FailurePredictData").OrderBy(d => Wmi.Get<string>(d, "InstanceName"), StringComparer.OrdinalIgnoreCase))
             {
                 var metric = MetricFor(Wmi.Get<string>(data, "InstanceName") ?? "");
                 if (data["VendorSpecific"] is not byte[] raw)
