@@ -31,12 +31,12 @@ public sealed partial class LanDeviceItem(LanDevice device) : ObservableObject
 }
 
 /// <summary>
-/// Page « Réseau » : test de débit avec son historique, réseaux Wi-Fi alentour et conseil de canal,
+/// Page « Internet et Wi-Fi » : test de débit avec son historique, réseaux Wi-Fi alentour et conseil de canal,
 /// appareils connectés au réseau local avec les nouveaux mis en avant.
 /// </summary>
 public sealed partial class NetworkViewModel(AgentClient client) : PageViewModel
 {
-    public override string Title => "Réseau";
+    public override string Title => "Internet et Wi-Fi";
 
     public ObservableCollection<SpeedHistoryItem> SpeedHistory { get; } = [];
 

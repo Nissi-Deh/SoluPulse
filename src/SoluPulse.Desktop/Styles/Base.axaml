@@ -1,7 +1,8 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:SoluPulse.Desktop.Controls"
-        xmlns:v="using:SoluPulse.Desktop.Views">
+        xmlns:v="using:SoluPulse.Desktop.Views"
+        xmlns:vm="using:SoluPulse.Desktop.ViewModels">
   <!-- Textes -->
   <Style Selector="Window">
     <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
@@ -36,6 +37,9 @@
     <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
   </Style>
   <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
+  </Style>
+  <Style Selector="v|IconView.muted">
     <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
   </Style>
   <Style Selector="TextBlock.error">
@@ -145,25 +149,53 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="ItemContainerTheme" Value="{StaticResource NavItem}" />
   </Style>
-  <!-- Quatre groupes séparés par un espace : votre PC, son suivi, les outils, le système (ordre de MainViewModel.Navigation). -->
-  <Style Selector="ListBox.nav ListBoxItem:nth-child(4), ListBox.nav ListBoxItem:nth-child(6), ListBox.nav ListBoxItem:nth-child(10)">
-    <Setter Property="Margin" Value="0,15,0,1" />
+  <!-- Un lecteur d'écran annonce le nom de l'entrée, puis ce qu'on peut y faire. -->
+  <Style Selector="ListBox.nav > ListBoxItem" x:DataType="vm:NavigationItem">
+    <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+    <Setter Property="AutomationProperties.HelpText" Value="{Binding Help}" />
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem /template/ Panel#Body">
+    <Setter Property="Height" Value="40" />
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem /template/ TextBlock#Group">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="LetterSpacing" Value="0.6" />
+    <Setter Property="Foreground" Value="#8AEBDF" />
+    <Setter Property="Margin" Value="14,13,0,3" />
+  </Style>
+  <Style Selector="TextBlock.navhelp">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource SidebarHelp}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="ListBox.nav ListBoxItem:selected TextBlock.navhelp">
+    <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
   </Style>
 
   <!-- Grilles et listes qui se resserrent avec la page (fenêtre minimale : 860 x 580). -->
   <Style Selector="UniformGrid.quad"><Setter Property="Columns" Value="4" /></Style>
+  <Style Selector="UniformGrid.trio"><Setter Property="Columns" Value="3" /></Style>
   <Style Selector="ListBox.master"><Setter Property="Width" Value="344" /></Style>
   <Style Selector="Border.card.detail"><Setter Property="Padding" Value="26,24" /></Style>
   <ContainerQuery Name="page" Query="max-width:720">
     <Style Selector="UniformGrid.quad"><Setter Property="Columns" Value="2" /></Style>
+    <Style Selector="UniformGrid.trio"><Setter Property="Columns" Value="2" /></Style>
     <Style Selector="ListBox.master"><Setter Property="Width" Value="236" /></Style>
     <Style Selector="Border.card.detail"><Setter Property="Padding" Value="18,16" /></Style>
   </ContainerQuery>
-  <ContainerQuery Name="navigation" Query="max-height:520">
-    <Style Selector="ListBox.nav ListBoxItem"><Setter Property="Height" Value="31" /></Style>
-    <Style Selector="ListBox.nav ListBoxItem:nth-child(4), ListBox.nav ListBoxItem:nth-child(6), ListBox.nav ListBoxItem:nth-child(10)">
-      <Setter Property="Margin" Value="0,7,0,1" />
-    </Style>
+  <!-- Menu : plus aéré dans une grande fenêtre ; dans une petite, l'aide passe en infobulle pour que tout tienne. -->
+  <ContainerQuery Name="navigation" Query="min-height:660">
+    <Style Selector="ListBox.nav > ListBoxItem /template/ Panel#Body"><Setter Property="Height" Value="45" /></Style>
+    <Style Selector="ListBox.nav > ListBoxItem /template/ TextBlock#Group"><Setter Property="Margin" Value="14,20,0,5" /></Style>
+  </ContainerQuery>
+  <ContainerQuery Name="navigation" Query="max-height:545">
+    <Style Selector="ListBox.nav > ListBoxItem" x:DataType="vm:NavigationItem"><Setter Property="ToolTip.Tip" Value="{Binding Help}" /></Style>
+    <Style Selector="ListBox.nav > ListBoxItem /template/ Panel#Body"><Setter Property="Height" Value="28" /></Style>
+    <Style Selector="ListBox.nav > ListBoxItem /template/ TextBlock#Group"><Setter Property="Margin" Value="14,7,0,1" /></Style>
+    <Style Selector="TextBlock.navhelp"><Setter Property="IsVisible" Value="False" /></Style>
   </ContainerQuery>
 
   <Style Selector="Border.count">

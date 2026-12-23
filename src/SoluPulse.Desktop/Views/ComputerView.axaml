@@ -11,7 +11,7 @@
       <StackPanel Spacing="8">
         <TextBlock Classes="h1" Text="Mon PC" />
         <TextBlock Classes="lead"
-                   Text="Tous les composants détectés et leurs mesures en direct. Ces informations restent sur votre PC." />
+                   Text="De quoi votre PC est fait, s'il chauffe, s'il s'use et ce qui prend de la place. Ces informations restent sur votre PC." />
         <c:Notice Text="{Binding Error}" />
       </StackPanel>
       <Button Grid.Column="1" VerticalAlignment="Top" Margin="16,4,0,0" Classes.busy="{Binding Busy}" Command="{Binding ReloadCommand}" IsEnabled="{Binding !Busy}">
@@ -22,12 +22,12 @@
       </Button>
     </Grid>
 
-    <ScrollViewer>
+    <ScrollViewer Name="Scroller">
       <StackPanel Spacing="14" Margin="{StaticResource PageInset}">
         <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Empty}"
                    Text="L'inventaire n'est pas encore prêt : il est relevé dans la minute qui suit le démarrage du service." />
 
-        <ItemsControl ItemsSource="{Binding Cards}">
+        <ItemsControl Name="CardList" ItemsSource="{Binding Cards}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ComponentCard">
               <Border Classes="card" Margin="0,0,0,14">
@@ -54,6 +54,18 @@
                   </ItemsControl>
 
                   <c:Notice Text="{Binding Hint}" State="{Binding HintBrush}" />
+
+                  <ItemsControl ItemsSource="{Binding Actions}" IsVisible="{Binding HasActions}" Margin="0,0,0,-8">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CardAction">
+                        <Button Content="{Binding Label}" Margin="0,0,8,8"
+                                Command="{Binding $parent[UserControl].((vm:ComputerViewModel)DataContext).RunCardActionCommand}" CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
 
                   <ItemsControl ItemsSource="{Binding Details}" IsVisible="{Binding HasDetails}">
                     <ItemsControl.ItemTemplate>

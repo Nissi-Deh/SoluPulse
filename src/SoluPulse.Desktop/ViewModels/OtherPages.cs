@@ -37,7 +37,7 @@ public sealed partial class HistoryViewModel(AgentClient client) : PageViewModel
         ["systeme.duree_demarrage_s"] = "Durée du démarrage",
     };
 
-    public override string Title => "Historique";
+    public override string Title => "Évolution des mesures";
 
     public ObservableCollection<MetricChoice> Metrics { get; } = [];
 
@@ -172,7 +172,7 @@ public sealed partial class JournalViewModel(AgentClient client) : PageViewModel
     });
 }
 
-/// <summary>Inventaire système : programmes au démarrage, services, processus, mises à jour… Le matériel est sur « Mon PC ».</summary>
+/// <summary>Détails de Windows : programmes au démarrage, services, processus, mises à jour… Le matériel est sur « Mon PC ».</summary>
 public sealed partial class InventoryViewModel(AgentClient client) : PageViewModel
 {
     private static readonly Dictionary<string, string> Titles = new(StringComparer.Ordinal)
@@ -187,6 +187,7 @@ public sealed partial class InventoryViewModel(AgentClient client) : PageViewMod
         ["cartes_reseau"] = "Cartes réseau actives",
         ["disques"] = "Disques",
         ["volumes"] = "Volumes",
+        ["occupation_disque"] = "Ce qui occupe le disque",
         ["batterie"] = "Batterie",
         ["onduleur"] = "Onduleur",
         ["protection"] = "Protection, sauvegardes et fins de support",
@@ -201,9 +202,12 @@ public sealed partial class InventoryViewModel(AgentClient client) : PageViewMod
     // Affichés sous forme de fiches sur la page « Mon PC ».
     private static readonly HashSet<string> ShownOnComputerPage = new(StringComparer.Ordinal) { "materiel", "securite", "capteurs", "applications" };
 
-    public override string Title => "Inventaire système";
+    public override string Title => "Détails de Windows";
 
     public ObservableCollection<InventoryEntry> Items { get; } = [];
+
+    [ObservableProperty]
+    private bool _isEmpty;
 
     public override Task RefreshAsync() => RunAsync(async () =>
     {
@@ -226,6 +230,8 @@ public sealed partial class InventoryViewModel(AgentClient client) : PageViewMod
 
             Items.Add(new InventoryEntry(Titles.GetValueOrDefault(item.Kind, item.Kind), $"Relevé {Format.Ago(item.At)}", text));
         }
+
+        IsEmpty = Items.Count == 0;
     });
 }
 

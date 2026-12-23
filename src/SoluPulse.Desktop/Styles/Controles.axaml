@@ -2,7 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:c="using:SoluPulse.Desktop.Controls"
                     xmlns:v="using:SoluPulse.Desktop.Views"
-                    xmlns:s="using:SoluPulse.Desktop.Services">
+                    xmlns:s="using:SoluPulse.Desktop.Services"
+                    xmlns:vm="using:SoluPulse.Desktop.ViewModels">
   <!--
     Modèles des contrôles. Les états (survol, appui, désactivé, occupé) sont définis ici ;
     leurs transitions sont dans Mouvement.axaml, pour pouvoir toutes les retirer d'un coup.
@@ -199,30 +200,34 @@
     <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.55" /></Style>
   </ControlTheme>
 
-  <!-- Élément de la navigation : transparent, c'est SlidingIndicator qui dessine la languette derrière. -->
-  <ControlTheme x:Key="NavItem" TargetType="ListBoxItem">
+  <!--
+    Entrée du menu : transparente, c'est SlidingIndicator qui dessine la languette derrière « Body ».
+    Le nom de la famille est au-dessus de sa première entrée ; il ne réagit pas à la souris.
+  -->
+  <ControlTheme x:Key="NavItem" TargetType="ListBoxItem" x:DataType="vm:NavigationItem">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource SidebarText}" />
     <Setter Property="Padding" Value="14,0" />
     <Setter Property="ClipToBounds" Value="False" />
-    <Setter Property="Height" Value="38" />
-    <Setter Property="Margin" Value="0,1" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="Template">
       <ControlTemplate>
-        <Panel Background="Transparent">
-          <Border Name="Veil" Background="#1FFFFFFF" CornerRadius="12" Margin="0,1,12,1" Opacity="0" />
-          <ContentPresenter Name="PART_ContentPresenter"
-                            Content="{TemplateBinding Content}"
-                            ContentTemplate="{TemplateBinding ContentTemplate}"
-                            Foreground="{TemplateBinding Foreground}"
-                            Padding="{TemplateBinding Padding}"
-                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
-                            RenderTransform="none" />
-          <Border Name="Focus" BorderBrush="{DynamicResource SidebarFocus}" BorderThickness="2" CornerRadius="12" Margin="1,1,11,1" Opacity="0" IsHitTestVisible="False" />
-        </Panel>
+        <StackPanel>
+          <TextBlock Name="Group" Text="{Binding Group}" IsVisible="{Binding HasGroup}" IsHitTestVisible="False" />
+          <Panel Name="Body" Background="Transparent">
+            <Border Name="Veil" Background="#1FFFFFFF" CornerRadius="12" Margin="0,1,12,1" Opacity="0" />
+            <ContentPresenter Name="PART_ContentPresenter"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              Foreground="{TemplateBinding Foreground}"
+                              Padding="{TemplateBinding Padding}"
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RenderTransform="none" />
+            <Border Name="Focus" BorderBrush="{DynamicResource SidebarFocus}" BorderThickness="2" CornerRadius="12" Margin="1,1,11,1" Opacity="0" IsHitTestVisible="False" />
+          </Panel>
+        </StackPanel>
       </ControlTemplate>
     </Setter>
     <Style Selector="^:pointerover">
@@ -239,6 +244,18 @@
     <Style Selector="^:pressed /template/ Border#Veil"><Setter Property="Opacity" Value="0.6" /></Style>
     <Style Selector="^:focus-visible /template/ Border#Focus"><Setter Property="Opacity" Value="1" /></Style>
     <Style Selector="^:selected /template/ Border#Focus"><Setter Property="BorderBrush" Value="{DynamicResource FocusRing}" /></Style>
+  </ControlTheme>
+
+  <!-- Raccourci : un bouton de la taille d'une fiche, avec un titre et une ligne d'aide. -->
+  <ControlTheme x:Key="TileButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusTile}" />
+    <Setter Property="Padding" Value="14,12" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </ControlTheme>
 
   <!-- Avancement : une barre quand il est connu, le tracé de pouls quand on ne fait qu'attendre. -->

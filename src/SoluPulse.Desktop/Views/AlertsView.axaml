@@ -8,16 +8,19 @@
              x:DataType="vm:AlertsViewModel">
   <DockPanel>
     <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="8,4,28,16">
-      <TextBlock Classes="h1" Text="Alertes" />
+      <TextBlock Classes="h1" Text="Problèmes à régler" />
       <TextBlock Classes="lead"
-                 Text="Les problèmes détectés sur votre PC, expliqués simplement, avec les corrections proposées." />
+                 Text="Chaque alerte de SoluPulse, expliquée simplement, avec les corrections proposées. Rien n'est modifié sans votre accord." />
       <CheckBox Content="Afficher aussi les alertes résolues" IsChecked="{Binding ShowResolved}" />
       <c:Notice Text="{Binding Error}" />
       <Border Classes="card" IsVisible="{Binding IsEmpty}">
-        <StackPanel Orientation="Horizontal" Spacing="14">
-          <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Check}" /></Border>
-          <TextBlock Text="Aucune alerte." VerticalAlignment="Center" />
-        </StackPanel>
+        <Grid ColumnDefinitions="Auto,*">
+          <Border Classes="chip" VerticalAlignment="Top"><v:IconView Data="{x:Static s:Icons.Check}" /></Border>
+          <StackPanel Grid.Column="1" Margin="14,0,0,0" Spacing="3" VerticalAlignment="Center">
+            <TextBlock Text="Aucun problème trouvé." FontWeight="SemiBold" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="SoluPulse continue de surveiller et vous préviendra. Pour tout revérifier maintenant, cliquez sur « Diagnostic complet », en bas du menu : moins de 2 minutes." />
+          </StackPanel>
+        </Grid>
       </Border>
     </StackPanel>
 

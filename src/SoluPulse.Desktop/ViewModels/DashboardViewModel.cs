@@ -7,10 +7,24 @@ using SoluPulse.Desktop.Services;
 
 namespace SoluPulse.Desktop.ViewModels;
 
-/// <summary>Tableau de bord : score de santé, quatre domaines, valeurs en direct, alertes actives (EF-IHM-01).</summary>
+/// <summary>Raccourci de l'accueil vers une tâche courante.</summary>
+public sealed record Shortcut(string Title, string Help, Geometry Icon, IRelayCommand Command);
+
+/// <summary>Accueil : score de santé, raccourcis, quatre domaines, valeurs en direct, alertes actives (EF-IHM-01).</summary>
 public sealed partial class DashboardViewModel(AgentClient client, MainViewModel main) : PageViewModel
 {
-    public override string Title => "Tableau de bord";
+    public override string Title => "Accueil";
+
+    /// <summary>Les tâches les plus demandées ; chacune ouvre directement la page qui la fait.</summary>
+    public IReadOnlyList<Shortcut> Shortcuts { get; } =
+    [
+        new("Tester ma connexion", "Débit Internet, en 20 secondes environ", Icons.Speed, new RelayCommand(() => main.Navigate(main.Network))),
+        new("Libérer de l'espace", "Voir ce qui prend de la place, puis nettoyer", Icons.Volumes, new RelayCommand(main.ShowDiskSpace)),
+        new("Vérifier un disque ou une clé", "Santé, tests, réparation", Icons.Disk, new RelayCommand(() => main.Navigate(main.ExternalDisks))),
+        new("Mettre à jour mes logiciels", "Et retirer ceux qui ne servent plus", Icons.Download, new RelayCommand(() => main.Navigate(main.Apps))),
+        new("Tester l'écran, le clavier, le son", "Avant un achat ou après une réparation", Icons.Tests, new RelayCommand(() => main.Navigate(main.DeviceTests))),
+        new("Revenir en arrière", "Après une installation qui a mal tourné", Icons.Snapshot, new RelayCommand(() => main.Navigate(main.Snapshots))),
+    ];
 
     public ObservableCollection<DomainItem> Domains { get; } = [];
 

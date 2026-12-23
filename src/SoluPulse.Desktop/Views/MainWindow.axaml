@@ -28,9 +28,9 @@
   </Window.DataTemplates>
 
   <!-- La coque sombre porte la navigation ; la page est une feuille claire posée dessus, à laquelle l'onglet choisi se soude. -->
-  <Grid ColumnDefinitions="248,*" Margin="{Binding $parent[Window].OffScreenMargin}">
-    <DockPanel Margin="14,24,0,20">
-      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="8,0,0,22">
+  <Grid ColumnDefinitions="264,*" Margin="{Binding $parent[Window].OffScreenMargin}">
+    <DockPanel Margin="14,20,0,16">
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="8,0,0,10">
         <Image Source="avares://SoluPulse.Desktop/Assets/solupulse.png" Width="42" Height="42" RenderOptions.BitmapInterpolationMode="HighQuality" />
         <StackPanel VerticalAlignment="Center" Spacing="1">
           <TextBlock Classes="figure" Text="SoluPulse" FontSize="22" Foreground="White" />
@@ -38,7 +38,7 @@
         </StackPanel>
       </StackPanel>
 
-      <StackPanel DockPanel.Dock="Bottom" Spacing="12" Margin="0,12,14,0">
+      <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,8,14,0">
         <Button Classes="onhero" HorizontalAlignment="Stretch" Padding="12,10" Command="{Binding RunDiagnosticCommand}">
           <Classes.busy>
             <MultiBinding Converter="{x:Static BoolConverters.Or}">
@@ -61,10 +61,10 @@
 
       <Panel Container.Name="navigation" Container.Sizing="Height">
         <c:SlidingIndicator Target="{Binding #NavigationList}" Fill="{DynamicResource PageBackground}" VerticalAlignment="Top" />
-        <ListBox Name="NavigationList" Classes="nav" ItemsSource="{Binding Navigation}" SelectedItem="{Binding SelectedNavigation}"
+        <ListBox Name="NavigationList" Classes="nav" AutomationProperties.Name="Menu" ItemsSource="{Binding Navigation}" SelectedItem="{Binding SelectedNavigation}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Hidden">
           <ListBox.DataTemplates>
-            <!-- Nombre d'alertes actives, à côté de « Alertes » seulement. -->
+            <!-- Nombre d'alertes actives, à côté de « Problèmes à régler » seulement. -->
             <DataTemplate DataType="vm:AlertsViewModel">
               <Border Classes="count" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).Dashboard.HasAlerts}">
                 <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).Dashboard.ActiveAlerts.Count}" />
@@ -76,7 +76,10 @@
             <DataTemplate x:DataType="vm:NavigationItem">
               <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
                 <v:IconView Data="{Binding Icon}" Width="19" Height="19" />
-                <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}" />
+                  <TextBlock Classes="navhelp" Text="{Binding Help}" />
+                </StackPanel>
                 <ContentControl Grid.Column="2" Content="{Binding Page}" Focusable="False" VerticalAlignment="Center" />
               </Grid>
             </DataTemplate>

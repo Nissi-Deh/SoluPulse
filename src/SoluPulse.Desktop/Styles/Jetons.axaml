@@ -62,7 +62,8 @@
         <GradientStop Offset="0.55" Color="#0B3049" />
         <GradientStop Offset="1" Color="#10234A" />
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="SidebarText" Color="#C9DCE1" />
+      <SolidColorBrush x:Key="SidebarText" Color="#E3EEF0" />
+      <SolidColorBrush x:Key="SidebarHelp" Color="#AFC8CE" />
       <SolidColorBrush x:Key="SidebarSelectedText" Color="#0B2430" />
 
       <SolidColorBrush x:Key="BannerBackground" Color="#FBE9E7" />
@@ -137,7 +138,8 @@
         <GradientStop Offset="0.55" Color="#081F2E" />
         <GradientStop Offset="1" Color="#0A162C" />
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="SidebarText" Color="#B9CDD3" />
+      <SolidColorBrush x:Key="SidebarText" Color="#D3E2E6" />
+      <SolidColorBrush x:Key="SidebarHelp" Color="#9DB6BD" />
       <SolidColorBrush x:Key="SidebarSelectedText" Color="#8AEBDF" />
 
       <SolidColorBrush x:Key="BannerBackground" Color="#472120" />

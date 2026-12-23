@@ -6,12 +6,12 @@ using SoluPulse.Desktop.Services;
 namespace SoluPulse.Desktop.ViewModels;
 
 /// <summary>
-/// Page « Tests du matériel » : écran (pixels morts), clavier, haut-parleurs gauche et droite, micro,
+/// Page « Tester le matériel » : écran (pixels morts), clavier, haut-parleurs gauche et droite, micro,
 /// caméra et vitesse du disque. Rien n'est envoyé ni enregistré : le son du micro est analysé en mémoire.
 /// </summary>
 public sealed partial class DeviceTestsViewModel(AgentClient client) : PageViewModel
 {
-    public override string Title => "Tests du matériel";
+    public override string Title => "Tester le matériel";
 
     [ObservableProperty]
     private string _speakerResult = "";

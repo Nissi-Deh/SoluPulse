@@ -8,9 +8,9 @@
              x:DataType="vm:SnapshotsViewModel">
   <ScrollViewer>
     <StackPanel Spacing="14" Margin="{StaticResource PageInset}">
-      <TextBlock Classes="h1" Text="Captures du système" />
+      <TextBlock Classes="h1" Text="Revenir en arrière" />
       <TextBlock Classes="lead" Margin="0,-6,0,2"
-                 Text="Une capture enregistre l'état de Windows : pilotes, logiciels, réglages et registre. Si un problème apparaît après une installation ou une mise à jour, vous pouvez revenir à une capture précédente. Vos documents, photos et fichiers personnels ne sont jamais touchés." />
+                 Text="Un problème après une installation ou une mise à jour ? Remettez Windows dans l'état d'une capture précédente : pilotes, logiciels et réglages. Vos documents, photos et fichiers personnels ne sont jamais touchés." />
 
       <Border Classes="card" IsVisible="{Binding ProtectionOff}">
         <StackPanel Spacing="10">
@@ -65,7 +65,7 @@
         </StackPanel>
       </Border>
       <c:Notice Text="{Binding Error}" />
-      <TextBlock Classes="muted" Text="Aucune capture pour le moment." IsVisible="{Binding IsEmpty}" />
+      <TextBlock Classes="muted" Text="Aucune capture pour le moment. Cliquez sur « Capturer maintenant » pour créer la première." TextWrapping="Wrap" IsVisible="{Binding IsEmpty}" />
 
       <ItemsControl ItemsSource="{Binding Items}">
         <ItemsControl.ItemTemplate>
