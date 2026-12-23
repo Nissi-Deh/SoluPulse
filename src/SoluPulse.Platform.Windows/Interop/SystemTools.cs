@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Management;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SoluPulse.Platform.Windows.Interop;
 
@@ -14,7 +15,7 @@ public sealed record ToolResult(int ExitCode, string Output, bool TimedOut)
 /// Lance un outil Windows de System32 avec des arguments fixes passés un par un (cahier des charges
 /// §6.1) : aucun interpréteur de commandes, aucune chaîne construite à partir d'une saisie libre.
 /// </summary>
-public static class SystemTools
+public static partial class SystemTools
 {
     private static readonly HashSet<string> AllowedTools = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -29,7 +30,11 @@ public static class SystemTools
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
     }
 
-    public static async Task<ToolResult> RunAsync(string tool, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
+    public static Task<ToolResult> RunAsync(string tool, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken) =>
+        RunAsync(tool, arguments, timeout, null, cancellationToken);
+
+    /// <param name="progress">Reçoit le pourcentage que l'outil écrit pendant son travail (DISM, SFC, CHKDSK).</param>
+    public static async Task<ToolResult> RunAsync(string tool, IReadOnlyList<string> arguments, TimeSpan timeout, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         if (!AllowedTools.Contains(tool))
         {
@@ -51,19 +56,19 @@ public static class SystemTools
             startInfo.ArgumentList.Add(argument);
         }
 
-        return await RunAsync(startInfo, timeout, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(startInfo, timeout, cancellationToken, progress: progress).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Attend la fin du programme. S'il dépasse le délai ou si l'appelant annule, il est arrêté et sa fin est
     /// attendue : l'appelant peut alors remettre le PC en état sans qu'un outil y travaille encore.
     /// </summary>
-    internal static async Task<ToolResult> RunAsync(ProcessStartInfo startInfo, TimeSpan timeout, CancellationToken cancellationToken, Action<int>? started = null)
+    internal static async Task<ToolResult> RunAsync(ProcessStartInfo startInfo, TimeSpan timeout, CancellationToken cancellationToken, Action<int>? started = null, IProgress<double>? progress = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Impossible de lancer {Path.GetFileName(startInfo.FileName)}.");
         started?.Invoke(process.Id);
-        var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var output = ReadAsync(process.StandardOutput, progress);
         var error = process.StandardError.ReadToEndAsync(CancellationToken.None);
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(timeout);
@@ -82,6 +87,46 @@ public static class SystemTools
         var text = (await output.ConfigureAwait(false)) + (await error.ConfigureAwait(false));
         return new ToolResult(process.ExitCode, text.Replace("\0", string.Empty, StringComparison.Ordinal).Trim(), TimedOut: false);
     }
+
+    /// <summary>Lit la sortie au fil de l'eau : le pourcentage y est réécrit sans retour à la ligne.</summary>
+    private static async Task<string> ReadAsync(StreamReader reader, IProgress<double>? progress)
+    {
+        var text = new StringBuilder();
+        var buffer = new char[1024];
+        int read;
+        while ((read = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        {
+            text.Append(buffer, 0, read);
+            if (progress is not null && Percent(Tail(text)) is { } percent)
+            {
+                progress.Report(percent);
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Les derniers caractères, sans le nombre que la coupure aurait raccourci : « 62.3% » ne devient pas « 2.3% ».</summary>
+    internal static string Tail(StringBuilder text)
+    {
+        const int length = 512;
+        return text.Length <= length ? text.ToString() : text.ToString(text.Length - length, length).TrimStart("0123456789.,\0".ToCharArray());
+    }
+
+    /// <summary>
+    /// Le dernier pourcentage écrit : « [==== 62.3% ] » pour DISM, « 35 % terminé » pour SFC (en UTF-16, d'où les
+    /// zéros à retirer), « étape : 21 % ; total : 12 % » pour CHKDSK, dont le dernier est le total.
+    /// </summary>
+    internal static double? Percent(string text)
+    {
+        var last = PercentPattern().Matches(text.Replace("\0", string.Empty, StringComparison.Ordinal)).LastOrDefault();
+        return last is not null && double.TryParse(last.Groups[1].Value.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) && value <= 100
+            ? value
+            : null;
+    }
+
+    [GeneratedRegex(@"(?<![\d.,])(\d{1,3}(?:[.,]\d+)?)\s?%", RegexOptions.CultureInvariant)]
+    private static partial Regex PercentPattern();
 
     private static async Task StopAsync(Process process)
     {

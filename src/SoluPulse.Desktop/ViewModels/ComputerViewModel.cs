@@ -463,7 +463,7 @@ internal static class ComponentCards
                 module.Str("type"),
                 module.Num("frequenceMhz") is { } mhz and > 0 ? $"{Number(mhz)} MHz" : null,
                 module.Str("fabricant"),
-                module.Str("reference")) ?? "—"));
+                module.Str("reference")) ?? "non indiqué"));
         }
 
         if (slots is { } slotCount && slotCount > modules.Count && modules.Count > 0)
@@ -696,7 +696,7 @@ internal static class ComponentCards
         {
             var state = adapter.Str("etat");
             card.Details.Add(new DetailRow(adapter.Str("nom") ?? "Carte réseau",
-                Join(state, adapter.Num("vitesseMbps") is { } speed and > 0 ? $"{Number(speed)} Mbit/s" : null) ?? "—",
+                Join(state, adapter.Num("vitesseMbps") is { } speed and > 0 ? $"{Number(speed)} Mbit/s" : null) ?? "inconnu",
                 state == "connectée" ? Palette.Ok : Palette.Unknown));
         }
 

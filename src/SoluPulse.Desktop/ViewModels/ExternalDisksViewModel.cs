@@ -98,12 +98,18 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
 
     /// <summary>Ouvre la fiche de la réparation, avec le disque ou le Windows déjà choisi.</summary>
     [RelayCommand]
-    private Task RepairAsync(RepairButton repair) => RunAsync(async () =>
+    private async Task RepairAsync(RepairButton repair)
     {
-        var actions = await _client.Api.ListActionsAsync(AgentClient.Empty);
-        if (actions.Actions.FirstOrDefault(a => a.Id == repair.ActionId) is not { } action)
+        ActionInfo? action = null;
+        await RunAsync(async () =>
         {
-            throw new InvalidOperationException("Cette version du service ne connaît pas cette réparation.");
+            var actions = await _client.Api.ListActionsAsync(AgentClient.Empty);
+            action = actions.Actions.FirstOrDefault(a => a.Id == repair.ActionId)
+                ?? throw new InvalidOperationException("Cette version du service ne connaît pas cette réparation.");
+        });
+        if (action is null)
+        {
+            return;
         }
 
         var presets = new Dictionary<string, string>();
@@ -114,7 +120,7 @@ public sealed partial class ExternalDisksViewModel : PageViewModel
 
         await _main.OpenCorrectionAsync(null, new ActionItem(action), presets);
         await RefreshAsync();
-    });
+    }
 
     private async Task PollTestsAsync()
     {
@@ -261,6 +267,7 @@ public sealed partial class DiskCard : ObservableObject
 
     public void Apply(DiskTestInfo? test)
     {
+        TestProgress = (test?.Progress ?? 0) * 100; // Avant TestRunning : un nouveau test ne part pas du pourcentage du précédent.
         TestRunning = test?.State == DiskTestState.EnCours;
         if (test is null)
         {
@@ -270,8 +277,7 @@ public sealed partial class DiskCard : ObservableObject
 
         var label = Tests.FirstOrDefault(t => t.Kind == test.Kind)?.Label ?? "Test";
         TestTitle = label + (test.Volume.Length > 0 ? $" ({test.Volume})" : "");
-        TestProgress = test.Progress * 100;
-        TestResult = TestRunning ? $"En cours : {test.Progress:P0}" : test.Result;
+        TestResult = test.Result;
         TestVerdict = test.State switch
         {
             DiskTestState.EnCours => "En cours",
@@ -294,7 +300,7 @@ public sealed partial class VolumeRow : ObservableObject
         NeedsRepair = volume.NeedsRepair;
         var name = Letter.Length > 0 ? $"{Letter} " : "";
         Title = name + (volume.Label.Length > 0 ? volume.Label : Loc.T(volume.Kind))
-            + (IsWindows ? $" — Windows {volume.WindowsVersion}" : "");
+            + (IsWindows ? $" (Windows {volume.WindowsVersion})" : "");
         Description = Locked
             ? $"{ExternalDisksViewModel.Size(volume.Size)} · chiffré par BitLocker et verrouillé : déverrouillez-le avec sa clé de récupération pour l'analyser."
             : $"{volume.Kind} · {(volume.FileSystem.Length > 0 ? volume.FileSystem : "sans système de fichiers")} · {ExternalDisksViewModel.Size(volume.Size)}"

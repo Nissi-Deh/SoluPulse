@@ -8,7 +8,7 @@
   <DockPanel>
     <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="8,4,28,16">
       <TextBlock Classes="h1" Text="Évolution des mesures" />
-      <TextBlock Classes="lead" Text="Votre PC chauffe-t-il plus qu'avant ? Le disque se remplit-il ? Choisissez une mesure et une période : la courbe répond. Tout reste sur votre PC." />
+      <TextBlock Classes="lead" Text="Choisissez une mesure et une période pour voir, par exemple, si votre PC chauffe plus qu'avant ou si le disque se remplit. Tout reste sur votre PC." />
       <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="12" HorizontalAlignment="Left">
         <ComboBox ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}" MinWidth="340" PlaceholderText="Mesure">
           <ComboBox.ItemTemplate>
@@ -26,6 +26,7 @@
         </ComboBox>
       </Grid>
       <TextBlock Classes="figure" FontSize="15" Text="{Binding Summary}" TextWrapping="Wrap" />
+      <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding Busy}" Since="{Binding BusySince}" Expected="5" />
       <c:Notice Text="{Binding Error}" />
     </StackPanel>
     <Border Classes="card" Margin="8,0,28,32">

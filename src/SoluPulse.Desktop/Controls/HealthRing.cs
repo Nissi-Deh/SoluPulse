@@ -40,7 +40,7 @@ public sealed class HealthRing : Control
     private const double Start = 125;
     private const double Sweep = 290;
 
-    private string _displayText = "—";
+    private string _displayText = "…";
 
     static HealthRing()
     {
@@ -59,7 +59,7 @@ public sealed class HealthRing : Control
         set => SetValue(ValueProperty, value);
     }
 
-    /// <summary>Le score en texte, tel que fourni par la page (« — » tant qu'il est inconnu).</summary>
+    /// <summary>Le score en texte, tel que fourni par la page (« … » tant qu'il est inconnu).</summary>
     public string? Text
     {
         get => GetValue(TextProperty);

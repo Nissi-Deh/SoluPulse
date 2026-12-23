@@ -21,6 +21,8 @@
   <PropertyGroup>
     <!-- L'installeur complet (bundle\) est un projet séparé : seul Package.wxs appartient au MSI. -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Sinon les textes de bundle\, y compris ceux de bundle\obj, rangent le MSI dans un sous-dossier « fr-FR ». -->
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Package.wxs" />

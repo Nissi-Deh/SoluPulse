@@ -75,9 +75,13 @@ public sealed partial class DeviceTestsViewModel(AgentClient client) : PageViewM
         CameraResult = "L'application Caméra de Windows s'ouvre : si l'image reste noire, vérifiez le cache de la caméra et l'accès dans Paramètres > Confidentialité > Caméra.";
     }
 
+    [ObservableProperty]
+    private double _diskPercent = double.NaN;
+
     [RelayCommand]
     private Task TestDiskAsync() => RunAsync(async () =>
     {
+        DiskPercent = 0;
         DiskResult = "";
         var metrics = await client.Api.GetLiveMetricsAsync(AgentClient.Empty);
         var type = metrics.Metrics.FirstOrDefault(m => m.Metric == "disque.systeme.type")?.LastValue switch
@@ -87,7 +91,7 @@ public sealed partial class DeviceTestsViewModel(AgentClient client) : PageViewM
             3 => "NVMe",
             _ => "",
         };
-        var progress = new Progress<string>(text => DiskStatus = text);
+        var progress = new Progress<WorkStep>(step => (DiskStatus, DiskPercent) = (step.Text, step.Percent));
         var result = await DiskSpeedTest.RunAsync(type, progress, CancellationToken.None);
         DiskResult = $"Lecture : {result.ReadMBps:0} Mo/s · Écriture : {result.WriteMBps:0} Mo/s";
         DiskStatus = result.Verdict;

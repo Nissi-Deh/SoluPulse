@@ -20,7 +20,7 @@
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <Button Classes="primary" Content="Tester ma connexion" Classes.busy="{Binding RunSpeedTestCommand.IsRunning}" Command="{Binding RunSpeedTestCommand}" IsEnabled="{Binding !Busy}" />
-            <ProgressBar IsIndeterminate="True" Width="160" IsVisible="{Binding RunSpeedTestCommand.IsRunning}" />
+            <c:WorkProgress Width="260" Active="{Binding RunSpeedTestCommand.IsRunning}" Value="{Binding SpeedPercent}" />
           </StackPanel>
           <TextBlock Classes="figure" FontSize="22" TextWrapping="Wrap" Text="{Binding SpeedResult}" IsVisible="{Binding SpeedResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           <TextBlock Text="{Binding SpeedStatus}" Classes="muted" TextWrapping="Wrap" />
@@ -53,6 +53,7 @@
           </StackPanel>
           <TextBlock Classes="muted" TextWrapping="Wrap" Text="Quand trop de box voisines utilisent le même canal, le Wi-Fi ralentit et coupe. SoluPulse les compte et vous dit quel canal choisir dans les réglages de votre box." />
           <Button Content="Analyser mon Wi-Fi" Classes.busy="{Binding ScanWifiCommand.IsRunning}" Command="{Binding ScanWifiCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
+          <c:WorkProgress Width="300" HorizontalAlignment="Left" Active="{Binding ScanWifiCommand.IsRunning}" Expected="5" />
           <v:TestFacts Text="Environ 5 secondes. Rien n'est modifié sur le PC ni sur la box." />
           <TextBlock Text="{Binding WifiAdvice}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding WifiAdvice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           <Button Content="Ouvrir les réglages de localisation" Command="{Binding OpenLocationSettingsCommand}" IsVisible="{Binding WifiNeedsLocation}" HorizontalAlignment="Left" />
@@ -79,6 +80,7 @@
             <TextBlock Classes="h2" Text="Qui est connecté à ma box ?" VerticalAlignment="Center" />
           </StackPanel>
           <Button Content="Rechercher les appareils" Classes.busy="{Binding ScanDevicesCommand.IsRunning}" Command="{Binding ScanDevicesCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
+          <c:WorkProgress Width="300" HorizontalAlignment="Left" Active="{Binding ScanDevicesCommand.IsRunning}" Value="{Binding DevicesPercent}" />
           <TextBlock Text="{Binding DevicesStatus}" Classes="muted" TextWrapping="Wrap" />
           <v:TestFacts Text="Moins d'une minute. Rien n'est modifié sur les appareils trouvés." />
           <ItemsControl ItemsSource="{Binding Devices}">

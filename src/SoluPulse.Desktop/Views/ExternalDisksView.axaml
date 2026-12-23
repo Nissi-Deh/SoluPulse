@@ -19,7 +19,7 @@
       </Grid>
       <TextBlock Classes="lead" Text="Vérifiez la santé d'un disque externe, d'une clé ou d'une carte mémoire, ou réparez le disque d'un autre PC qui ne démarre plus." />
       <c:Notice Text="{Binding Error}" />
-      <ProgressBar IsIndeterminate="True" Width="160" HorizontalAlignment="Left" IsVisible="{Binding Busy}" />
+      <c:WorkProgress Width="300" HorizontalAlignment="Left" Active="{Binding Busy}" Expected="5" />
 
       <Border Classes="card" IsVisible="{Binding Empty}">
         <Grid ColumnDefinitions="Auto,*">
@@ -100,11 +100,11 @@
                       <TextBlock Text="{Binding TestTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="14" IsVisible="{Binding TestRunning}">
-                      <ProgressBar Value="{Binding TestProgress}" Maximum="100" Width="300" />
+                      <c:WorkProgress Active="{Binding TestRunning}" Value="{Binding TestProgress}" Width="300" />
                       <Button Content="Arrêter le test"
                               Command="{Binding $parent[UserControl].((vm:ExternalDisksViewModel)DataContext).CancelTestCommand}" CommandParameter="{Binding}" />
                     </StackPanel>
-                    <TextBlock Text="{Binding TestResult}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TestResult}" TextWrapping="Wrap" IsVisible="{Binding !TestRunning}" />
                   </StackPanel>
                 </Border>
 
@@ -121,7 +121,7 @@
                           <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsWindows}">
                             <Button Classes="primary" Content="Diagnostiquer ce Windows" Classes.busy="{Binding Analyzing}"
                                     Command="{Binding $parent[UserControl].((vm:ExternalDisksViewModel)DataContext).AnalyzeCommand}" CommandParameter="{Binding}" IsEnabled="{Binding !Analyzing}" />
-                            <ProgressBar IsIndeterminate="True" Width="120" IsVisible="{Binding Analyzing}" />
+                            <c:WorkProgress Width="260" Active="{Binding Analyzing}" Expected="30" />
                           </StackPanel>
 
                           <Border Background="{DynamicResource CardBackground}" CornerRadius="10" Padding="14,12" IsVisible="{Binding HasReport}">

@@ -31,7 +31,7 @@
             <StackPanel Grid.Column="1" Margin="34,0,0,0" VerticalAlignment="Center" Spacing="8">
               <StackPanel Orientation="Horizontal" Spacing="14">
                 <TextBlock Text="SCORE DE SANTÉ" Foreground="White" FontSize="12" FontWeight="SemiBold" LetterSpacing="1" />
-                <TextBlock Foreground="White" FontSize="12" Text="Diagnostic en cours : moins de 2 minutes." IsVisible="{Binding DiagnosticRunning}" />
+                <TextBlock Foreground="White" FontSize="12" Text="{Binding DiagnosticText}" IsVisible="{Binding DiagnosticRunning}" />
               </StackPanel>
               <TextBlock Classes="figure" FontSize="27" Foreground="White" Text="{Binding Verdict}" TextWrapping="Wrap" />
               <TextBlock Foreground="White" FontSize="15" LineHeight="22" Text="{Binding ScoreReason}" TextWrapping="Wrap" />

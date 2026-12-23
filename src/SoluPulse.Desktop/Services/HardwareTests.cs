@@ -170,7 +170,7 @@ public static class DiskSpeedTest
     private const int Block = 4 * 1024 * 1024;
     private const FileOptions NoBuffering = (FileOptions)0x20000000;
 
-    public static Task<DiskSpeedResult> RunAsync(string diskType, IProgress<string> progress, CancellationToken cancellationToken) => Task.Run(() =>
+    public static Task<DiskSpeedResult> RunAsync(string diskType, IProgress<WorkStep> progress, CancellationToken cancellationToken) => Task.Run(() =>
     {
         var folder = Path.GetTempPath();
         if (new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace < FileSize * 3)
@@ -186,17 +186,17 @@ public static class DiskSpeedTest
             {
                 var span = new Span<byte>(memory, Block);
                 Random.Shared.NextBytes(span);
-                progress.Report("Écriture de 512 Mo…");
+                const string writing = "Écriture de 512 Mo…";
+                const string reading = "Lecture de 512 Mo…";
                 double write, read;
                 using (var handle = File.OpenHandle(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, NoBuffering | FileOptions.WriteThrough))
                 {
-                    write = Measure(handle, span, isWrite: true, cancellationToken);
+                    write = Measure(handle, span, isWrite: true, part => progress.Report(new(writing, 50 * part)), cancellationToken);
                 }
 
-                progress.Report("Lecture de 512 Mo…");
                 using (var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.None, NoBuffering | FileOptions.SequentialScan))
                 {
-                    read = Measure(handle, span, isWrite: false, cancellationToken);
+                    read = Measure(handle, span, isWrite: false, part => progress.Report(new(reading, 50 + (50 * part))), cancellationToken);
                 }
 
                 return new DiskSpeedResult(Math.Round(write), Math.Round(read), Verdict(diskType, read, write));
@@ -209,12 +209,13 @@ public static class DiskSpeedTest
         }
     }, cancellationToken);
 
-    private static double Measure(SafeFileHandle handle, Span<byte> block, bool isWrite, CancellationToken cancellationToken)
+    private static double Measure(SafeFileHandle handle, Span<byte> block, bool isWrite, Action<double> advanced, CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
         for (long offset = 0; offset < FileSize; offset += Block)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            advanced(offset / (double)FileSize);
             if (isWrite)
             {
                 RandomAccess.Write(handle, block, offset);

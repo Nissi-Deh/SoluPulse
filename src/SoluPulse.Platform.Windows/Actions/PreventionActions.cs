@@ -72,7 +72,7 @@ public sealed class DisableRemoteDesktopAction : SystemActionBase, IApplicableAc
     public override ActionDescriptor Descriptor { get; } = new(
         ActionIds.DisableRemoteDesktop, Family.Security,
         "Couper le Bureau à distance",
-        "Le Bureau à distance permet de prendre le contrôle du PC depuis le réseau. Si vous ne vous en servez pas, le couper ferme une porte que les pirates essaient d'ouvrir en devinant les mots de passe. Les sessions à distance en cours seront fermées.",
+        "Le Bureau à distance permet de prendre le contrôle du PC depuis le réseau. Si vous ne vous en servez pas, coupez-le : des pirates essaient d'entrer en devinant les mots de passe. Les sessions à distance en cours seront fermées.",
         ["Mémoriser le réglage actuel", "Refuser les connexions du Bureau à distance"],
         RiskLevel.Faible, Reversible: true, RequiresReboot: false, TimeSpan.FromSeconds(5));
 

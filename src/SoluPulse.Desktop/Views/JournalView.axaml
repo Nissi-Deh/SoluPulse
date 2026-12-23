@@ -18,9 +18,11 @@
             <TextBlock Text="Vérifier l'intégrité du journal" />
           </StackPanel>
         </Button>
+        <c:WorkProgress Width="260" Active="{Binding VerifyAuditCommand.IsRunning}" Expected="5" />
         <TextBlock Text="{Binding AuditStatus}" VerticalAlignment="Center" TextWrapping="Wrap" />
       </StackPanel>
       <TextBox Text="{Binding TechnicianCode}" PasswordChar="•" Watermark="Code du technicien, pour annuler une correction à risque" Width="380" HorizontalAlignment="Left" IsVisible="{Binding SimpleMode}" />
+      <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding Undoing}" Expected="30" />
       <c:Notice Text="{Binding Error}" />
       <Border Classes="card" IsVisible="{Binding IsEmpty}">
         <StackPanel Orientation="Horizontal" Spacing="14">

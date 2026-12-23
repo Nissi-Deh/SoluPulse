@@ -30,10 +30,10 @@ public static class ProcessorModes
     public static IReadOnlyList<ProcessorMode> All { get; } =
     [
         new(Cool, "Frais et silencieux",
-            "Turbo coupé : le processeur reste à sa vitesse de base. Le PC chauffe le moins possible et le ventilateur se fait discret ; les calculs lourds et certains jeux sont plus lents.",
+            "Turbo coupé : le processeur reste à sa vitesse de base. Le PC chauffe le moins possible et le ventilateur fait moins de bruit ; les calculs lourds et certains jeux sont plus lents.",
             new(TurboOff, TurboOff, 60, 70)),
         new(Balanced, "Équilibré",
-            "Turbo efficace : il ne s'active que pour les tâches lourdes et longues. En navigation et en bureautique, le processeur ne s'emballe plus pour rien et chauffe moins ; en jeu, il garde sa vitesse.",
+            "Turbo efficace : il ne s'active que pour les tâches lourdes et longues. En navigation et en bureautique, le processeur chauffe moins ; en jeu, il garde sa vitesse.",
             new(TurboEfficient, TurboEfficient, 50, 50)),
         new(Gaming, "Jeu",
             "Turbo complet dès le moindre effort, pour le maximum d'images par seconde. Le PC chauffe davantage : à choisir avant de jouer, sur secteur de préférence.",

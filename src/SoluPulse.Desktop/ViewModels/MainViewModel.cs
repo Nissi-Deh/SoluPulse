@@ -17,11 +17,23 @@ public abstract partial class PageViewModel : ObservableObject
     [ObservableProperty]
     private bool _busy;
 
+    /// <summary>Début du travail en cours, pour en estimer l'avancement.</summary>
+    [ObservableProperty]
+    private long _busySince;
+
+    private int _works;
+
     public abstract Task RefreshAsync();
 
     protected async Task RunAsync(Func<Task> work)
     {
-        Busy = true;
+        // Une relecture de la page pendant un long travail ne doit pas le faire passer pour fini.
+        if (_works++ == 0)
+        {
+            BusySince = Environment.TickCount64;
+            Busy = true;
+        }
+
         Error = null;
         try
         {
@@ -33,7 +45,7 @@ public abstract partial class PageViewModel : ObservableObject
         }
         finally
         {
-            Busy = false;
+            Busy = --_works > 0;
         }
     }
 }

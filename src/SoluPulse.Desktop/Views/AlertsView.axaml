@@ -133,6 +133,7 @@
                     <TextBlock Text="C'est fait, vérifier" />
                   </StackPanel>
                 </Button>
+                <c:WorkProgress Width="240" Active="{Binding #Root.((vm:AlertsViewModel)DataContext).Checking}" Expected="15" />
                 <Button Content="Ignorer cette alerte…" Command="{Binding #Root.((vm:AlertsViewModel)DataContext).AskIgnoreCommand}"
                         IsVisible="{Binding !#Root.((vm:AlertsViewModel)DataContext).ConfirmingIgnore}" />
               </WrapPanel>

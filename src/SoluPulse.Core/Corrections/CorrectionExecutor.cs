@@ -15,6 +15,12 @@ public sealed record PreparedCorrection(
 
 public sealed record CorrectionResult(Guid? ExecutionId, ExecutionState State, string Message, VerificationResult Verification);
 
+/// <summary>
+/// Où en est la correction en cours. <paramref name="Key"/> est son jeton de validation, déjà consommé : il distingue
+/// deux corrections du même utilisateur. <paramref name="Percent"/> est nul tant que l'outil ne le donne pas.
+/// </summary>
+public sealed record CorrectionProgress(string UserSid, string Key, string Step, double? Percent);
+
 public sealed class CorrectionRejectedException(string message) : Exception(message);
 
 /// <summary>
@@ -45,6 +51,10 @@ public sealed class CorrectionExecutor(
 
     private readonly ConcurrentDictionary<string, PendingCorrection> _pending = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private volatile CorrectionProgress? _current;
+
+    /// <summary>La correction en cours, une seule à la fois ; nul s'il n'y en a pas.</summary>
+    public CorrectionProgress? Current => _current;
 
     public async Task<PreparedCorrection> PrepareAsync(
         string actionId,
@@ -96,7 +106,7 @@ public sealed class CorrectionExecutor(
             throw new CorrectionRejectedException("Cette validation a déjà été utilisée.");
         }
 
-        return await RunAsync(pending.Action, pending.AlertId, pending.Parameters, caller, ExecutionOrigin.Utilisateur, now, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(pending.Action, pending.AlertId, pending.Parameters, caller, ExecutionOrigin.Utilisateur, now, token, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -113,7 +123,7 @@ public sealed class CorrectionExecutor(
             throw new CorrectionRejectedException($"L'action « {descriptor.Title} » demande la validation de l'utilisateur.");
         }
 
-        return await RunAsync(action, alertId, new Dictionary<string, string>(), CallerIdentity.Automatic, ExecutionOrigin.Automatique, timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        return await RunAsync(action, alertId, new Dictionary<string, string>(), CallerIdentity.Automatic, ExecutionOrigin.Automatique, timeProvider.GetUtcNow(), Guid.NewGuid().ToString("N"), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<CorrectionResult> RunAsync(
@@ -123,6 +133,7 @@ public sealed class CorrectionExecutor(
         CallerIdentity caller,
         ExecutionOrigin origin,
         DateTimeOffset validatedAt,
+        string key,
         CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -143,6 +154,8 @@ public sealed class CorrectionExecutor(
                 caller, validatedAt, timeProvider.GetUtcNow(), null, ExecutionState.EnCours, null, null,
                 VerificationResult.NonApplicable, null);
             await journal.BeginAsync(record, cancellationToken).ConfigureAwait(false);
+            _current = new CorrectionProgress(caller.UserSid, key, "Préparation", null);
+            context = context with { Progress = new PercentReporter(this, key) };
 
             ActionOutcome outcome;
             try
@@ -154,6 +167,7 @@ public sealed class CorrectionExecutor(
                 outcome = ActionOutcome.Failed($"Correction non appliquée : {ex.Message}");
             }
 
+            Step("Vérification du résultat");
             var verification = outcome.Success && alertId is { } verifiedAlert && !action.Descriptor.RequiresReboot
                 ? await VerifyAsync(verifiedAlert).ConfigureAwait(false)
                 : VerificationResult.NonApplicable;
@@ -161,6 +175,7 @@ public sealed class CorrectionExecutor(
         }
         finally
         {
+            _current = null;
             if (repair)
             {
                 disks!.EndRepair();
@@ -168,6 +183,32 @@ public sealed class CorrectionExecutor(
 
             _gate.Release();
         }
+    }
+
+    /// <summary>Le pourcentage appartient à l'étape : il repart de zéro avec elle.</summary>
+    private void Step(string name)
+    {
+        if (_current is { } current)
+        {
+            Update(current.Key, progress => progress with { Step = name, Percent = null });
+        }
+    }
+
+    /// <summary>Sans effet si la correction <paramref name="key"/> n'est plus celle en cours : un outil peut lui survivre.</summary>
+    private void Update(string key, Func<CorrectionProgress, CorrectionProgress> change)
+    {
+        while (_current is { } current && current.Key == key)
+        {
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _current, change(current), current), current))
+            {
+                return;
+            }
+        }
+    }
+
+    private sealed class PercentReporter(CorrectionExecutor executor, string key) : IProgress<double>
+    {
+        public void Report(double value) => executor.Update(key, progress => progress with { Percent = Math.Clamp(value, 0, 100) });
     }
 
     /// <summary>Point de restauration, sauvegarde, action, et retour à l'état précédent si l'action échoue.</summary>
@@ -185,6 +226,7 @@ public sealed class CorrectionExecutor(
         var restoreNote = "";
         if (descriptor.RequiresRestorePoint)
         {
+            Step("Création du point de restauration");
             var restorePoint = await restorePoints.CreateAsync($"SoluPulse - {descriptor.Title}", shutdown).ConfigureAwait(false);
             if (!restorePoint.Success && descriptor.RestorePointMandatory)
             {
@@ -200,6 +242,7 @@ public sealed class CorrectionExecutor(
         string? backup = null;
         if (descriptor.Reversible)
         {
+            Step("Sauvegarde de l'état actuel");
             backup = await action.BackupAsync(context, shutdown).ConfigureAwait(false);
             if (backup is null)
             {
@@ -211,6 +254,7 @@ public sealed class CorrectionExecutor(
         }
 
         ActionOutcome outcome;
+        Step("Correction en cours");
         try
         {
             outcome = await action.ExecuteAsync(context, shutdown).ConfigureAwait(false);
@@ -269,6 +313,7 @@ public sealed class CorrectionExecutor(
                 throw new CorrectionRejectedException("Un test est en cours sur un disque branché. Attendez sa fin ou arrêtez-le, puis réessayez.");
             }
 
+            _current = new CorrectionProgress(caller.UserSid, executionId.ToString("N"), "Retour à l'état précédent", null);
             var outcome = await TryUndoAsync(action, new ActionContext(record.Parameters, caller), record.Backup).ConfigureAwait(false);
             var now = timeProvider.GetUtcNow();
             if (outcome.Success)
@@ -283,6 +328,7 @@ public sealed class CorrectionExecutor(
         }
         finally
         {
+            _current = null;
             if (repair)
             {
                 disks!.EndRepair();
@@ -307,6 +353,8 @@ public sealed class CorrectionExecutor(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Une correction demandée pendant la reprise sait ainsi qu'elle attend.
+            _current = new CorrectionProgress(CallerIdentity.Automatic.UserSid, Guid.NewGuid().ToString("N"), "Reprise après une interruption", null);
             var recovered = 0;
             var postponed = false;
             foreach (var record in await journal.ListInProgressAsync(cancellationToken).ConfigureAwait(false))
@@ -341,6 +389,7 @@ public sealed class CorrectionExecutor(
         }
         finally
         {
+            _current = null;
             _gate.Release();
         }
     }

@@ -6,7 +6,7 @@
         xmlns:ui="using:SoluPulse.Desktop.Controls"
         x:Class="SoluPulse.Desktop.Views.RestartWindow"
         x:DataType="vm:RestartViewModel"
-        Title="SoluPulse — Redémarrer le PC"
+        Title="SoluPulse : redémarrer le PC"
         Icon="avares://SoluPulse.Desktop/Assets/solupulse.ico"
         Width="560" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"

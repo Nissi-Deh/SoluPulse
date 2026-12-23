@@ -89,7 +89,7 @@ public sealed partial class DeviceTestsView : UserControl
         var close = new Button { Content = "Fermer", HorizontalAlignment = HorizontalAlignment.Right };
         var window = new Window
         {
-            Title = "SoluPulse — Test du clavier",
+            Title = "SoluPulse : test du clavier",
             Width = 760,
             Height = 480,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,

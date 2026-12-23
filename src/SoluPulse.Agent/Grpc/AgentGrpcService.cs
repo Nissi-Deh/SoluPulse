@@ -233,6 +233,36 @@ internal sealed class AgentGrpcService(
     }
 
     [Requires(RpcAccess.Utilisateur)]
+    public override Task<WorkProgressReply> GetWorkProgress(WorkProgressRequest request, ServerCallContext context)
+    {
+        var caller = AccessInterceptor.Caller(context);
+        var reply = new WorkProgressReply();
+        if (executor.Current is { } current)
+        {
+            // Toute autre correction n'est que signalée : ni son étape, ni son avancement.
+            if (current.Key == request.Token && string.Equals(current.UserSid, caller.UserSid, StringComparison.OrdinalIgnoreCase))
+            {
+                reply.Step = current.Step;
+                if (current.Percent is { } percent)
+                {
+                    reply.CorrectionPercent = percent;
+                }
+            }
+            else
+            {
+                reply.Waiting = true;
+            }
+        }
+
+        if (state.DiagnosticRunning)
+        {
+            reply.DiagnosticPercent = state.DiagnosticPercent;
+        }
+
+        return Task.FromResult(reply);
+    }
+
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<Empty> CancelCorrection(TokenRequest request, ServerCallContext context)
     {
         var caller = AccessInterceptor.Caller(context);

@@ -11,6 +11,7 @@
       <TextBlock Classes="h1" Text="Revenir en arrière" />
       <TextBlock Classes="lead" Margin="0,-6,0,2"
                  Text="Un problème après une installation ou une mise à jour ? Remettez Windows dans l'état d'une capture précédente : pilotes, logiciels et réglages. Vos documents, photos et fichiers personnels ne sont jamais touchés." />
+      <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding Loading}" Expected="5" />
 
       <Border Classes="card" IsVisible="{Binding ProtectionOff}">
         <StackPanel Spacing="10">
@@ -38,6 +39,7 @@
             </Button>
             <TextBlock Grid.Column="1" Margin="16,0,0,0" Text="Conseillé avant d'installer un logiciel, un pilote ou une grosse mise à jour." Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
           </Grid>
+          <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding CaptureCommand.IsRunning}" Since="{Binding BusySince}" Expected="60" />
           <ToggleSwitch IsChecked="{Binding WeeklyEnabled}" OnContent="Créer une capture chaque semaine" OffContent="Pas de capture automatique" />
           <TextBlock Classes="muted" TextWrapping="Wrap" Text="Windows garde les captures dans une petite part réservée du disque C: et supprime les plus anciennes quand elle est pleine." />
         </StackPanel>

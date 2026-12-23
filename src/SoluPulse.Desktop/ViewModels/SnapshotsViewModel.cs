@@ -32,7 +32,7 @@ public sealed class SnapshotItem(SnapshotInfo info)
     };
 
     /// <summary>Ce que l'outil de restauration de Windows affiche pour ce point, pour le retrouver.</summary>
-    public string WindowsLabel { get; } = $"{info.CreatedAt.ToDateTimeOffset().ToLocalTime().ToString("dd/MM/yyyy HH:mm", Format.French)} — {info.Description}";
+    public string WindowsLabel { get; } = $"{info.CreatedAt.ToDateTimeOffset().ToLocalTime().ToString("dd/MM/yyyy HH:mm", Format.French)}, {info.Description}";
 }
 
 /// <summary>
@@ -69,7 +69,15 @@ public sealed partial class SnapshotsViewModel(AgentClient client, MainViewModel
     [ObservableProperty]
     private string _restoreHelp = "";
 
-    public override Task RefreshAsync() => RunAsync(async () => Apply(await client.Api.ListSnapshotsAsync(AgentClient.Empty)));
+    [ObservableProperty]
+    private bool _loading;
+
+    public override async Task RefreshAsync()
+    {
+        Loading = !Busy; // Pendant une capture, son propre avancement est déjà affiché.
+        await RunAsync(async () => Apply(await client.Api.ListSnapshotsAsync(AgentClient.Empty)));
+        Loading = false;
+    }
 
     [RelayCommand]
     private Task CaptureAsync() => RunAsync(async () =>
@@ -81,9 +89,15 @@ public sealed partial class SnapshotsViewModel(AgentClient client, MainViewModel
     });
 
     [RelayCommand]
-    private Task EnableProtectionAsync() => RunAsync(async () =>
+    private async Task EnableProtectionAsync()
     {
-        var actions = await client.Api.ListActionsAsync(AgentClient.Empty);
+        ActionList? actions = null;
+        await RunAsync(async () => actions = await client.Api.ListActionsAsync(AgentClient.Empty));
+        if (actions is null)
+        {
+            return;
+        }
+
         if (actions.Actions.FirstOrDefault(a => a.Id == EnableProtectionAction) is not { } action)
         {
             Message = "Cette version du service ne sait pas activer la protection du système.";
@@ -91,8 +105,8 @@ public sealed partial class SnapshotsViewModel(AgentClient client, MainViewModel
         }
 
         await main.OpenCorrectionAsync(null, new ActionItem(action));
-        Apply(await client.Api.ListSnapshotsAsync(AgentClient.Empty));
-    });
+        await RefreshAsync();
+    }
 
     /// <summary>
     /// Ouvre l'outil de restauration de Windows. Il ne permet pas de présélectionner un point : la page

@@ -173,7 +173,7 @@ public sealed class SystemFileCheckAction : SystemActionBase
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var result = await SystemTools.RunAsync("sfc.exe", ["/scannow"], TimeSpan.FromHours(2), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("sfc.exe", ["/scannow"], TimeSpan.FromHours(2), context.Progress, cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok("Vérification terminée : les fichiers de Windows sont intacts ou ont été réparés.")
             : ActionOutcome.Failed($"La vérification a signalé des fichiers non réparables (code {result.ExitCode}). Essayez la réparation DISM puis relancez SFC.");
@@ -191,7 +191,7 @@ public sealed class DismRestoreHealthAction : SystemActionBase
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var result = await SystemTools.RunAsync("dism.exe", ["/Online", "/Cleanup-Image", "/RestoreHealth", "/NoRestart"], TimeSpan.FromHours(2), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("dism.exe", ["/Online", "/Cleanup-Image", "/RestoreHealth", "/NoRestart"], TimeSpan.FromHours(2), context.Progress, cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok("Image de Windows réparée.")
             : ActionOutcome.Failed($"La réparation a échoué (code {result.ExitCode}). Vérifiez la connexion Internet.");

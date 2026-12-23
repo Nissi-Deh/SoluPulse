@@ -22,7 +22,7 @@ public static class AlertShortcuts
         new("espace", "Voir ce qui prend de la place", "La page « Mon PC » montre les dossiers les plus lourds.", "Ouvrir", () => Icons.Volumes),
         new("internet", "Tester la connexion", "La page « Internet et Wi-Fi » mesure le débit et cherche le meilleur canal Wi-Fi.", "Ouvrir", () => Icons.Speed),
         new("programmes", "Voir les programmes gourmands", "La liste des programmes qui travaillent le plus, avec un bouton pour les fermer.", "Voir la liste", () => Icons.Processor),
-        new("redemarrer", "Redémarrer le PC", "Maintenant, dans une heure ou ce soir : c'est vous qui choisissez.", "Choisir…", () => Icons.Refresh),
+        new("redemarrer", "Redémarrer le PC", "Maintenant, dans une heure ou ce soir.", "Choisir…", () => Icons.Refresh),
         new("chiffrement", "Chiffrement dans Windows", "Ouvre le réglage de Windows qui chiffre le disque.", "Ouvrir Windows", () => Icons.Lock),
         new("controle-de-compte", "Contrôle de compte d'utilisateur", "Ouvre la fenêtre de Windows : remettez le curseur sur la deuxième position en partant du haut.", "Ouvrir Windows", () => Icons.Shield),
         new("proxy", "Réglage du proxy", "Ouvre le réglage de Windows : si vous n'avez pas mis ce proxy vous-même, désactivez-le.", "Ouvrir Windows", () => Icons.Network),

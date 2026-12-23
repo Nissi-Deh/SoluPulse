@@ -145,13 +145,16 @@ public sealed class DiagnosticRunner : IDisposable
         await _fullDiagnosticLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _state.DiagnosticRunning = true;
+            var collectors = _collectors.Where(c => c.Interval < TimeSpan.FromHours(24)).ToList();
+            _state.BeginDiagnostic(collectors.Count);
             _events.Publish(new AgentEvent { Kind = "etat", Status = await StatusAsync(cancellationToken).ConfigureAwait(false) });
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
-            await Task.WhenAll(_collectors
-                .Where(c => c.Interval < TimeSpan.FromHours(24))
-                .Select(c => RunCollectorAsync(c, waitIfRunning: true, timeout.Token))).ConfigureAwait(false);
+            await Task.WhenAll(collectors.Select(async collector =>
+            {
+                await RunCollectorAsync(collector, waitIfRunning: true, timeout.Token).ConfigureAwait(false);
+                _state.CollectorDone();
+            })).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

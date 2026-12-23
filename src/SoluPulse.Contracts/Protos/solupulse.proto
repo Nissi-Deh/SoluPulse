@@ -27,6 +27,8 @@ service AgentService {
   rpc GetActionChoices (ChoicesRequest) returns (ChoicesReply);
   rpc PrepareCorrection (PrepareRequest) returns (CorrectionCard);
   rpc ConfirmCorrection (TokenRequest) returns (CorrectionReply);
+  // Avancement de la correction de l'appelant et du diagnostic complet, demandé toutes les secondes pendant l'attente.
+  rpc GetWorkProgress (WorkProgressRequest) returns (WorkProgressReply);
   rpc CancelCorrection (TokenRequest) returns (google.protobuf.Empty);
   rpc UndoCorrection (UndoRequest) returns (CorrectionReply);
   rpc ListExecutions (ListRequest) returns (ExecutionList);
@@ -229,6 +231,22 @@ message CorrectionReply {
   string message = 3;
   string verification = 4;
   bool requires_reboot = 5;
+}
+
+message WorkProgressRequest {
+  // Jeton de la correction suivie ; vide pour ne suivre que le diagnostic.
+  string token = 1;
+}
+
+message WorkProgressReply {
+  // Étape de la correction suivie ; vide si elle n'est pas en cours.
+  string step = 1;
+  // Absent tant que l'outil Windows ne donne pas de pourcentage.
+  optional double correction_percent = 2;
+  // Une autre correction ou une annulation est en cours : la correction suivie attend sa fin.
+  bool waiting = 3;
+  // Absent hors d'un diagnostic complet.
+  optional double diagnostic_percent = 4;
 }
 
 message UndoRequest {

@@ -119,7 +119,7 @@ public sealed class RepairExternalFileSystemAction : SystemActionBase, IActionPa
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
         var letter = context.Get(ExternalTargets.VolumeParameter);
-        var result = await SystemTools.RunAsync("chkdsk.exe", [letter, "/f", "/x"], TimeSpan.FromHours(12), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("chkdsk.exe", [letter, "/f", "/x"], TimeSpan.FromHours(12), context.Progress, cancellationToken).ConfigureAwait(false);
         return result.ExitCode switch
         {
             0 when !result.TimedOut => ActionOutcome.Ok($"{letter} vérifié : aucune erreur trouvée."),
@@ -166,7 +166,7 @@ public sealed class RepairOfflineFilesAction : OfflineWindowsAction
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
         var letter = Letter(context);
-        var result = await SystemTools.RunAsync("sfc.exe", ["/scannow", $"/offbootdir={letter}\\", $"/offwindir={letter}\\Windows"], TimeSpan.FromHours(3), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("sfc.exe", ["/scannow", $"/offbootdir={letter}\\", $"/offwindir={letter}\\Windows"], TimeSpan.FromHours(3), context.Progress, cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok($"Fichiers de Windows sur {letter} vérifiés : intacts ou réparés. Remettez le disque dans son PC et essayez de démarrer.")
             : ActionOutcome.Failed($"Des fichiers n'ont pas pu être réparés (code {result.ExitCode}). Lancez la réparation de l'image (DISM), puis relancez celle-ci.");
@@ -203,7 +203,7 @@ public sealed class RepairOfflineImageAction : OfflineWindowsAction
             arguments.AddRange([$"/Source:{Environment.GetFolderPath(Environment.SpecialFolder.Windows)}", "/LimitAccess"]);
         }
 
-        var result = await SystemTools.RunAsync("dism.exe", arguments, TimeSpan.FromHours(3), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("dism.exe", arguments, TimeSpan.FromHours(3), context.Progress, cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok($"Image de Windows sur {letter} réparée. Lancez maintenant la réparation des fichiers (SFC).")
             : ActionOutcome.Failed($"La réparation de l'image a échoué (code {result.ExitCode}). Il faut une source de la même version de Windows (clé d'installation).");
@@ -228,7 +228,7 @@ public sealed class RevertOfflinePendingAction : OfflineWindowsAction
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
         var letter = Letter(context);
-        var result = await SystemTools.RunAsync("dism.exe", [$"/Image:{letter}\\", "/Cleanup-Image", "/RevertPendingActions", $"/ScratchDir:{ExternalTargets.ScratchDirectory}"], TimeSpan.FromHours(1), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("dism.exe", [$"/Image:{letter}\\", "/Cleanup-Image", "/RevertPendingActions", $"/ScratchDir:{ExternalTargets.ScratchDirectory}"], TimeSpan.FromHours(1), context.Progress, cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok($"Opérations en attente annulées sur {letter}. Remettez le disque dans son PC : le premier démarrage peut être long.")
             : ActionOutcome.Failed($"L'annulation a échoué (code {result.ExitCode}).");

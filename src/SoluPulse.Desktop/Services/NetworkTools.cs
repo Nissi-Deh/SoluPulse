@@ -21,12 +21,12 @@ public static class SpeedTest
 {
     private const string Server = "https://speed.cloudflare.com";
 
-    public static async Task<SpeedResult> RunAsync(IProgress<string> progress, CancellationToken cancellationToken)
+    public static async Task<SpeedResult> RunAsync(IProgress<WorkStep> progress, CancellationToken cancellationToken)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         long used = 0;
 
-        progress.Report("Mesure du temps de réponse…");
+        progress.Report(new("Mesure du temps de réponse…", 0));
         var pings = new List<double>();
         for (var i = 0; i < 5; i++)
         {
@@ -34,16 +34,18 @@ public static class SpeedTest
             using var response = await http.GetAsync($"{Server}/__down?bytes=0", HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             pings.Add(watch.Elapsed.TotalMilliseconds);
+            progress.Report(new("Mesure du temps de réponse…", 2 * (i + 1)));
         }
 
-        progress.Report("Mesure du débit descendant…");
-        var probe = await DownloadAsync(http, 1_000_000, cancellationToken).ConfigureAwait(false);
+        const string downloading = "Mesure du débit descendant…";
+        progress.Report(new(downloading, 10));
+        var probe = await DownloadAsync(http, 1_000_000, part => progress.Report(new(downloading, 10 + (10 * part))), cancellationToken).ConfigureAwait(false);
         used += 1_000_000;
         var size = Size(probe, min: 1_000_000, max: 25_000_000);
-        var download = await DownloadAsync(http, size, cancellationToken).ConfigureAwait(false);
+        var download = await DownloadAsync(http, size, part => progress.Report(new(downloading, 20 + (45 * part))), cancellationToken).ConfigureAwait(false);
         used += size;
 
-        progress.Report("Mesure du débit montant…");
+        progress.Report(new("Mesure du débit montant…", 65));
         var uploadSize = Size(Math.Min(download, 50), min: 250_000, max: 8_000_000);
         var upload = await UploadAsync(http, uploadSize, cancellationToken).ConfigureAwait(false);
         used += uploadSize;
@@ -55,7 +57,7 @@ public static class SpeedTest
     /// <summary>Volume qui prend environ 5 secondes au débit mesuré, borné.</summary>
     internal static long Size(double mbps, long min, long max) => Math.Clamp((long)(mbps * 1_000_000 / 8 * 5), min, max);
 
-    private static async Task<double> DownloadAsync(HttpClient http, long bytes, CancellationToken cancellationToken)
+    private static async Task<double> DownloadAsync(HttpClient http, long bytes, Action<double> advanced, CancellationToken cancellationToken)
     {
         using var response = await http.GetAsync($"{Server}/__down?bytes={bytes}", HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
@@ -67,6 +69,7 @@ public static class SpeedTest
         while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
         {
             total += read;
+            advanced(Math.Min(1, total / (double)bytes));
         }
 
         return Mbps(total, watch.Elapsed);
@@ -343,11 +346,13 @@ public static class LanScanner
 
     private static string KnownFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SoluPulse", "appareils-connus.json");
 
-    public static async Task<IReadOnlyList<LanDevice>> ScanAsync(IProgress<string> progress, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<LanDevice>> ScanAsync(IProgress<WorkStep> progress, CancellationToken cancellationToken)
     {
         var (local, gateway, mask) = LocalNetwork() ?? throw new InvalidOperationException("Ce PC n'est connecté à aucun réseau local.");
         var targets = Hosts(local, mask).ToList();
-        progress.Report($"Recherche des appareils sur {targets.Count} adresses…");
+        var searching = $"Recherche des appareils sur {targets.Count} adresses…";
+        var answered = 0;
+        progress.Report(new(searching, 0));
 
         using var limiter = new SemaphoreSlim(64);
         await Task.WhenAll(targets.Select(async address =>
@@ -365,15 +370,19 @@ public static class LanScanner
             finally
             {
                 limiter.Release();
+                progress.Report(new(searching, 70d * Interlocked.Increment(ref answered) / targets.Count));
             }
         })).ConfigureAwait(false);
 
-        progress.Report("Identification des appareils…");
+        const string identifying = "Identification des appareils…";
+        progress.Report(new(identifying, 70));
         var known = LoadKnown();
         var salt = Salt(known);
         var devices = new List<LanDevice>();
-        foreach (var (address, mac) in ArpTable().Where(e => SameNetwork(e.Address, local, mask)))
+        var found = ArpTable().Where(e => SameNetwork(e.Address, local, mask)).ToList();
+        foreach (var (address, mac) in found)
         {
+            progress.Report(new(identifying, 70 + (30d * devices.Count / found.Count)));
             var hash = Hash(mac, salt);
             var name = await NameAsync(address, cancellationToken).ConfigureAwait(false);
             var isThisPc = address.Equals(local);

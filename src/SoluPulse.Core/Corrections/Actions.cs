@@ -80,6 +80,9 @@ public sealed record CallerIdentity(string UserSid, string UserName, bool Admini
 /// <param name="Recovery">Vrai quand le service, à son démarrage, annule une correction coupée en route.</param>
 public sealed record ActionContext(IReadOnlyDictionary<string, string> Parameters, CallerIdentity Caller, string? Backup = null, bool Recovery = false)
 {
+    /// <summary>Avancement de l'action, de 0 à 100, quand l'outil lancé le donne.</summary>
+    public IProgress<double>? Progress { get; init; }
+
     /// <summary>Sépare les valeurs cochées d'un paramètre à choix multiples.</summary>
     public const char Separator = '|';
 

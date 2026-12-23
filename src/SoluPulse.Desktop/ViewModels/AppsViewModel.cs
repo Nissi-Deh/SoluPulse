@@ -61,11 +61,20 @@ public sealed partial class AppsViewModel(AgentClient client) : PageViewModel
     [ObservableProperty]
     private string _message = "";
 
-    public override Task RefreshAsync() => RunAsync(LoadAsync);
+    public override Task RefreshAsync()
+    {
+        if (!Busy)
+        {
+            ExpectedSeconds = 5;
+        }
+
+        return RunAsync(LoadAsync);
+    }
 
     [RelayCommand]
     private Task ReloadAsync() => RunAsync(async () =>
     {
+        ExpectedSeconds = 30;
         Message = "Relecture des applications installées…";
         await client.Api.RefreshApplicationsAsync(AgentClient.Empty, deadline: DateTime.UtcNow.AddMinutes(2));
         await LoadAsync();
@@ -93,9 +102,14 @@ public sealed partial class AppsViewModel(AgentClient client) : PageViewModel
         }
     }
 
+    /// <summary>Durée habituelle du travail en cours, pour estimer son avancement : winget ne le donne pas.</summary>
+    [ObservableProperty]
+    private double _expectedSeconds = 5;
+
     [RelayCommand]
     private Task SearchUpgradesAsync() => RunAsync(async () =>
     {
+        ExpectedSeconds = 45;
         UpgradesStatus = "Recherche des mises à jour (jusqu'à une minute)…";
         var upgrades = await Winget.ListAsync(CancellationToken.None);
         Upgrades.Clear();
@@ -110,6 +124,7 @@ public sealed partial class AppsViewModel(AgentClient client) : PageViewModel
     [RelayCommand]
     private Task UpgradeAsync(UpgradeItem item) => RunAsync(async () =>
     {
+        ExpectedSeconds = 120;
         item.Status = "Mise à jour en cours…";
         var (success, message) = await Winget.UpgradeAsync(item.Upgrade, CancellationToken.None);
         item.Status = message;

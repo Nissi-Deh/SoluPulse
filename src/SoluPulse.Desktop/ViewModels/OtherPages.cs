@@ -150,11 +150,49 @@ public sealed partial class JournalViewModel(AgentClient client) : PageViewModel
     [RelayCommand]
     private Task UndoAsync(ExecutionItem item) => RunAsync(async () =>
     {
-        var reply = await client.Api.UndoCorrectionAsync(new UndoRequest { ExecutionId = item.Info.Id, TechnicianCode = TechnicianCode.Trim() }, deadline: DateTime.UtcNow.AddMinutes(30));
+        var undo = client.Api.UndoCorrectionAsync(new UndoRequest { ExecutionId = item.Info.Id, TechnicianCode = TechnicianCode.Trim() }, deadline: DateTime.UtcNow.AddMinutes(30)).ResponseAsync;
+        AuditStatus = "Annulation de la correction…";
+        await FollowUndoAsync(undo, item.Info.Id);
+        CorrectionReply reply;
+        try
+        {
+            reply = await undo;
+        }
+        catch
+        {
+            AuditStatus = "";
+            throw;
+        }
+
         TechnicianCode = "";
         AuditStatus = reply.Message;
         await RefreshAsync();
     });
+
+    /// <summary>L'annulation travaille : faux tant qu'elle attend la fin d'une autre correction.</summary>
+    [ObservableProperty]
+    private bool _undoing;
+
+    private async Task FollowUndoAsync(Task undo, string executionId)
+    {
+        var token = Guid.TryParse(executionId, out var id) ? id.ToString("N") : "";
+        Undoing = true;
+        while (await Task.WhenAny(undo, Task.Delay(TimeSpan.FromSeconds(1))) != undo)
+        {
+            try
+            {
+                Undoing = !(await client.Api.GetWorkProgressAsync(new WorkProgressRequest { Token = token })).Waiting;
+            }
+            catch (Exception ex) when (ex is Grpc.Core.RpcException or IOException or HttpRequestException)
+            {
+                Undoing = true; // L'avancement est un confort : l'annulation continue.
+            }
+
+            AuditStatus = Undoing ? "Annulation de la correction…" : "En attente : une autre correction doit d'abord se terminer.";
+        }
+
+        Undoing = false;
+    }
 
     [RelayCommand]
     private Task VerifyAuditAsync() => RunAsync(async () =>
@@ -313,7 +351,7 @@ internal static class InventoryText
                     }
                     else if (!IsComposite(item))
                     {
-                        builder.Append(indent).Append("• ").AppendLine(Scalar(item) ?? "—");
+                        builder.Append(indent).Append("• ").AppendLine(Scalar(item) ?? Services.Loc.T("non indiqué"));
                     }
                     else
                     {
@@ -323,7 +361,7 @@ internal static class InventoryText
 
                 break;
             default:
-                builder.Append(indent).AppendLine(Scalar(element) ?? "—");
+                builder.Append(indent).AppendLine(Scalar(element) ?? Services.Loc.T("non indiqué"));
                 break;
         }
     }
@@ -350,7 +388,7 @@ internal static class InventoryText
         }
 
         var details = string.Join(" · ", parts);
-        return name is null ? details : parts.Count == 0 ? name : $"{name} — {details}";
+        return name is null ? details : parts.Count == 0 ? name : $"{name} ({details})";
     }
 
     private static bool IsComposite(JsonElement element) => element.ValueKind is JsonValueKind.Object or JsonValueKind.Array;
@@ -495,6 +533,9 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
         ApplyProcessorMode(await client.Api.GetProcessorModeAsync(AgentClient.Empty));
     });
 
+    [ObservableProperty]
+    private bool _applyingMode;
+
     partial void OnProcessorModeChanged(ProcessorModeItem? value)
     {
         if (_applyingProcessorMode || value is null)
@@ -505,7 +546,15 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
         _ = RunAsync(async () =>
         {
             ProcessorModeText = "Application du mode…";
-            ApplyProcessorMode(await client.Api.SetProcessorModeAsync(new ProcessorModeRequest { Mode = value.Id }));
+            ApplyingMode = true;
+            try
+            {
+                ApplyProcessorMode(await client.Api.SetProcessorModeAsync(new ProcessorModeRequest { Mode = value.Id }));
+            }
+            finally
+            {
+                ApplyingMode = false;
+            }
         });
     }
 

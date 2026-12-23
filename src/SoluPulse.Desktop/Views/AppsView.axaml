@@ -38,7 +38,7 @@
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <Button Classes="primary" Content="Chercher les mises à jour" Classes.busy="{Binding SearchUpgradesCommand.IsRunning}" Command="{Binding SearchUpgradesCommand}" IsEnabled="{Binding !Busy}" />
-            <ProgressBar IsIndeterminate="True" Width="120" IsVisible="{Binding Busy}" />
+            <c:WorkProgress Width="280" Active="{Binding Busy}" Since="{Binding BusySince}" Expected="{Binding ExpectedSeconds}" />
           </StackPanel>
           <TextBlock Text="{Binding UpgradesStatus}" Classes="muted" TextWrapping="Wrap" />
           <v:TestFacts Text="Environ une minute. Rien n'est installé tant que vous n'avez pas cliqué sur « Mettre à jour »." />

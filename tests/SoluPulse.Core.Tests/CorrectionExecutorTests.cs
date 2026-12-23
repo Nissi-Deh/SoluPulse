@@ -287,6 +287,7 @@ public sealed class CorrectionExecutorTests : IDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopping.ExecuteAsync(card.Token, Alice, default));
 
+        Assert.Null(stopping.Current);
         Assert.NotNull(Assert.Single(await _journal.ListInProgressAsync(default)).Backup);
         using var restarted = new CorrectionExecutor(new ActionCatalog([action]), _journal, _audit, _restorePoints, _verifier, _time);
         Assert.Equal(1, await restarted.RecoverInterruptedAsync(default));
@@ -359,5 +360,152 @@ public sealed class CorrectionExecutorTests : IDisposable
 
         await Assert.ThrowsAsync<CorrectionRejectedException>(() => _executor.ExecuteAsync(card.Token, Alice, default));
         Assert.Equal("Refus", Assert.Single(_audit.Entries).Kind);
+    }
+
+    [Fact]
+    public async Task EachStepIsShownAndStartsWithoutAPercentage()
+    {
+        var seen = new List<CorrectionProgress?>();
+        void See() => seen.Add(_executor.Current);
+        _restorePoints.CreateAsync(default!, default).ReturnsForAnyArgs(_ =>
+        {
+            See();
+            return new RestorePointResult(true, "ok");
+        });
+        _lowRisk.BackingUp = See;
+        _lowRisk.Work = _ =>
+        {
+            See();
+            _lowRisk.Progress!.Report(62.3);
+            See();
+            return Task.CompletedTask;
+        };
+        _verifier.VerifyAsync(default, default).ReturnsForAnyArgs(_ =>
+        {
+            See();
+            return VerificationResult.Resolue;
+        });
+        var card = await _executor.PrepareAsync("ACT-LOW", Guid.NewGuid(), NoParameters, Alice, default);
+        Assert.Null(_executor.Current);
+
+        await _executor.ExecuteAsync(card.Token, Alice, default);
+
+        CorrectionProgress?[] expected =
+        [
+            new(Alice.UserSid, card.Token, "Création du point de restauration", null),
+            new(Alice.UserSid, card.Token, "Sauvegarde de l'état actuel", null),
+            new(Alice.UserSid, card.Token, "Correction en cours", null),
+            new(Alice.UserSid, card.Token, "Correction en cours", 62.3),
+            new(Alice.UserSid, card.Token, "Vérification du résultat", null),
+        ];
+        Assert.Equal(expected, seen);
+        Assert.Null(_executor.Current);
+    }
+
+    [Theory]
+    [InlineData(-5, 0)]
+    [InlineData(150, 100)]
+    public async Task ThePercentageStaysBetweenZeroAndAHundred(double reported, double expected)
+    {
+        double? seen = null;
+        _lowRisk.Work = _ =>
+        {
+            _lowRisk.Progress!.Report(reported);
+            seen = _executor.Current!.Percent;
+            return Task.CompletedTask;
+        };
+        var card = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);
+
+        await _executor.ExecuteAsync(card.Token, Alice, default);
+
+        Assert.Equal(expected, seen);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NothingIsShownAnymoreAfterAFailure(bool exception)
+    {
+        CorrectionProgress? seen = null;
+        _lowRisk.Fail = true;
+        _lowRisk.Work = _ =>
+        {
+            seen = _executor.Current;
+            return exception ? Task.FromException(new InvalidOperationException("outil absent")) : Task.CompletedTask;
+        };
+        var card = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);
+
+        var result = await _executor.ExecuteAsync(card.Token, Alice, default);
+
+        Assert.Equal(ExecutionState.Echouee, result.State);
+        Assert.NotNull(seen);
+        Assert.Null(_executor.Current);
+    }
+
+    /// <summary>Un outil arrêté pour dépassement de délai peut encore donner un pourcentage après la fin de sa correction.</summary>
+    [Fact]
+    public async Task AToolThatOutlivesItsCorrectionNoLongerCounts()
+    {
+        var first = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);
+        await _executor.ExecuteAsync(first.Token, Alice, default);
+        var late = _lowRisk.Progress!;
+
+        late.Report(80);
+        Assert.Null(_executor.Current);
+
+        var seen = new List<CorrectionProgress?>();
+        _lowRisk.Work = _ =>
+        {
+            late.Report(80);
+            seen.Add(_executor.Current);
+            _lowRisk.Progress!.Report(10);
+            late.Report(90);
+            seen.Add(_executor.Current);
+            return Task.CompletedTask;
+        };
+        var second = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);
+        await _executor.ExecuteAsync(second.Token, Alice, default);
+
+        CorrectionProgress?[] expected =
+        [
+            new(Alice.UserSid, second.Token, "Correction en cours", null),
+            new(Alice.UserSid, second.Token, "Correction en cours", 10),
+        ];
+        Assert.Equal(expected, seen);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnUndoIsShownUntilItEnds(bool failure)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _lowRisk.UndoWork = () =>
+        {
+            started.SetResult();
+            return finish.Task;
+        };
+        _lowRisk.UndoError = failure ? new IOException("fichier verrouillé") : null;
+        var card = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);
+        var id = (await _executor.ExecuteAsync(card.Token, Alice, default)).ExecutionId!.Value;
+
+        var undo = _executor.UndoAsync(id, Alice, default);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var seen = _executor.Current;
+        finish.SetResult();
+
+        Assert.Equal(failure ? ExecutionState.Reussie : ExecutionState.Annulee, (await undo).State);
+        Assert.NotNull(seen);
+        Assert.Equal((Alice.UserSid, "Retour à l'état précédent", null), (seen.UserSid, seen.Step, seen.Percent));
+        Assert.Null(_executor.Current);
+    }
+
+    [Fact]
+    public async Task ARefusedUndoShowsNothing()
+    {
+        await Assert.ThrowsAsync<CorrectionRejectedException>(() => _executor.UndoAsync(Guid.NewGuid(), Alice, default));
+
+        Assert.Null(_executor.Current);
     }
 }

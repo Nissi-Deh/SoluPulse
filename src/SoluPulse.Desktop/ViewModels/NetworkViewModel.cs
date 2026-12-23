@@ -48,6 +48,9 @@ public sealed partial class NetworkViewModel(AgentClient client) : PageViewModel
     private string _speedStatus = "Le test télécharge puis envoie quelques dizaines de mégaoctets : évitez-le sur une connexion mobile limitée.";
 
     [ObservableProperty]
+    private double _speedPercent = double.NaN;
+
+    [ObservableProperty]
     private string _speedResult = "";
 
     [ObservableProperty]
@@ -59,6 +62,9 @@ public sealed partial class NetworkViewModel(AgentClient client) : PageViewModel
     [ObservableProperty]
     private string _devicesStatus = "Recherchez les appareils branchés sur votre box : un appareil inconnu peut être un voisin qui utilise votre Wi-Fi.";
 
+    [ObservableProperty]
+    private double _devicesPercent = double.NaN;
+
     public bool HasNewDevices => Devices.Any(d => d.IsNew);
 
     public bool HasHistory => SpeedHistory.Count > 0;
@@ -69,7 +75,8 @@ public sealed partial class NetworkViewModel(AgentClient client) : PageViewModel
     private Task RunSpeedTestAsync() => RunAsync(async () =>
     {
         SpeedResult = "";
-        var progress = new Progress<string>(text => SpeedStatus = text);
+        SpeedPercent = 0;
+        var progress = new Progress<WorkStep>(step => (SpeedStatus, SpeedPercent) = (step.Text, step.Percent));
         var result = await SpeedTest.RunAsync(progress, CancellationToken.None);
         await client.Api.RecordSpeedTestAsync(new SpeedTestResult { DownloadMbps = result.DownloadMbps, UploadMbps = result.UploadMbps, LatencyMs = result.LatencyMs });
         SpeedResult = $"Réception : {result.DownloadMbps:0.#} Mbit/s · Envoi : {result.UploadMbps:0.#} Mbit/s · Temps de réponse : {result.LatencyMs:0} ms";
@@ -117,7 +124,8 @@ public sealed partial class NetworkViewModel(AgentClient client) : PageViewModel
     [RelayCommand]
     private Task ScanDevicesAsync() => RunAsync(async () =>
     {
-        var progress = new Progress<string>(text => DevicesStatus = text);
+        DevicesPercent = 0;
+        var progress = new Progress<WorkStep>(step => (DevicesStatus, DevicesPercent) = (step.Text, step.Percent));
         var devices = await LanScanner.ScanAsync(progress, CancellationToken.None);
         Devices.Clear();
         foreach (var device in devices)
@@ -168,8 +176,8 @@ public sealed partial class NetworkViewModel(AgentClient client) : PageViewModel
             SpeedHistory.Add(new SpeedHistoryItem(
                 at.ToLocalTime().ToString("dd/MM/yyyy HH:mm", Format.French),
                 $"{point.Value:0.#} Mbit/s",
-                upload is { } u ? $"{u:0.#} Mbit/s" : "—",
-                ping is { } l ? $"{l:0} ms" : "—"));
+                upload is { } u ? $"{u:0.#} Mbit/s" : "inconnu",
+                ping is { } l ? $"{l:0} ms" : "inconnu"));
         }
 
         OnPropertyChanged(nameof(HasHistory));

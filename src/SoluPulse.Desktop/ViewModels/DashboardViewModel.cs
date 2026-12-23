@@ -35,7 +35,7 @@ public sealed partial class DashboardViewModel(AgentClient client, MainViewModel
     public ObservableCollection<string> SensorIssues { get; } = [];
 
     [ObservableProperty]
-    private string _scoreText = "—";
+    private string _scoreText = "…";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ScoreSweep))]
@@ -58,7 +58,18 @@ public sealed partial class DashboardViewModel(AgentClient client, MainViewModel
     private string _lastCollection = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DiagnosticText), nameof(DiagnosticLabel))]
     private bool _diagnosticRunning;
+
+    /// <summary>Avancement du diagnostic complet, de 0 à 100 ; nul tant que le service ne l'a pas donné.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DiagnosticText), nameof(DiagnosticLabel))]
+    private double? _diagnosticPercent;
+
+    public string DiagnosticText => DiagnosticPercent is { } percent ? $"Diagnostic en cours : {Math.Floor(percent):0} %" : "Diagnostic en cours : moins de 2 minutes.";
+
+    /// <summary>Texte du bouton du menu : l'avancement se voit de toutes les pages.</summary>
+    public string DiagnosticLabel => !DiagnosticRunning ? "Diagnostic complet" : DiagnosticPercent is { } percent ? $"Diagnostic : {Math.Floor(percent):0} %" : "Diagnostic en cours";
 
     [ObservableProperty]
     private bool _hasAlerts;
@@ -154,6 +165,36 @@ public sealed partial class DashboardViewModel(AgentClient client, MainViewModel
         }
 
         HasSensorIssues = SensorIssues.Count > 0;
+    }
+
+    partial void OnDiagnosticRunningChanged(bool value)
+    {
+        DiagnosticPercent = null;
+        if (value)
+        {
+            _ = FollowDiagnosticAsync();
+        }
+    }
+
+    private async Task FollowDiagnosticAsync()
+    {
+        while (DiagnosticRunning)
+        {
+            try
+            {
+                var progress = await client.Api.GetWorkProgressAsync(new WorkProgressRequest());
+                if (DiagnosticRunning && progress.HasDiagnosticPercent)
+                {
+                    DiagnosticPercent = progress.DiagnosticPercent;
+                }
+            }
+            catch (Exception ex) when (ex is Grpc.Core.RpcException or IOException or HttpRequestException)
+            {
+                DiagnosticPercent = null; // Le texte donne alors la durée habituelle ; on redemandera.
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
     }
 
     [RelayCommand]

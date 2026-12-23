@@ -1,11 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              x:Class="SoluPulse.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
   <DockPanel>
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="12" Margin="8,14,28,18">
       <Button Classes="primary" Content="Enregistrer" Classes.busy="{Binding SaveCommand.IsRunning}" Command="{Binding SaveCommand}" />
+      <c:WorkProgress Width="220" Active="{Binding SaveCommand.IsRunning}" Expected="5" />
       <TextBlock Text="{Binding Message}" VerticalAlignment="Center" />
       <TextBlock Classes="error" Text="{Binding Error}" VerticalAlignment="Center" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel>
@@ -45,6 +47,7 @@
           <StackPanel Spacing="12">
             <TextBlock Classes="h2" Text="Mode du processeur" />
             <TextBlock TextWrapping="Wrap" Text="Choisissez comment le processeur utilise son turbo : moins de chaleur et de bruit, ou le maximum de vitesse pour jouer." />
+            <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding ApplyingMode}" Expected="5" />
             <ListBox AutoScrollToSelectedItem="False" ItemsSource="{Binding ProcessorModes}" SelectedItem="{Binding ProcessorMode}" IsVisible="{Binding ProcessorModeSupported}" IsEnabled="{Binding !Busy}" Background="Transparent">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ProcessorModeItem">
@@ -88,6 +91,8 @@
           <StackPanel Spacing="10">
             <TextBlock Classes="h2" Text="Mises à jour de SoluPulse" />
             <TextBlock Text="{Binding UpdateText}" TextWrapping="Wrap" />
+            <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding CheckUpdatesCommand.IsRunning}" Expected="5" />
+            <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding InstallUpdateCommand.IsRunning}" Since="{Binding BusySince}" Expected="120" />
             <TextBlock Text="{Binding ListsText}" Classes="muted" TextWrapping="Wrap" />
             <ToggleSwitch IsChecked="{Binding AutomaticUpdateChecks}" OnContent="Vérifier une fois par jour" OffContent="Vérifier seulement quand je le demande" />
             <StackPanel Orientation="Horizontal" Spacing="10">

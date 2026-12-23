@@ -72,11 +72,11 @@ public sealed class DomainItem(DomainStatus status)
     /// <summary>Remplissage de la barre de score, de 0 à 100 ; vide tant que le domaine n'est pas évalué.</summary>
     public double Percent { get; } = status.Evaluated ? status.Score : 0;
 
-    public string ScoreText { get; } = status.Evaluated ? status.Score.ToString(Format.French) : "—";
+    public string ScoreText { get; } = status.Evaluated ? status.Score.ToString(Format.French) : "…";
 
     public string StateText { get; } = !status.Evaluated
         ? "Non évalué"
-        : status.ActiveAlerts == 0 ? "Aucun problème" : $"{status.ActiveAlerts} alerte{(status.ActiveAlerts > 1 ? "s" : "")} — {Palette.SeverityLabel(status.WorstSeverity).ToLower(Format.French)}";
+        : status.ActiveAlerts == 0 ? "Aucun problème" : $"{status.ActiveAlerts} alerte{(status.ActiveAlerts > 1 ? "s" : "")} ({Palette.SeverityLabel(status.WorstSeverity).ToLower(Format.French)})";
 
     public IBrush Brush { get; } = new SolidColorBrush(status.Evaluated ? Palette.ForScore(status.Score) : Palette.Unknown);
 }

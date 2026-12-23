@@ -48,7 +48,7 @@
           </Classes.busy>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <v:IconView Data="{x:Static s:Icons.Search}" />
-            <TextBlock Text="Diagnostic complet" />
+            <TextBlock Text="{Binding Dashboard.DiagnosticLabel}" />
           </StackPanel>
         </Button>
         <Grid ColumnDefinitions="54,*" Margin="8,0,0,0" Height="18">

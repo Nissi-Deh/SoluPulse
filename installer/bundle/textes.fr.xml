@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Textes français de la fenêtre d'installation (thème standard de WiX, en anglais sans ce fichier). -->
+<!--
+  Textes français de la fenêtre d'installation (thème standard de WiX, en anglais sans ce fichier).
+  Pas de nom en .wxl : WiX le prendrait aussi pour les textes du MSI.
+-->
 <WixLocalization Culture="fr-fr" Language="1036" xmlns="http://wixtoolset.org/schemas/v4/wxl">
   <String Id="Caption" Value="Installation de [WixBundleName]" />
   <String Id="Title" Value="[WixBundleName]" />

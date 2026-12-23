@@ -12,6 +12,7 @@
         <TextBlock Classes="h1" Text="Mon PC" />
         <TextBlock Classes="lead"
                    Text="De quoi votre PC est fait, s'il chauffe, s'il s'use et ce qui prend de la place. Ces informations restent sur votre PC." />
+        <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding Busy}" Since="{Binding BusySince}" Expected="5" />
         <c:Notice Text="{Binding Error}" />
       </StackPanel>
       <Button Grid.Column="1" VerticalAlignment="Top" Margin="16,4,0,0" Classes.busy="{Binding Busy}" Command="{Binding ReloadCommand}" IsEnabled="{Binding !Busy}">

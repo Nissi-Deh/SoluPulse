@@ -17,6 +17,9 @@ internal sealed class FakeAction(ActionDescriptor descriptor) : ISystemAction
 
     public int Undos => _undos;
 
+    /// <summary>Le travail simulé ; le test peut le faire durer et donner un avancement.</summary>
+    public Func<ActionContext, Task>? Work { get; set; }
+
     public static FakeAction Create(
         string id, ActionKind kind = ActionKind.Systeme, RiskLevel risk = RiskLevel.Faible, bool personalFiles = false, bool automatic = false) =>
         new(new ActionDescriptor(
@@ -33,10 +36,15 @@ internal sealed class FakeAction(ActionDescriptor descriptor) : ISystemAction
 
     public Task<string?> BackupAsync(ActionContext context, CancellationToken cancellationToken) => Task.FromResult<string?>("avant");
 
-    public Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
+    public async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _executions);
-        return Task.FromResult(ActionOutcome.Ok("Fait."));
+        if (Work is not null)
+        {
+            await Work(context);
+        }
+
+        return ActionOutcome.Ok("Fait.");
     }
 
     public Task<ActionOutcome> UndoAsync(ActionContext context, string backup, CancellationToken cancellationToken)

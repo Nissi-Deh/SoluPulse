@@ -632,7 +632,7 @@ public sealed class ComponentStoreCleanupAction : SystemActionBase
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
         var before = Drives.FreeBytes(Drives.SystemRoot);
-        var result = await SystemTools.RunAsync("dism.exe", ["/Online", "/Cleanup-Image", "/StartComponentCleanup", "/NoRestart"], TimeSpan.FromHours(2), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("dism.exe", ["/Online", "/Cleanup-Image", "/StartComponentCleanup", "/NoRestart"], TimeSpan.FromHours(2), context.Progress, cancellationToken).ConfigureAwait(false);
         var freed = Math.Max(0, Drives.FreeBytes(Drives.SystemRoot) - before);
         return result.Succeeded
             ? ActionOutcome.Ok($"Anciennes versions supprimées : {Files.Size(freed)} libérés.")

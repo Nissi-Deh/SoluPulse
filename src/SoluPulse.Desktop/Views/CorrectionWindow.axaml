@@ -7,17 +7,27 @@
         xmlns:ui="using:SoluPulse.Desktop.Controls"
         x:Class="SoluPulse.Desktop.Views.CorrectionWindow"
         x:DataType="vm:CorrectionViewModel"
-        Title="SoluPulse — Fiche de correction"
+        Title="SoluPulse : fiche de correction"
         Icon="avares://SoluPulse.Desktop/Assets/solupulse.ico"
         Width="620" SizeToContent="Height" MaxHeight="780" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource PageBackground}">
   <DockPanel>
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="28,16">
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
-        <Button Content="Ne rien faire" Command="{Binding CloseCommand}" IsVisible="{Binding !Finished}" IsEnabled="{Binding !Running}" />
-        <Button Classes="primary" Classes.busy="{Binding Running}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" IsVisible="{Binding !Finished}" />
-        <Button Classes="primary" Content="Fermer" Command="{Binding CloseCommand}" IsVisible="{Binding Finished}" />
+      <StackPanel Spacing="14">
+        <ui:WorkProgress Active="{Binding Preparing}" Expected="15" />
+        <!-- Hors de la partie qui défile : l'avancement reste toujours sous les yeux. -->
+        <StackPanel IsVisible="{Binding Running}" Spacing="4">
+          <TextBlock Text="{Binding Step}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <ui:WorkProgress Active="{Binding Working}" Value="{Binding Percent}" Expected="{Binding Action.EstimatedSeconds}" />
+          <TextBlock Classes="muted" FontSize="12" Text="{Binding Elapsed}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" FontSize="12" Text="Vous pouvez continuer à utiliser votre PC, mais ne l'éteignez pas." TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+          <Button Content="Ne rien faire" Command="{Binding CloseCommand}" IsVisible="{Binding !Finished}" IsEnabled="{Binding !Running}" />
+          <Button Classes="primary" Classes.busy="{Binding Running}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" IsVisible="{Binding !Finished}" />
+          <Button Classes="primary" Content="Fermer" Command="{Binding CloseCommand}" IsVisible="{Binding Finished}" />
+        </StackPanel>
       </StackPanel>
     </Border>
 
@@ -137,11 +147,6 @@
 
         <TextBlock Text="{Binding Estimate}" IsVisible="{Binding Estimate, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" TextWrapping="Wrap" />
         <ui:Notice Text="{Binding Error}" />
-
-        <StackPanel IsVisible="{Binding Running}" Spacing="6">
-          <ProgressBar IsIndeterminate="True" Height="34" />
-          <TextBlock Classes="muted" Text="Correction en cours. Vous pouvez continuer à utiliser votre PC." />
-        </StackPanel>
 
         <Border Classes="card appear" Padding="20,16" IsVisible="{Binding Finished}">
           <StackPanel Spacing="8">

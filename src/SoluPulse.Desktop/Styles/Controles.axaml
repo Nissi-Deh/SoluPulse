@@ -258,31 +258,18 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </ControlTheme>
 
-  <!-- Avancement : une barre quand il est connu, le tracé de pouls quand on ne fait qu'attendre. -->
-  <ControlTheme x:Key="{x:Type ProgressBar}" TargetType="ProgressBar">
+  <!-- Travail en cours : le tracé de pouls, et le pourcentage à côté. -->
+  <ControlTheme x:Key="{x:Type c:WorkProgress}" TargetType="c:WorkProgress">
     <Setter Property="Foreground" Value="{DynamicResource Accent}" />
-    <Setter Property="Background" Value="{DynamicResource Track}" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Height" Value="8" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Template">
       <ControlTemplate>
-        <Panel>
-          <Border Name="Rail" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
-            <Border Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="{TemplateBinding CornerRadius}" />
-          </Border>
-          <c:PulseTrace Name="Wait" IsVisible="False" Period="60" Stroke="{TemplateBinding Foreground}" />
-        </Panel>
+        <Grid ColumnDefinitions="*,Auto">
+          <c:PulseTrace Running="{TemplateBinding Active}" Stroke="{TemplateBinding Foreground}" Period="60" Height="26" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Classes="figure" FontSize="18" Margin="14,0,0,0" VerticalAlignment="Center" Text="{TemplateBinding PercentText}" />
+        </Grid>
       </ControlTemplate>
     </Setter>
-    <Style Selector="^:indeterminate">
-      <Setter Property="Height" Value="26" />
-      <Style Selector="^ /template/ Border#Rail"><Setter Property="IsVisible" Value="False" /></Style>
-      <Style Selector="^ /template/ c|PulseTrace#Wait">
-        <Setter Property="IsVisible" Value="True" />
-        <Setter Property="Running" Value="True" />
-      </Style>
-    </Style>
   </ControlTheme>
 
   <!-- Barre de défilement : un curseur arrondi seul, sans rail ni flèches ; il s'épaissit sous la souris. -->
