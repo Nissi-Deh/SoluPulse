@@ -34,6 +34,7 @@
                 <TextBlock Foreground="White" FontSize="12" Text="Diagnostic en cours : moins de 2 minutes." IsVisible="{Binding DiagnosticRunning}" />
               </StackPanel>
               <TextBlock Classes="figure" FontSize="27" Foreground="White" Text="{Binding Verdict}" TextWrapping="Wrap" />
+              <TextBlock Foreground="White" FontSize="15" LineHeight="22" Text="{Binding ScoreReason}" TextWrapping="Wrap" />
               <WrapPanel Margin="0,10,0,42" ItemSpacing="10" LineSpacing="8">
                 <Button Classes="onhero primary" Classes.busy="{Binding DiagnosticRunning}"
                         Command="{Binding RunDiagnosticCommand}" IsEnabled="{Binding !DiagnosticRunning}">

@@ -50,6 +50,10 @@ public sealed partial class DashboardViewModel(AgentClient client, MainViewModel
     [ObservableProperty]
     private string _verdict = "Connexion au service SoluPulse…";
 
+    /// <summary>D'où vient le score : ce qui le fait baisser, et si c'est urgent.</summary>
+    [ObservableProperty]
+    private string _scoreReason = "";
+
     [ObservableProperty]
     private string _lastCollection = "";
 
@@ -71,7 +75,7 @@ public sealed partial class DashboardViewModel(AgentClient client, MainViewModel
         var alerts = await client.Api.ListAlertsAsync(new ListAlertsRequest());
         Apply(status);
         ActiveAlerts.Clear();
-        foreach (var alert in alerts.Alerts)
+        foreach (var alert in alerts.Alerts.Where(a => a.Treatment.Length == 0))
         {
             ActiveAlerts.Add(new AlertItem(alert));
         }
@@ -100,18 +104,40 @@ public sealed partial class DashboardViewModel(AgentClient client, MainViewModel
         }
     }
 
+    internal static string Explain(StatusReply status)
+    {
+        var tips = status.ActiveAlerts - status.CriticalAlerts - status.AttentionAlerts;
+        var reason = (status.CriticalAlerts, status.AttentionAlerts, tips) switch
+        {
+            (1, _, _) => "1 problème critique fait baisser le score : à régler en premier.",
+            ( > 1, _, _) => $"{status.CriticalAlerts} problèmes critiques font baisser le score : à régler en premier.",
+            (_, 1, _) => "1 point à surveiller, rien d'urgent.",
+            (_, > 1, _) => $"{status.AttentionAlerts} points à surveiller, rien d'urgent.",
+            (_, _, 1) => "1 conseil, sans effet sur le score.",
+            (_, _, > 1) => $"{tips} conseils, sans effet sur le score.",
+            _ => "Rien ne fait baisser le score.",
+        };
+        return status.SetAsideAlerts switch
+        {
+            0 => reason,
+            1 => reason + "\n1 alerte mise de côté ne compte pas.",
+            _ => reason + $"\n{status.SetAsideAlerts} alertes mises de côté ne comptent pas.",
+        };
+    }
+
     public void Apply(StatusReply status)
     {
         ScoreValue = status.GlobalScore;
         ScoreText = status.GlobalScore.ToString(Format.French);
         ScoreBrush = new SolidColorBrush(Palette.ForScore(status.GlobalScore));
-        Verdict = status.GlobalScore switch
+        Verdict = status switch
         {
-            >= 80 when status.ActiveAlerts == 0 => "Votre PC est en bonne santé.",
-            >= 80 => "Votre PC va bien, quelques points sont à regarder.",
-            >= 50 => "Votre PC a des problèmes à corriger.",
+            { CriticalAlerts: 0, AttentionAlerts: 0 } => "Votre PC est en bonne santé.",
+            { CriticalAlerts: 0 } => "Votre PC va bien, quelques points sont à regarder.",
+            { GlobalScore: >= 50 } => "Votre PC a des problèmes à corriger.",
             _ => "Votre PC a des problèmes importants.",
         };
+        ScoreReason = Explain(status);
         LastCollection = $"Dernière mesure {Format.Ago(status.LastCollection)} · service {status.AgentVersion}";
         DiagnosticRunning = status.DiagnosticRunning;
 

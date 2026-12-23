@@ -103,6 +103,52 @@ public sealed class RuleEngine
     public static Truth IsReleased(Rule rule, string subject, IReadOnlyDictionary<string, Measurement> latest, double? thresholdOverride = null) =>
         Released(rule, subject, latest, thresholdOverride);
 
+    /// <summary>Les compteurs d'incidents que la règle regarde pour ce sujet, avec leur valeur actuelle.</summary>
+    public static IReadOnlyDictionary<string, double> Counters(Rule rule, string subject, IReadOnlyDictionary<string, Measurement> latest)
+    {
+        var counters = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var pattern in rule.Conditions.Select(c => c.Metric).Where(m => Rule.WindowOf(m) is not null))
+        {
+            var bound = pattern.Contains('*', StringComparison.Ordinal) ? Bind(pattern, subject) : pattern;
+            foreach (var (metric, measurement) in latest.Where(kv => bound is null ? MetricName.Matches(pattern, kv.Key, out _) : kv.Key == bound))
+            {
+                counters[metric] = measurement.Value;
+            }
+        }
+
+        return counters;
+    }
+
+    /// <summary>
+    /// Vrai si le composant de l'alerte n'est plus là (disque remplacé), alors que d'autres du même genre sont
+    /// bien mesurés. Si plus rien n'est mesuré, c'est peut-être la mesure qui a échoué : on ne conclut pas.
+    /// </summary>
+    public static bool IsGone(Rule rule, string subject, IReadOnlyDictionary<string, Measurement> latest)
+    {
+        if (subject.Length == 0 || Instances(rule, latest).Any(i => i.Subject == subject))
+        {
+            return false;
+        }
+
+        // Toute autre mesure du même composant prouve qu'il est là : seule celle de la règle manque.
+        var family = rule.PrimaryCondition.Metric.Split('.')[0];
+        var component = subject.Split('.')[0];
+        var others = latest.Keys.Select(k => k.Split('.')).Where(p => p[0] == family).ToList();
+        return others.Count > 0 && !others.Any(p => p.Contains(component, StringComparer.Ordinal));
+    }
+
+    /// <summary>Ferme une alerte dont le composant n'est plus là ; elle se rouvrira s'il revient avec le même problème.</summary>
+    public AlertTransition? Close(string ruleId, string subject)
+    {
+        if (!_rules.TryGetValue(ruleId, out var rule) || !_states.TryGetValue((ruleId, subject), out var state) || !state.Open)
+        {
+            return null;
+        }
+
+        _states.Remove((ruleId, subject));
+        return new AlertTransition(TransitionKind.Closed, rule, subject, null);
+    }
+
     private static void EvaluateInstance(
         Rule rule,
         string subject,

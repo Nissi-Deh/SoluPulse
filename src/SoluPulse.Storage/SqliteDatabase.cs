@@ -106,6 +106,19 @@ public sealed class SqliteDatabase
             key BLOB NOT NULL
         );
         """,
+
+        // Ce que l'utilisateur a décidé pour une alerte : ignorée, ou corrigée et en observation.
+        """
+        CREATE TABLE alert_handling (
+            rule_id TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            treatment INTEGER NOT NULL,
+            since INTEGER NOT NULL,
+            until INTEGER,
+            baseline_json TEXT NOT NULL,
+            PRIMARY KEY (rule_id, subject)
+        );
+        """,
     ];
 
     private readonly string _connectionString;

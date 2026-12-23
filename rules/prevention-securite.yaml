@@ -15,6 +15,7 @@ regles:
       de rançon sont apparues. Débranchez Internet et éteignez le PC tout de suite.
     explication_technique: Au moins 50 renommages avec changement d'extension en une minute, ou des notes de rançon créées dans 3 dossiers en 5 minutes, dans les dossiers personnels.
     corrections: [ACT-SEC-GUIDE-RANSOMWARE]
+    raccourcis: [securite-windows]
 
   - id: SEC-RANSOM-002
     domaine: securite
@@ -47,6 +48,7 @@ regles:
       programmes. Un logiciel malveillant fait souvent cela pour se cacher.
     explication_technique: Exclusion d'un disque entier, d'un dossier système ou utilisateur, d'une extension exécutable ou d'un interpréteur (MSFT_MpPreference).
     corrections: [ACT-SEC-GUIDE-EXCLUSIONS, ACT-SEC-DEFENDER-SCAN]
+    raccourcis: [securite-windows]
 
   - id: SEC-MINER-001
     domaine: securite
@@ -64,6 +66,7 @@ regles:
       cryptomonnaie cachés. Son nom est dans l'inventaire.
     explication_technique: Processus sans signature valide, rangé dans Temp, Téléchargements, Public ou à la racine d'AppData ou de ProgramData, au-dessus de 40 % du processeur pendant 15 minutes, session verrouillée.
     corrections: [ACT-SEC-GUIDE-SUSPICIOUS, ACT-SEC-DEFENDER-SCAN]
+    raccourcis: [programmes]
 
   - id: SEC-USB-001
     domaine: securite
@@ -125,6 +128,7 @@ regles:
       Le logiciel et la version à installer sont dans l'inventaire de SoluPulse.
     explication_technique: Version installée inférieure à la version corrigée (WinRAR 7.13, 7-Zip 25.00, VLC 3.0.21).
     corrections: [ACT-SEC-GUIDE-UPDATE-SOFTWARE]
+    raccourcis: [applications]
 
   - id: SEC-BROWSER-001
     domaine: securite
@@ -200,6 +204,7 @@ regles:
       mise à jour du BIOS ou un changement de pièce, vos fichiers deviendraient illisibles pour toujours.
     explication_technique: Aucun protecteur de type 3 (mot de passe numérique) sur le volume système (Win32_EncryptableVolume.GetKeyProtectors).
     corrections: [ACT-SEC-GUIDE-BITLOCKER-KEY]
+    raccourcis: [chiffrement]
 
   - id: SEC-SB2023-001
     domaine: securite

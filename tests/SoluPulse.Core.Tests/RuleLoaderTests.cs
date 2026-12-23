@@ -139,5 +139,18 @@ public sealed class RuleLoaderTests
         Assert.Contains(set.Rules, r => r.Domain == HealthDomain.Materiel);
         Assert.Contains(set.Rules, r => r.Domain == HealthDomain.Systeme);
         Assert.Contains(set.Rules, r => r.Domain == HealthDomain.Reseau);
+        Assert.All(set.Rules, r => Assert.True(r.Corrections.Count + r.Shortcuts.Count > 0, $"{r.Id} : aucun bouton à proposer."));
+    }
+
+    [Fact]
+    public void AShortcutIsAKnownWordNeverAProgram()
+    {
+        var good = RuleLoader.LoadFiles([("a.yaml", SpecExample + "\nraccourcis: [espace, sauvegarde]\nqui: technicien")], Actions);
+        var rule = Assert.Single(good.Rules);
+        Assert.Equal(["espace", "sauvegarde"], rule.Shortcuts);
+        Assert.Equal(RuleHandler.Technicien, rule.Handler);
+
+        Assert.Empty(RuleLoader.LoadFiles([("a.yaml", SpecExample + "\nraccourcis: [cmd.exe]")], Actions).Rules);
+        Assert.Empty(RuleLoader.LoadFiles([("a.yaml", SpecExample + "\nqui: personne")], Actions).Rules);
     }
 }

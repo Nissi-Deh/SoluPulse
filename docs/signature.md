@@ -38,7 +38,7 @@ Pour les machines virtuelles et la bêta, avant l'acceptation par SignPath :
 
 ```powershell
 ./build/new-test-certificate.ps1                     # crée le certificat et affiche son empreinte
-./build/build-installer.ps1 -Version 1.0.0 -CertificateThumbprint <empreinte>
+./build/build-installer.ps1 -Version 2.0.0 -CertificateThumbprint <empreinte>
 ```
 
 Puis, sur chaque PC de test, en administrateur, installer la partie publique (`artifacts\certificat\SoluPulse-Test.cer`) :

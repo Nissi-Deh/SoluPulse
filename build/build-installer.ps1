@@ -22,11 +22,11 @@
     la bêta, build/new-test-certificate.ps1 crée un certificat auto-signé gratuit.
 
 .EXAMPLE
-    ./build/build-installer.ps1 -Version 1.0.0
+    ./build/build-installer.ps1 -Version 2.0.0
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "2.0.0",
     [string]$Configuration = "Release",
     [string]$CertificateThumbprint = $env:SOLUPULSE_SIGN_THUMBPRINT,
     [string]$TimestampUrl = "http://timestamp.digicert.com",

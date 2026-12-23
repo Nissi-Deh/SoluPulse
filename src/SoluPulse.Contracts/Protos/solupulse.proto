@@ -14,6 +14,10 @@ service AgentService {
   rpc GetStatus (google.protobuf.Empty) returns (StatusReply);
   rpc ListAlerts (ListAlertsRequest) returns (AlertList);
   rpc GetAlert (AlertRequest) returns (AlertInfo);
+  // « C'est fait, vérifie » : refait les mesures de l'alerte et dit si le problème a disparu.
+  rpc CheckAlert (AlertRequest) returns (AlertCheckReply);
+  // Ignorer une alerte, ou la remettre dans la liste. Demande un administrateur (et le code en mode simplifié).
+  rpc SetAlertIgnored (AlertIgnoreRequest) returns (AlertInfo);
 
   // Diagnostic complet à la demande (EF-DIA-08).
   rpc RunDiagnostic (google.protobuf.Empty) returns (StatusReply);
@@ -101,6 +105,11 @@ message StatusReply {
   bool diagnostic_running = 7;
   repeated string rule_errors = 8;
   string agent_version = 9;
+  // Détail des alertes qui comptent, pour expliquer le score ; active_alerts compte aussi les simples conseils.
+  int32 critical_alerts = 10;
+  int32 attention_alerts = 11;
+  // Alertes ouvertes mises de côté : ignorées ou en observation.
+  int32 set_aside_alerts = 12;
 }
 
 message ActionInfo {
@@ -142,6 +151,10 @@ message AlertInfo {
   optional double trigger_value = 13;
   string metric = 14;
   repeated ActionInfo corrections = 15;
+  string treatment = 16;      // vide, ignoree, observation
+  google.protobuf.Timestamp treatment_until = 17;
+  repeated string shortcuts = 18;
+  string handler = 19;        // solupulse, vous, technicien
 }
 
 message ListAlertsRequest {
@@ -155,6 +168,18 @@ message AlertList {
 
 message AlertRequest {
   string id = 1;
+}
+
+message AlertCheckReply {
+  // resolue, disparue (composant retiré), observation, compteur (d'anciens incidents comptent encore), persistante, indeterminee
+  string result = 1;
+  AlertInfo alert = 2;
+}
+
+message AlertIgnoreRequest {
+  string id = 1;
+  bool ignored = 2;
+  string technician_code = 3;
 }
 
 message ActionList {
@@ -499,7 +524,7 @@ message AuditReply {
 }
 
 message AgentEvent {
-  string kind = 1;      // alerte_ouverte, alerte_resolue, etat, resume
+  string kind = 1;      // alerte_ouverte, alerte_revenue, alerte_resolue, etat, resume
   AlertInfo alert = 2;
   StatusReply status = 3;
 }

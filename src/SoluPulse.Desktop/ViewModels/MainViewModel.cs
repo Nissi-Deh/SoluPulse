@@ -135,6 +135,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ouvre la fiche de correction dans une fenêtre modale ; fourni par la vue.</summary>
     public Func<CorrectionViewModel, Task>? ShowCorrection { get; set; }
 
+    /// <summary>Ouvre une petite fenêtre (programmes gourmands, redémarrage) ; fourni par la vue.</summary>
+    public Func<AlertToolViewModel, Task>? ShowTool { get; set; }
+
     /// <summary>Ramène la fenêtre au premier plan ; fourni par l'application.</summary>
     public Action? BringToFront { get; set; }
 
@@ -179,6 +182,32 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         await OpenCorrectionAsync(null, new ActionItem(action));
+    }
+
+    /// <summary>Le bouton d'une alerte : une page, une petite fenêtre ou un réglage de Windows.</summary>
+    public async Task OpenShortcutAsync(string key)
+    {
+        switch (key)
+        {
+            case "applications":
+                Navigate(Apps);
+                break;
+            case "espace":
+                ShowDiskSpace();
+                break;
+            case "internet":
+                Navigate(Network);
+                break;
+            case "programmes" when ShowTool is not null:
+                await ShowTool(new ProgramsViewModel());
+                break;
+            case "redemarrer" when ShowTool is not null:
+                await ShowTool(new RestartViewModel());
+                break;
+            default:
+                AlertShortcuts.OpenWindows(key);
+                break;
+        }
     }
 
     public async Task OpenAlertAsync(string alertId, bool fix)
@@ -247,10 +276,10 @@ public sealed partial class MainViewModel : ObservableObject
                 }
 
                 break;
-            case "alerte_ouverte" when agentEvent.Alert is not null:
+            case "alerte_ouverte" or "alerte_revenue" when agentEvent.Alert is not null:
                 if (ShouldNotify(agentEvent.Alert))
                 {
-                    _notifications.ShowAlert(agentEvent.Alert);
+                    _notifications.ShowAlert(agentEvent.Alert, again: agentEvent.Kind == "alerte_revenue");
                 }
 
                 _ = Dashboard.RefreshAsync();

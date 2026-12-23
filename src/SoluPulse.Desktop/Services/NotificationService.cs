@@ -33,10 +33,12 @@ public sealed class NotificationService
 
     public static bool WasLaunchedByNotification => ToastNotificationManagerCompat.WasCurrentProcessToastActivated();
 
-    public void ShowAlert(AlertInfo alert)
+    /// <param name="alert">L'alerte à montrer.</param>
+    /// <param name="again">Elle revient après avoir été ignorée ou mise en observation.</param>
+    public void ShowAlert(AlertInfo alert, bool again = false)
     {
         // Une alerte n'est notifiée qu'une fois par session de l'application.
-        if (!_notified.Add(alert.Id))
+        if (!_notified.Add(alert.Id) && !again)
         {
             return;
         }

@@ -26,6 +26,15 @@ regles:
 
 Une règle à une seule condition utilise `condition:` au lieu de `conditions:`.
 
+## Champs facultatifs d'une règle
+
+| Champ | Rôle |
+| --- | --- |
+| `raccourcis` | Boutons proposés sur la fiche de l'alerte, choisis dans une liste fermée : une règle ne donne qu'un mot, jamais un programme ni une adresse. Dans SoluPulse : `applications`, `espace`, `internet`, `programmes`, `redemarrer`. Dans Windows : `chiffrement`, `controle-de-compte`, `proxy`, `sauvegarde`, `securite-windows`, `test-memoire`, `wifi`, `windows-update`. |
+| `qui` | Qui peut régler le problème : `solupulse`, `vous` ou `technicien`. Sans ce champ, SoluPulse le déduit des corrections et des raccourcis. |
+
+Chaque règle livrée propose au moins un bouton : le test `ShippedRuleFilesAreValid` le vérifie.
+
 ## Champs d'une condition
 
 | Champ | Rôle |
@@ -41,6 +50,19 @@ Une règle à une seule condition utilise `condition:` au lieu de `conditions:`.
 - Une alerte n'est jamais ouverte deux fois pour la même règle et le même sujet.
 - Une métrique absente (capteur illisible, disque débranché) ne déclenche ni ne ferme une alerte.
 - Après une correction, la règle est réévaluée immédiatement (EF-COR-06).
+- « C'est fait, vérifier » refait les mesures de la règle. Si le composant n'est plus dans le PC (disque remplacé), l'alerte est fermée.
+- Une métrique qui finit par une durée (`_7j`, `_24h`) compte les incidents passés : la réparation ne la fait pas baisser tout de suite. L'alerte est alors mise **en observation** ; elle revient dès que le compteur augmente.
+- Une alerte **ignorée** le reste même si elle se ferme puis se rouvre. Une alerte critique ignorée revient au bout de 7 jours.
+
+## Score de santé
+
+| Gravité | Points retirés à son domaine |
+| --- | --- |
+| `information` | 0 : c'est un conseil |
+| `attention` | 10, avec un maximum de 20 par domaine |
+| `critique` | 35 |
+
+Le score global est la moyenne des domaines mesurés, sans dépasser de plus de 10 points le domaine le plus bas. Sans alerte critique, il reste donc à 80 ou plus ; avec une seule, il passe à 75 ou moins. Les alertes ignorées ou en observation ne comptent pas.
 
 ## Métriques disponibles
 
@@ -49,7 +71,7 @@ Une règle à une seule condition utilise `condition:` au lieu de `conditions:`.
 | `cpu.` | `temperature_c`, `utilisation_pct`, `puissance_w`, `frequence_mhz`, `temperature_repos_c`, `temperature_repos_hausse_c`, `microcode_instable` |
 | `gpu.<nom>.` | `temperature_c`, `utilisation_pct`, `memoire_utilisee_pct`, `memoire_totale_mo`, `puissance_w` |
 | `carte_mere.<capteur>.` | `temperature_c` |
-| `ventilateur.<nom>.` | `tours_min` |
+| `ventilateur.<nom>.` (processeur ou inconnu), `ventilateur_gpu.<nom>.`, `ventilateur_boitier.<nom>.` | `tours_min` |
 | `memoire.` | `utilisation_pct`, `disponible_mo`, `totale_mo`, `barrettes`, `emplacements_libres`, `fuite_processus_go_h` |
 | `ecrans.` | `connectes` |
 | `disque.systeme.` / `volume.<lettre>.` | `espace_libre_pct`, `espace_libre_go`, `taille_go` ; pour le disque système : `jours_avant_plein`, `disque_dur_classique`, `verification_en_attente` |
@@ -67,7 +89,7 @@ Une règle à une seule condition utilise `condition:` au lieu de `conditions:`.
 | `reseau.` | `connecte`, `passerelle.perte_pct`, `passerelle.latence_ms`, `internet.perte_pct`, `internet.latence_ms`, `dns.echec`, `dns.resolution_ms`, `wifi.signal_pct`, `debit_recu_kbps`, `debit_envoye_kbps`, `hosts_entrees_suspectes`, `proxy_configure`, `dns_inconnus`, `wifi_ouverts_enregistres` |
 | `securite.` | `antivirus_actif`, `antivirus_a_jour`, `defender.protection_temps_reel`, `defender.signatures_age_j`, `defender.dernier_scan_j`, `pare_feu.profils_desactives`, `demarrage_securise`, `uac_actif`, `chiffrement_disque_systeme`, `tpm_pret`, `bitlocker.cle_recuperation`, `secure_boot_certificats_2023`, `defender.exclusions_dangereuses`, `bureau_a_distance_actif`, `echecs_connexion_24h`, `demarrage_suspects`, `taches_suspectes`, `logiciels_vulnerables`, `processeur_occupe_inactif_pct`, `usb.fichiers_suspects`, `rancongiciel_suspect` |
 
-La page **Historique** de l'application liste les métriques réellement mesurées sur un PC.
+La page **Évolution des mesures** de l'application liste les métriques réellement mesurées sur un PC.
 
 ## Corrections disponibles
 

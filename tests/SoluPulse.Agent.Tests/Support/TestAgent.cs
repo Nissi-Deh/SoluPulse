@@ -65,6 +65,8 @@ internal sealed class TestAgent : IAsyncDisposable
         services.AddSingleton(new SqliteDatabase(folder.DatabasePath));
         services.AddSingleton<MeasurementStore>();
         services.AddSingleton<AlertStore>();
+        services.AddSingleton<AlertHandlingStore>();
+        services.AddSingleton<AlertCare>();
         services.AddSingleton<InventoryStore>();
         services.AddSingleton<SensorIssueStore>();
         services.AddSingleton<SettingsStore>();

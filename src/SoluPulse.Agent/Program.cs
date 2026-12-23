@@ -62,6 +62,8 @@ builder.Services.AddSingleton(new NetworkProbeOptions());
 builder.Services.AddSingleton(new SqliteDatabase(agentOptions.DatabasePath));
 builder.Services.AddSingleton<MeasurementStore>();
 builder.Services.AddSingleton<AlertStore>();
+builder.Services.AddSingleton<AlertHandlingStore>();
+builder.Services.AddSingleton<AlertCare>();
 builder.Services.AddSingleton<InventoryStore>();
 builder.Services.AddSingleton<SensorIssueStore>();
 builder.Services.AddSingleton<SettingsStore>();

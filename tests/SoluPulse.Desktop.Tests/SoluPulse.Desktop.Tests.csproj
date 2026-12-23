@@ -23,5 +23,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SoluPulse.Desktop\SoluPulse.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\SoluPulse.Core\SoluPulse.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -16,6 +16,7 @@ regles:
       l'écriture à tout moment. Sauvegardez vos fichiers maintenant.
     explication_technique: Champ Critical Warning de la page de santé NVMe (log 02h) avec réserve épuisée, fiabilité dégradée, lecture seule ou sauvegarde de la mémoire volatile en échec (le bit de température, passager, est écarté).
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK]
+    qui: technicien
 
   - id: HW-NVME-002
     domaine: materiel
@@ -32,6 +33,7 @@ regles:
       vide, il passera en lecture seule ou s'arrêtera. Prévoyez son remplacement.
     explication_technique: Available Spare de la page de santé NVMe sous 50 %.
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK]
+    qui: technicien
 
   - id: HW-NVME-003
     domaine: materiel
@@ -47,6 +49,7 @@ regles:
       souvent une panne. Sauvegardez vos fichiers et surveillez le disque.
     explication_technique: Media and Data Integrity Errors (page de santé NVMe) en hausse sur 30 jours.
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK]
+    qui: technicien
 
   - id: HW-NVME-004
     domaine: materiel
@@ -78,6 +81,7 @@ regles:
       souvent en panne dans les semaines qui suivent. Sauvegardez vos fichiers sans attendre.
     explication_technique: Attributs SMART 5, 197 ou 198 en hausse sur 30 jours (suivi de tendance).
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK]
+    qui: technicien
 
   - id: HW-SMART-005
     domaine: materiel
@@ -93,6 +97,7 @@ regles:
       fichiers ont pu être abîmés. Sauvegardez vos fichiers importants.
     explication_technique: Attribut SMART 187 (Reported Uncorrectable Errors) en hausse sur 30 jours.
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK, ACT-SYS-CHKDSK]
+    qui: technicien
 
   - id: HW-SMART-006
     domaine: materiel
@@ -153,6 +158,7 @@ regles:
       plus se mettre à jour et le PC ralentira. La page « Mon PC » montre ce qui prend de la place.
     explication_technique: Projection linéaire de l'espace libre sur 14 jours d'historique (au moins 7 jours mesurés), avec moins de 20 % d'espace libre.
     corrections: [ACT-DISK-MOVE-FOLDER, ACT-DISK-LARGE-FILES, ACT-CLEAN-DEV-CACHES, ACT-CLEAN-TEMP, ACT-CLEAN-RECYCLE-BIN]
+    raccourcis: [espace]
 
   - id: HW-DISK-HDD-001
     domaine: materiel
@@ -249,6 +255,7 @@ regles:
       provoque des redémarrages et peut griller en abîmant d'autres pièces.
     explication_technique: Rail 12 V, 5 V ou 3,3 V à plus de 8 % de sa valeur nominale pendant 10 minutes (tolérance ATX de 5 %, plus la marge d'erreur des capteurs).
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-POWER-SUPPLY]
+    qui: technicien
 
   - id: HW-UPS-001
     domaine: materiel
@@ -325,6 +332,7 @@ regles:
       mère est usée. Avec une heure fausse, les sites sécurisés refusent de s'ouvrir.
     explication_technique: Au moins 2 corrections d'horloge d'un jour ou plus (Kernel-General 1, hors réveil) en 30 jours, ou horloge antérieure à l'installation de SoluPulse.
     corrections: [ACT-HW-GUIDE-CMOS]
+    qui: technicien
 
   # --- Batterie ------------------------------------------------------------------------------
   - id: HW-BAT-003
@@ -358,6 +366,8 @@ regles:
       fait planter le PC au hasard et peut abîmer des fichiers : lancez un test de la mémoire.
     explication_technique: Au moins 2 BugCheck 0x1A, 0x4E ou 0x12B en 30 jours.
     corrections: [ACT-HW-GUIDE-MEMTEST]
+    raccourcis: [test-memoire]
+    qui: technicien
 
   - id: HW-WHEA-001
     domaine: materiel
@@ -373,6 +383,8 @@ regles:
       avant une panne. Désactivez tout overclocking, mettez à jour le BIOS et vérifiez la chaleur.
     explication_technique: Au moins 5 événements WHEA-Logger 1, 18, 19 ou 47 en 30 jours (les erreurs PCI Express corrigées, 17, sont écartées), ou un BugCheck 0x124, 0x9C ou 0x101.
     corrections: [ACT-HW-GUIDE-BIOS, ACT-HW-GUIDE-COOLING, ACT-HW-GUIDE-MEMTEST]
+    raccourcis: [test-memoire]
+    qui: technicien
 
   - id: HW-GPU-002
     domaine: materiel
@@ -420,6 +432,7 @@ regles:
       de trois mois. Prévoyez son remplacement, surtout si vous travaillez souvent sans chargeur.
     explication_technique: Projection linéaire de batterie.sante_pct sur 6 mois d'historique (au moins un mois mesuré).
     corrections: [ACT-HW-GUIDE-BATTERY]
+    qui: technicien
 
   - id: HW-SSD-002
     domaine: materiel

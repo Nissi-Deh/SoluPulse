@@ -77,8 +77,8 @@ Sans droits administrateur, certains capteurs sont absents (SMART, durée de dé
 ## Installeur
 
 ```powershell
-./build/build-installer.ps1 -Version 1.0.0                                    # non signé
-./build/build-installer.ps1 -Version 1.0.0 -CertificateThumbprint <empreinte>  # signé
+./build/build-installer.ps1 -Version 2.0.0                                    # non signé
+./build/build-installer.ps1 -Version 2.0.0 -CertificateThumbprint <empreinte>  # signé
 ```
 
 Le script produit dans `artifacts/installer/` :
@@ -93,7 +93,7 @@ Pour changer de version de PawnIO :
 1. mettez à jour `build/pawnio.json`, avec l'empreinte lue à deux endroits (page de la version sur GitHub et manifeste winget `namazso.PawnIO`) ;
 2. lancez `./build/verifier-pawnio.ps1 -Fichier <installeur téléchargé>` : il doit réussir sans que vous touchiez au nom de l'éditeur.
 
-Pour publier une version : pousser une étiquette `v<version>` depuis `main` (par exemple `git tag v1.1.0 && git push origin v1.1.0`). Le numéro doit dépasser celui des installeurs de test `1.0.<numéro>` déjà installés, sinon la mise à jour est refusée. L'intégration continue construit l'installeur à ce numéro, le fait signer par SignPath si c'est configuré, puis crée la page de version avec les fichiers à télécharger.
+Pour publier une version : pousser une étiquette `v<version>` depuis `main` (par exemple `git tag v2.1.0 && git push origin v2.1.0`). Le numéro doit dépasser celui des installeurs de test `2.0.<numéro>` déjà installés, sinon la mise à jour est refusée. L'intégration continue construit l'installeur à ce numéro, le fait signer par SignPath si c'est configuré, puis crée la page de version avec les fichiers à télécharger.
 
 Pas de budget pour un certificat : voir [docs/signature.md](docs/signature.md) (certificat de test gratuit pour les VM et la bêta).
 

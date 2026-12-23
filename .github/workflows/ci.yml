@@ -98,7 +98,7 @@ jobs:
           Remove-Item $pfx
           "thumbprint=$($certificate.Thumbprint)" >> $env:GITHUB_OUTPUT
 
-      # Numéro de l'étiquette pour une publication (v1.2.0 → 1.2.0), sinon 1.0.<numéro d'exécution>.
+      # Numéro de l'étiquette pour une publication (v1.2.0 → 1.2.0), sinon 2.0.<numéro d'exécution>.
       # Le script télécharge PawnIO et compare son empreinte et son éditeur à build/pawnio.json. Pour une
       # étiquette, il échoue si PawnIO manque ; pour un simple commit, il produit alors le MSI seul.
       - name: Construction de l'installeur
@@ -106,7 +106,7 @@ jobs:
         env:
           SOLUPULSE_SIGN_THUMBPRINT: ${{ steps.certificate.outputs.thumbprint }}
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "1.0.${{ github.run_number }}" }
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "2.0.${{ github.run_number }}" }
           ./build/build-installer.ps1 -Version $version
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

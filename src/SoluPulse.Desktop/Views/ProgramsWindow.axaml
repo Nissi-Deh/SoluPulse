@@ -1,0 +1,49 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+        xmlns:v="using:SoluPulse.Desktop.Views"
+        xmlns:s="using:SoluPulse.Desktop.Services"
+        xmlns:ui="using:SoluPulse.Desktop.Controls"
+        x:Class="SoluPulse.Desktop.Views.ProgramsWindow"
+        x:DataType="vm:ProgramsViewModel"
+        Title="SoluPulse — Programmes gourmands"
+        Icon="avares://SoluPulse.Desktop/Assets/solupulse.ico"
+        Width="600" SizeToContent="Height" MaxHeight="760" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource PageBackground}">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="28,16">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+        <Button Classes.busy="{Binding Busy}" Content="Actualiser" Command="{Binding RefreshCommand}" IsEnabled="{Binding !Busy}" />
+        <Button Classes="primary" Content="Terminé" Command="{Binding CloseCommand}" IsCancel="True" />
+      </StackPanel>
+    </Border>
+    <ScrollViewer>
+      <StackPanel Spacing="14" Margin="28,24,28,26">
+        <TextBlock Classes="h2" FontSize="25" Text="Programmes gourmands" />
+        <TextBlock TextWrapping="Wrap" LineHeight="21"
+                   Text="Ceux qui travaillent le plus en ce moment. « Fermer » fait comme la croix du programme : il peut vous proposer d'enregistrer." />
+        <ui:Notice Text="{Binding Message}" State="{x:Static s:Palette.InformationBrush}" />
+        <ui:Notice Text="{Binding Error}" />
+        <ItemsControl ItemsSource="{Binding Programs}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ProgramItem">
+              <Border Classes="card" Padding="16,12" Margin="0,0,0,8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" Text="{Binding Usage}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Margin="16,0,0,0" Content="Fermer" IsVisible="{Binding CanClose}" VerticalAlignment="Center"
+                          AutomationProperties.HelpText="{Binding Name}"
+                          Command="{Binding $parent[Window].((vm:ProgramsViewModel)DataContext).CloseProgramCommand}" CommandParameter="{Binding}" />
+                  <TextBlock Grid.Column="1" Margin="16,0,0,0" Classes="muted" Text="En arrière-plan" IsVisible="{Binding Background}" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

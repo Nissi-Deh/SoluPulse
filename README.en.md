@@ -47,7 +47,7 @@ Requirements: Windows 10 22H2 or 11 x64, .NET 10 SDK.
 ```powershell
 dotnet build SoluPulse.sln
 dotnet test SoluPulse.sln
-./build/build-installer.ps1 -Version 1.0.0
+./build/build-installer.ps1 -Version 2.0.0
 ```
 
 Architecture, development setup and installer details are described in the [French README](README.md).

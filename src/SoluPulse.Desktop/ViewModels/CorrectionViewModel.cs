@@ -233,6 +233,7 @@ public sealed partial class CorrectionViewModel : ObservableObject
                 + (reply.Verification switch
                 {
                     "Resolue" => "\nVérification : le problème est résolu.",
+                    "Observation" => "\nEn observation : si le problème se reproduit, l'alerte revient aussitôt.",
                     "Persistante" => "\nVérification : le problème est toujours présent.",
                     _ => "",
                 })

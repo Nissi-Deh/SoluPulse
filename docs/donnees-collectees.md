@@ -115,7 +115,7 @@ Le nombre d'éléments trouvés va dans l'historique. Un chemin peut contenir le
 
 ## Disques branchés
 
-La page **Disques branchés** lit, quand vous l'ouvrez, les disques externes, clés et cartes : modèle, numéro de série, taille, santé, volumes, et la version de Windows qui s'y trouve. Tout cela est affiché, sans être enregistré. Avant un test, le disque est reconnu par son numéro de série, sa taille et son modèle, pour ne pas en tester un autre par erreur.
+La page **Disques et clés USB** lit, quand vous l'ouvrez, les disques externes, clés et cartes : modèle, numéro de série, taille, santé, volumes, et la version de Windows qui s'y trouve. Tout cela est affiché, sans être enregistré. Avant un test, le disque est reconnu par son numéro de série, sa taille et son modèle, pour ne pas en tester un autre par erreur.
 
 Si le disque contient un Windows qui ne démarre plus et que vous lancez son diagnostic, SoluPulse lit dans ce Windows, sans rien y écrire : l'état du démarrage, les mises à jour bloquées, les pilotes récents et les derniers écrans bleus. Il n'ouvre pas les documents. Si ce PC appartient à quelqu'un d'autre, demandez-lui son accord.
 
@@ -123,7 +123,7 @@ Les tests d'écriture créent leurs propres fichiers dans l'espace libre, puis l
 
 ## Alertes et notifications
 
-Une **alerte** garde la règle déclenchée, l'élément concerné (la lettre ou le modèle d'un disque, par exemple), la gravité, les dates et la valeur mesurée. Elle ne contient pas de nom de compte. Le détail affiché à côté vient du dernier relevé, qui peut contenir un chemin avec un nom de compte.
+Une **alerte** garde la règle déclenchée, l'élément concerné (la lettre ou le modèle d'un disque, par exemple), la gravité, les dates et la valeur mesurée. Elle ne contient pas de nom de compte. Si vous l'ignorez ou si elle passe en observation, SoluPulse garde cette décision, ses dates et le nombre d'incidents à ce moment. La **liste des programmes gourmands**, ouverte depuis une alerte, est lue sur le moment et n'est pas enregistrée. Le détail affiché à côté vient du dernier relevé, qui peut contenir un chemin avec un nom de compte.
 
 Une **notification** affiche le titre et la première phrase de l'alerte. Elle passe par Windows, qui la garde dans son centre de notifications.
 
@@ -133,7 +133,7 @@ Une **notification** affiche le titre et la première phrase de l'alerte. Elle p
 | --- | --- | --- |
 | Pour chaque correction : action, choix faits, **compte Windows** qui l'a validée, dates, résultat | Savoir qui a changé quoi | 2 ans |
 | De quoi annuler : ancien réglage, noms des dossiers renommés ou des fichiers mis à l'écart | Bouton **Annuler** | 2 ans |
-| Tests de disque, captures du système, mises à jour de SoluPulse, changement du mode du processeur, mode simplifié, demandes refusées | Même raison | 2 ans |
+| Tests de disque, captures du système, mises à jour de SoluPulse, changement du mode du processeur, mode simplifié, demandes refusées, alerte ignorée ou remise dans la liste (avec le **compte Windows** qui l'a demandé) | Même raison | 2 ans |
 
 Certains choix sont plus parlants que d'autres : déplacer un dossier garde son ancien et son nouveau chemin, avec le nom du compte ; réinstaller un pilote garde l'identifiant du périphérique, qui contient parfois son numéro de série.
 
@@ -171,8 +171,8 @@ Tout serveur contacté voit l'**adresse IP** de votre connexion : c'est inévita
 | Autorité de certification de l'installeur | Vérifier que son certificat n'a pas été révoqué | Adresse IP, certificat vérifié | Pendant cette installation | Idem |
 | **Cloudflare** : `1.1.1.1` ; **Google** : `8.8.8.8` | Savoir si Internet répond (ping) | Adresse IP | Toutes les 2 minutes | **Paramètres > Données et confidentialité** : couper les tests de connexion Internet |
 | Votre serveur DNS, pour le nom `www.msftconnecttest.com` | Savoir si les noms de sites sont trouvés | La demande de ce nom | Toutes les 2 minutes | Même réglage |
-| Votre serveur DNS, pour les appareils de votre réseau | Trouver le nom de chaque appareil | L'adresse locale de chaque appareil trouvé (par exemple `192.168.1.20`) | Quand vous lancez la recherche d'appareils, page **Réseau** | Ne pas lancer la recherche |
-| **Cloudflare** : `speed.cloudflare.com` | Test de débit | Adresse IP, et des données de remplissage sans contenu (34 Mo au plus) | Quand vous lancez le test, page **Réseau** | Ne pas lancer le test |
+| Votre serveur DNS, pour les appareils de votre réseau | Trouver le nom de chaque appareil | L'adresse locale de chaque appareil trouvé (par exemple `192.168.1.20`) | Quand vous lancez la recherche d'appareils, page **Internet et Wi-Fi** | Ne pas lancer la recherche |
+| **Cloudflare** : `speed.cloudflare.com` | Test de débit | Adresse IP, et des données de remplissage sans contenu (34 Mo au plus) | Quand vous lancez le test, page **Internet et Wi-Fi** | Ne pas lancer le test |
 | Sources de **winget** (Microsoft par défaut), puis site de l'éditeur | Lister et installer les mises à jour de vos logiciels | Ce que winget transmet lui-même : adresse IP, logiciel demandé | Quand vous utilisez les mises à jour de la page **Applications** | Ne pas utiliser cette fonction |
 | **Windows Update** et Microsoft Defender | Mises à jour en attente, réparations de Windows, définitions de l'antivirus | Ce que Windows transmet lui-même | Une fois par jour, et pendant les corrections que vous validez | Réglages de Windows |
 
@@ -182,7 +182,7 @@ Si la vérification quotidienne est coupée, SoluPulse continue de fonctionner, 
 
 Vos données restent sur votre PC. L'auteur de SoluPulse ne les reçoit pas et ne peut ni les lire, ni les corriger, ni les effacer à distance : c'est vous qui en gardez la maîtrise. Sur le PC d'une entreprise ou d'une association, adressez-vous à la personne qui le gère.
 
-**Les consulter** : dans l'application, pages **Mon PC**, **Alertes**, **Historique**, **Journal des corrections**, **Applications** et **Inventaire système**. Un administrateur peut aussi ouvrir le dossier `C:\ProgramData\SoluPulse`.
+**Les consulter** : dans l'application, pages **Mon PC**, **Problèmes à régler**, **Évolution des mesures**, **Corrections effectuées**, **Applications** et **Détails de Windows**. Un administrateur peut aussi ouvrir le dossier `C:\ProgramData\SoluPulse`.
 
 **En garder moins** : dans **Paramètres > Données et confidentialité**, réduisez la durée du détail des mesures ou coupez les tests de connexion Internet.
 

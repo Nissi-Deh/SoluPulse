@@ -16,6 +16,9 @@ internal static class Format
     public static string Date(Google.Protobuf.WellKnownTypes.Timestamp? timestamp) =>
         timestamp is null ? "" : timestamp.ToDateTimeOffset().ToLocalTime().ToString(Services.Loc.English ? "dddd d MMMM 'at' HH:mm" : "dddd d MMMM à HH:mm", French);
 
+    public static string Day(Google.Protobuf.WellKnownTypes.Timestamp? timestamp) =>
+        timestamp is null ? "" : timestamp.ToDateTimeOffset().ToLocalTime().ToString("d MMMM", French);
+
     public static string Ago(Google.Protobuf.WellKnownTypes.Timestamp? timestamp)
     {
         if (timestamp is null)
@@ -135,10 +138,53 @@ public sealed class AlertItem(AlertInfo info)
 
     public IReadOnlyList<ActionItem> Corrections { get; } = info.Corrections.Select(c => new ActionItem(c)).ToList();
 
+    public IReadOnlyList<AlertShortcut> Shortcuts { get; } = info.Shortcuts.Select(AlertShortcuts.Find).OfType<AlertShortcut>().ToList();
+
     /// <summary>Les corrections ne sont proposées que tant que le problème est présent.</summary>
     public bool ShowCorrections => Active && Corrections.Count > 0;
 
-    public bool ShowNoCorrection => Active && Corrections.Count == 0;
+    public bool ShowShortcuts => Active && Shortcuts.Count > 0;
+
+    public bool ShowSolutions => ShowCorrections || ShowShortcuts;
+
+    public bool ShowNoCorrection => Active && !ShowSolutions;
+
+    /// <summary>Qui peut régler le problème, dit avant même de lire l'explication.</summary>
+    public string HandlerText { get; } = !info.Active ? "" : info.Handler switch
+    {
+        "solupulse" => "SoluPulse peut vous aider à le régler",
+        "technicien" => "À confier à un technicien si vous n'êtes pas à l'aise",
+        "vous" => "À faire par vous, SoluPulse vous guide",
+        _ => "",
+    };
+
+    public bool HasHandler => HandlerText.Length > 0;
+
+    public bool Ignored { get; } = info.Treatment == "ignoree";
+
+    public bool Watched { get; } = info.Treatment == "observation";
+
+    /// <summary>Ignorée ou en observation : elle ne compte plus dans le score.</summary>
+    public bool SetAside => Ignored || Watched;
+
+    /// <summary>Le mot affiché à côté de la gravité dans la liste.</summary>
+    public string StateText => !Active ? "Résolue" : Ignored ? "Ignorée" : Watched ? "En observation" : "";
+
+    public bool HasStateText => StateText.Length > 0;
+
+    public string SetAsideText { get; } = (info.Treatment, info.TreatmentUntil) switch
+    {
+        ("ignoree", null) => "Vous ignorez cette alerte : elle ne compte plus dans le score et ne vous prévient plus.",
+        ("ignoree", _) => $"Vous ignorez cette alerte jusqu'au {Format.Day(info.TreatmentUntil)}. Comme elle est critique, elle reviendra ensuite si le problème est encore là.",
+        ("observation", _) => $"Corrigée, en observation jusqu'au {Format.Day(info.TreatmentUntil)} au plus tard. Si le problème se reproduit, l'alerte revient aussitôt.",
+        _ => "",
+    };
+
+    public bool CanSetAside => Active && !SetAside;
+
+    public string IgnoreText { get; } = info.Severity == "critique"
+        ? "Cette alerte est critique : elle reviendra dans 7 jours si le problème est encore là. D'ici là, elle ne compte plus dans le score."
+        : "Elle ne comptera plus dans le score et ne vous préviendra plus. Vous pourrez la remettre dans la liste quand vous voudrez.";
 
     /// <summary>Unité déduite du suffixe de la métrique (« cpu.temperature_c » → « °C »).</summary>
     public static string UnitOf(string metric)

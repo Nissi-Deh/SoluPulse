@@ -52,10 +52,10 @@ public sealed partial class App : Application
                 tray.Clicked += (_, _) => ShowWindow();
                 _main.StatusChanged += (_, status) =>
                 {
-                    tray.Icon = Palette.TrayIcon(status.ActiveAlerts == 0 ? Palette.Ok : Palette.ForSeverity(status.WorstSeverity));
-                    tray.ToolTipText = Loc.T(status.ActiveAlerts == 0
+                    tray.Icon = Palette.TrayIcon(status.CriticalAlerts + status.AttentionAlerts == 0 ? Palette.Ok : Palette.ForSeverity(status.WorstSeverity));
+                    tray.ToolTipText = Loc.T(status.CriticalAlerts + status.AttentionAlerts == 0
                         ? $"SoluPulse : votre PC va bien ({status.GlobalScore}/100)"
-                        : $"SoluPulse : {status.ActiveAlerts} alerte(s), score {status.GlobalScore}/100");
+                        : $"SoluPulse : {status.CriticalAlerts + status.AttentionAlerts} alerte(s), score {status.GlobalScore}/100");
                 };
             }
 

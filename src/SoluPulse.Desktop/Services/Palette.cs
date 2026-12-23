@@ -22,6 +22,8 @@ public static class Palette
     /// <summary>Pour les messages des pages, liés depuis le XAML.</summary>
     public static IBrush OkBrush { get; } = new SolidColorBrush(Ok).ToImmutable();
 
+    public static IBrush AttentionBrush { get; } = new SolidColorBrush(Attention).ToImmutable();
+
     public static IBrush CritiqueBrush { get; } = new SolidColorBrush(Critique).ToImmutable();
 
     public static IBrush InformationBrush { get; } = new SolidColorBrush(Information).ToImmutable();

@@ -7,7 +7,7 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <InstallerPlatform>x64</InstallerPlatform>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.0</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">2.0.0</ProductVersion>
     <OutputName>SoluPulse-$(ProductVersion)-x64</OutputName>
     <AgentDir Condition="'$(AgentDir)' == ''">..\artifacts\publish\Agent</AgentDir>
     <AppDir Condition="'$(AppDir)' == ''">..\artifacts\publish\App</AppDir>

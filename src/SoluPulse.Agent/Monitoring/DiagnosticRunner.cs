@@ -17,6 +17,7 @@ public sealed class DiagnosticRunner : IDisposable
     private readonly AgentState _state;
     private readonly MeasurementStore _measurements;
     private readonly AlertStore _alerts;
+    private readonly AlertCare _care;
     private readonly InventoryStore _inventory;
     private readonly SensorIssueStore _issues;
     private readonly SettingsService _settings;
@@ -33,6 +34,7 @@ public sealed class DiagnosticRunner : IDisposable
         AgentState state,
         MeasurementStore measurements,
         AlertStore alerts,
+        AlertCare care,
         InventoryStore inventory,
         SensorIssueStore issues,
         SettingsService settings,
@@ -45,6 +47,7 @@ public sealed class DiagnosticRunner : IDisposable
         _state = state;
         _measurements = measurements;
         _alerts = alerts;
+        _care = care;
         _inventory = inventory;
         _issues = issues;
         _settings = settings;
@@ -176,7 +179,14 @@ public sealed class DiagnosticRunner : IDisposable
                 await ApplyAsync(transition, now, cancellationToken).ConfigureAwait(false);
             }
 
-            if (transitions.Count > 0)
+            var back = await _care.ReviewAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var alert in back)
+            {
+                _logger.LogInformation("Alerte de nouveau signalée : {Rule} {Subject}.", alert.RuleId, alert.Subject);
+                _events.Publish(new AgentEvent { Kind = "alerte_revenue", Alert = _mapper.Alert(alert, _state.Engine.FindRule(alert.RuleId)) });
+            }
+
+            if (transitions.Count > 0 || back.Count > 0)
             {
                 _events.Publish(new AgentEvent { Kind = "etat", Status = await StatusAsync(cancellationToken).ConfigureAwait(false) });
             }
@@ -187,12 +197,38 @@ public sealed class DiagnosticRunner : IDisposable
         }
     }
 
+    /// <summary>Ferme l'alerte d'un composant qui n'est plus dans le PC. Vrai si c'est le cas.</summary>
+    public async Task<bool> CloseIfGoneAsync(Alert alert, CancellationToken cancellationToken)
+    {
+        await _evaluationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_state.Engine.FindRule(alert.RuleId) is not { } rule || !RuleEngine.IsGone(rule, alert.Subject, _state.Latest())
+                || _state.Engine.Close(alert.RuleId, alert.Subject) is not { } transition)
+            {
+                return false;
+            }
+
+            await ApplyAsync(transition, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _evaluationLock.Release();
+        }
+    }
+
+    /// <summary>Le score vient de changer sans nouvelle mesure : l'utilisateur a mis une alerte de côté ou l'a reprise.</summary>
+    public async Task PublishStatusAsync(CancellationToken cancellationToken) =>
+        _events.Publish(new AgentEvent { Kind = "etat", Status = await StatusAsync(cancellationToken).ConfigureAwait(false) });
+
     public async Task<StatusReply> StatusAsync(CancellationToken cancellationToken)
     {
-        var active = await _alerts.ListActiveAsync(cancellationToken).ConfigureAwait(false);
-        var report = HealthScoreCalculator.Compute(active, _state.EvaluatedDomains());
+        var counted = await _care.CountedAsync(cancellationToken).ConfigureAwait(false);
+        var open = await _alerts.ListActiveAsync(cancellationToken).ConfigureAwait(false);
+        var report = HealthScoreCalculator.Compute(counted, _state.EvaluatedDomains());
         var issues = await _issues.ListAsync(cancellationToken).ConfigureAwait(false);
-        return _mapper.Status(report, active, issues, _state);
+        return _mapper.Status(report, counted, Math.Max(0, open.Count - counted.Count), issues, _state);
     }
 
     public void Dispose()
@@ -212,7 +248,10 @@ public sealed class DiagnosticRunner : IDisposable
         {
             var alert = await _alerts.OpenAsync(transition.Rule.Id, transition.Subject, transition.Rule.Domain, transition.Rule.Severity, transition.Value, now, cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("Alerte ouverte : {Rule} {Subject} ({Severity}).", transition.Rule.Id, transition.Subject, transition.Rule.Severity);
-            _events.Publish(new AgentEvent { Kind = "alerte_ouverte", Alert = _mapper.Alert(alert, transition.Rule) });
+            if (await _care.FindAsync(alert, cancellationToken).ConfigureAwait(false) is null)
+            {
+                _events.Publish(new AgentEvent { Kind = "alerte_ouverte", Alert = _mapper.Alert(alert, transition.Rule) });
+            }
         }
         else
         {

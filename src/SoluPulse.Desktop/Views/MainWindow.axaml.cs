@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
             if (DataContext is MainViewModel main)
             {
                 main.ShowCorrection = ShowCorrectionAsync;
+                main.ShowTool = ShowToolAsync;
             }
         };
 
@@ -53,6 +54,16 @@ public sealed partial class MainWindow : Window
         {
             BeginMoveDrag(e);
         }
+    }
+
+    private async Task ShowToolAsync(AlertToolViewModel tool)
+    {
+        Window dialog = tool is RestartViewModel ? new RestartWindow() : new ProgramsWindow();
+        dialog.DataContext = tool;
+        tool.CloseRequested += (_, _) => dialog.Close();
+        var shown = dialog.ShowDialog(this);
+        await tool.InitializeAsync();
+        await shown;
     }
 
     private async Task ShowCorrectionAsync(CorrectionViewModel correction)

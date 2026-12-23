@@ -31,13 +31,34 @@ public sealed class StorageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ADecisionOnAnAlertIsKeptThenForgotten()
+    {
+        var store = new AlertHandlingStore(_database);
+        var forever = new AlertHandling("R-1", "", AlertTreatment.Ignoree, T0, null, new Dictionary<string, double>());
+        var watched = new AlertHandling("R-2", "ssd_1", AlertTreatment.EnObservation, T0, T0.AddDays(7), new Dictionary<string, double> { ["evenements.x_7j"] = 3 });
+
+        await store.SaveAsync(forever);
+        await store.SaveAsync(watched);
+        await store.SaveAsync(watched with { Baseline = new Dictionary<string, double> { ["evenements.x_7j"] = 1 } });
+
+        var kept = (await store.ListAsync()).OrderBy(h => h.RuleId).ToList();
+        Assert.Equal(2, kept.Count);
+        Assert.Null(kept[0].Until);
+        Assert.Equal(T0.AddDays(7), kept[1].Until);
+        Assert.Equal(1, kept[1].Baseline["evenements.x_7j"]);
+
+        await store.DeleteAsync("R-1", "");
+        Assert.Equal("R-2", Assert.Single(await store.ListAsync()).RuleId);
+    }
+
+    [Fact]
     public async Task InitializationIsIdempotentAndUsesWal()
     {
         await _database.InitializeAsync();
 
         await using var connection = await _database.OpenAsync();
         Assert.Equal("wal", await connection.ExecuteScalarAsync<string>("PRAGMA journal_mode;"));
-        Assert.Equal(2L, await connection.ExecuteScalarAsync<long>("PRAGMA user_version;"));
+        Assert.Equal(3L, await connection.ExecuteScalarAsync<long>("PRAGMA user_version;"));
     }
 
     [Fact]

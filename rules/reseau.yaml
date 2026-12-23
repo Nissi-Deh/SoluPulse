@@ -61,6 +61,8 @@ regles:
     explication_simple: >
       Votre connexion répond lentement depuis un quart d'heure. Les pages et les appels vidéo peuvent ramer.
     explication_technique: Latence ICMP médiane vers Internet supérieure à 250 ms pendant 15 minutes.
+    raccourcis: [internet]
+    qui: vous
 
   - id: NET-WIFI-001
     domaine: reseau
@@ -76,6 +78,8 @@ regles:
     explication_simple: >
       Le signal Wi-Fi est faible. Rapprochez-vous de la box ou dégagez ce qui se trouve entre les deux.
     explication_technique: Qualité du signal Wi-Fi rapportée par Windows inférieure à 30 %.
+    raccourcis: [internet, wifi]
+    qui: vous
 
   - id: NET-GW-LAT-001
     domaine: reseau

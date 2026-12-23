@@ -19,6 +19,8 @@ internal sealed class AgentGrpcService(
     CorrectionExecutor executor,
     ActionCatalog catalog,
     AlertStore alerts,
+    AlertCare care,
+    IAlertVerifier verifier,
     MeasurementStore measurements,
     InventoryStore inventory,
     ExecutionJournal journal,
@@ -48,18 +50,87 @@ internal sealed class AgentGrpcService(
             ? await alerts.ListRecentAsync(Math.Clamp(request.Limit == 0 ? 100 : request.Limit, 1, 500), context.CancellationToken)
             : await alerts.ListActiveAsync(context.CancellationToken);
         var reply = new AlertList();
-        reply.Alerts.AddRange(list.Select(a => mapper.Alert(a, state.Engine.FindRule(a.RuleId))));
+        var handled = await care.CurrentAsync(context.CancellationToken);
+        reply.Alerts.AddRange(list.Select(a => mapper.Alert(a, state.Engine.FindRule(a.RuleId), handled.GetValueOrDefault((a.RuleId, a.Subject)))));
         return reply;
     }
 
     [Requires(RpcAccess.Utilisateur)]
     public override async Task<AlertInfo> GetAlert(AlertRequest request, ServerCallContext context)
     {
-        var alert = Guid.TryParse(request.Id, out var id) ? await alerts.GetAsync(id, context.CancellationToken) : null;
-        return alert is null
-            ? throw new RpcException(new Status(StatusCode.NotFound, "Alerte introuvable."))
-            : mapper.Alert(alert, state.Engine.FindRule(alert.RuleId));
+        return await AlertInfoAsync(await FindAlertAsync(request.Id, context.CancellationToken), context.CancellationToken);
     }
+
+    [Requires(RpcAccess.Utilisateur)]
+    public override async Task<AlertCheckReply> CheckAlert(AlertRequest request, ServerCallContext context)
+    {
+        RequireReady();
+        var caller = AccessInterceptor.Caller(context);
+        var alert = await FindAlertAsync(request.Id, context.CancellationToken);
+        var verification = await verifier.VerifyAsync(alert.Id, context.CancellationToken);
+        await runner.EvaluateAsync(context.CancellationToken);
+
+        string result;
+        if (verification == VerificationResult.Resolue)
+        {
+            result = "resolue";
+        }
+        else if (await runner.CloseIfGoneAsync(alert, context.CancellationToken))
+        {
+            result = "disparue";
+        }
+        else if (verification == VerificationResult.Persistante && state.Engine.FindRule(alert.RuleId)?.CounterWindow is not null)
+        {
+            // Mettre en observation retire l'alerte du score : comme pour l'ignorer, il faut en avoir le droit.
+            var allowed = caller.Administrator && !(await settings.GetAsync(context.CancellationToken)).SimpleMode;
+            result = allowed && await care.ObserveAsync(alert, context.CancellationToken) ? "observation" : "compteur";
+        }
+        else
+        {
+            result = verification == VerificationResult.Persistante ? "persistante" : "indeterminee";
+        }
+
+        await runner.PublishStatusAsync(context.CancellationToken);
+        var refreshed = await FindAlertAsync(request.Id, context.CancellationToken);
+        return new AlertCheckReply { Result = result, Alert = await AlertInfoAsync(refreshed, context.CancellationToken) };
+    }
+
+    [Requires(RpcAccess.Utilisateur)]
+    public override async Task<AlertInfo> SetAlertIgnored(AlertIgnoreRequest request, ServerCallContext context)
+    {
+        RequireReady();
+        var caller = AccessInterceptor.Caller(context);
+        var alert = await FindAlertAsync(request.Id, context.CancellationToken);
+        if (request.Ignored)
+        {
+            RequireAdministrator(true, caller, $"alerte ignorée {alert.RuleId}");
+            if ((await settings.GetAsync(context.CancellationToken)).SimpleMode)
+            {
+                await RequireTechnicianAsync(request.TechnicianCode, caller, $"alerte ignorée {alert.RuleId}", context.CancellationToken);
+            }
+
+            await care.IgnoreAsync(alert, context.CancellationToken);
+        }
+        else
+        {
+            // Remettre une alerte en avant ne cache rien : tout le monde peut le faire.
+            await care.RestoreAsync(alert, context.CancellationToken);
+        }
+
+        var title = state.Engine.FindRule(alert.RuleId)?.Title ?? alert.RuleId;
+        var now = DateTimeOffset.UtcNow;
+        await audit.AppendAsync(new Core.Audit.AuditEntry(now, "Alerte", null, null, alert.Id, "Utilisateur", caller.UserName, now, request.Ignored ? "Ignorée" : "Remise dans la liste", $"{title} ({alert.RuleId})"), context.CancellationToken);
+        await runner.PublishStatusAsync(context.CancellationToken);
+        return await AlertInfoAsync(alert, context.CancellationToken);
+    }
+
+    private async Task<Core.Alert> FindAlertAsync(string alertId, CancellationToken cancellationToken) =>
+        Guid.TryParse(alertId, out var id) && await alerts.GetAsync(id, cancellationToken) is { } alert
+            ? alert
+            : throw new RpcException(new Status(StatusCode.NotFound, "Alerte introuvable."));
+
+    private async Task<AlertInfo> AlertInfoAsync(Core.Alert alert, CancellationToken cancellationToken) =>
+        mapper.Alert(alert, state.Engine.FindRule(alert.RuleId), await care.FindAsync(alert, cancellationToken));
 
     [Requires(RpcAccess.Utilisateur)]
     public override async Task<StatusReply> RunDiagnostic(Empty request, ServerCallContext context)
@@ -135,13 +206,30 @@ internal sealed class AgentGrpcService(
         logger.LogInformation("Validation de correction reçue de {User}.", caller.UserName);
         var result = await GuardAsync(() => executor.ExecuteAsync(request.Token, caller, context.CancellationToken));
         await runner.EvaluateAsync(lifetime.ApplicationStopping);
+        var observed = false;
         if (result.State == ExecutionState.Reussie && result.ExecutionId is { } executionId
             && await journal.GetAsync(executionId, lifetime.ApplicationStopping) is { } record)
         {
             runner.RefreshDiskUsageAfter(record.ActionId, lifetime.ApplicationStopping);
+
+            // La réparation est faite, mais la règle compte encore les incidents passés : on surveille leur retour.
+            if (result.Verification == VerificationResult.Persistante && record.AlertId is { } alertId
+                && catalog.Contains(record.ActionId) && catalog.Get(record.ActionId).Descriptor.Kind != ActionKind.Guide
+                && await alerts.GetAsync(alertId, lifetime.ApplicationStopping) is { State: Core.AlertState.Active } alert
+                && await care.ObserveAsync(alert, lifetime.ApplicationStopping))
+            {
+                observed = true;
+                await runner.PublishStatusAsync(lifetime.ApplicationStopping);
+            }
         }
 
-        return Reply(result);
+        var reply = Reply(result);
+        if (observed)
+        {
+            reply.Verification = "Observation";
+        }
+
+        return reply;
     }
 
     [Requires(RpcAccess.Utilisateur)]

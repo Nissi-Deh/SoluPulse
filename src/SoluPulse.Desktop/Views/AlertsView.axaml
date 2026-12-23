@@ -5,14 +5,21 @@
              xmlns:s="using:SoluPulse.Desktop.Services"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              x:Class="SoluPulse.Desktop.Views.AlertsView"
+             x:Name="Root"
              x:DataType="vm:AlertsViewModel">
   <DockPanel>
     <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="8,4,28,16">
       <TextBlock Classes="h1" Text="Problèmes à régler" />
       <TextBlock Classes="lead"
                  Text="Chaque alerte de SoluPulse, expliquée simplement, avec les corrections proposées. Rien n'est modifié sans votre accord." />
-      <CheckBox Content="Afficher aussi les alertes résolues" IsChecked="{Binding ShowResolved}" />
+      <WrapPanel ItemSpacing="24">
+        <CheckBox Content="Afficher aussi les alertes résolues" IsChecked="{Binding ShowResolved}" />
+        <CheckBox IsChecked="{Binding ShowSetAside}" IsVisible="{Binding HasSetAside}">
+          <TextBlock Text="{Binding SetAsideLabel}" />
+        </CheckBox>
+      </WrapPanel>
       <c:Notice Text="{Binding Error}" />
+      <c:Notice Text="{Binding Answer}" State="{Binding AnswerState}" />
       <Border Classes="card" IsVisible="{Binding IsEmpty}">
         <Grid ColumnDefinitions="Auto,*">
           <Border Classes="chip" VerticalAlignment="Top"><v:IconView Data="{x:Static s:Icons.Check}" /></Border>
@@ -25,13 +32,13 @@
     </StackPanel>
 
     <Grid ColumnDefinitions="Auto,*">
-      <ListBox Classes="master" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Background="Transparent">
+      <ListBox Name="List" Classes="master" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Background="Transparent">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:AlertItem">
             <StackPanel Spacing="5" Margin="2,2">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <c:StateBadge State="{Binding SeverityBrush}" Text="{Binding SeverityLabel}" />
-                <TextBlock Text="Résolue" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !Active}" />
+                <TextBlock Text="{Binding StateText}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HasStateText}" />
               </StackPanel>
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock Text="{Binding Subject}" Classes="muted" IsVisible="{Binding HasSubject}" />
@@ -40,7 +47,7 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <ScrollViewer Grid.Column="1" Margin="8,0,0,0" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <ScrollViewer Name="Detail" Grid.Column="1" Margin="8,0,0,0" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
         <Border Classes="card detail" DataContext="{Binding Selected}" x:DataType="vm:AlertItem" VerticalAlignment="Top" Margin="8,0,28,32">
           <StackPanel Spacing="12">
             <WrapPanel ItemSpacing="10" LineSpacing="6">
@@ -50,6 +57,16 @@
             <TextBlock Classes="h2" FontSize="24" Text="{Binding Title}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding Subject}" Classes="muted" IsVisible="{Binding HasSubject}" />
             <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" FontSize="15" LineHeight="23" />
+            <Border Classes="gauge" IsVisible="{Binding SetAside}">
+              <StackPanel Spacing="10">
+                <TextBlock Text="{Binding SetAsideText}" TextWrapping="Wrap" />
+                <Button Content="Remettre dans la liste" Command="{Binding #Root.((vm:AlertsViewModel)DataContext).RestoreCommand}" />
+              </StackPanel>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasHandler}">
+              <v:IconView Data="{x:Static s:Icons.Information}" Width="18" Height="18" Foreground="{DynamicResource Accent}" />
+              <TextBlock Text="{Binding HandlerText}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
             <Border Classes="gauge">
               <StackPanel Spacing="3">
                 <TextBlock Text="Cause probable" Classes="label" />
@@ -63,11 +80,30 @@
               </StackPanel>
             </Expander>
 
-            <TextBlock Text="Corrections proposées" Classes="h2" Margin="0,8,0,0" IsVisible="{Binding ShowCorrections}" />
+            <TextBlock Text="Solutions" Classes="h2" Margin="0,8,0,0" IsVisible="{Binding ShowSolutions}" />
             <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowNoCorrection}"
                        Text="Aucune correction automatique pour ce problème : suivez l'explication ci-dessus." />
             <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !Active}"
                        Text="Le problème a disparu : il n'y a rien à faire. SoluPulse vous préviendra s'il revient." />
+            <ItemsControl ItemsSource="{Binding Shortcuts}" IsVisible="{Binding ShowShortcuts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="s:AlertShortcut">
+                  <Border Classes="gauge" Padding="16" Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <v:IconView Data="{Binding Icon}" Width="22" Height="22" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" />
+                      <StackPanel Grid.Column="1" Spacing="4" Margin="14,0,0,0">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Help}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="2" VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.HelpText="{Binding Title}"
+                              Command="{Binding #Root.((vm:AlertsViewModel)DataContext).OpenShortcutCommand}" CommandParameter="{Binding}">
+                        <TextBlock Text="{Binding Button}" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <ItemsControl ItemsSource="{Binding Corrections}" IsVisible="{Binding ShowCorrections}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ActionItem">
@@ -85,6 +121,34 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <StackPanel Spacing="12" Margin="0,8,0,0" IsVisible="{Binding CanSetAside}">
+              <TextBlock Text="Et ensuite ?" Classes="h2" />
+              <WrapPanel ItemSpacing="10" LineSpacing="10">
+                <Button Classes.busy="{Binding #Root.((vm:AlertsViewModel)DataContext).Checking}"
+                        IsEnabled="{Binding !#Root.((vm:AlertsViewModel)DataContext).Checking}"
+                        Command="{Binding #Root.((vm:AlertsViewModel)DataContext).CheckCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <v:IconView Data="{x:Static s:Icons.Check}" />
+                    <TextBlock Text="C'est fait, vérifier" />
+                  </StackPanel>
+                </Button>
+                <Button Content="Ignorer cette alerte…" Command="{Binding #Root.((vm:AlertsViewModel)DataContext).AskIgnoreCommand}"
+                        IsVisible="{Binding !#Root.((vm:AlertsViewModel)DataContext).ConfirmingIgnore}" />
+              </WrapPanel>
+              <Border Classes="gauge" Padding="16" IsVisible="{Binding #Root.((vm:AlertsViewModel)DataContext).ConfirmingIgnore}">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="Ignorer cette alerte ?" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding IgnoreText}" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding #Root.((vm:AlertsViewModel)DataContext).TechnicianCode}" PasswordChar="•" Watermark="Code du technicien"
+                           Width="200" HorizontalAlignment="Left" IsVisible="{Binding #Root.((vm:AlertsViewModel)DataContext).SimpleMode}" />
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Classes="primary" Content="Oui, l'ignorer" Command="{Binding #Root.((vm:AlertsViewModel)DataContext).IgnoreCommand}" />
+                    <Button Content="Non, la garder" Command="{Binding #Root.((vm:AlertsViewModel)DataContext).CancelIgnoreCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </StackPanel>
         </Border>
       </ScrollViewer>

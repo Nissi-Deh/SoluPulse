@@ -30,6 +30,7 @@ regles:
       un logiciel malveillant peut s'en servir pour lire ou modifier ce que vous consultez.
     explication_technique: ProxyEnable à 1 avec ProxyServer, ou AutoConfigURL, dans Internet Settings d'un utilisateur.
     corrections: [ACT-SEC-GUIDE-HIJACK]
+    raccourcis: [proxy]
 
   - id: NET-DNS-002
     domaine: reseau
@@ -76,3 +77,4 @@ regles:
       réseau du même nom. La liste est dans l'inventaire de SoluPulse.
     explication_technique: Profils WLAN en authentification « open », chiffrement « none » et connexion automatique.
     corrections: [ACT-SEC-GUIDE-OPEN-WIFI]
+    raccourcis: [wifi]

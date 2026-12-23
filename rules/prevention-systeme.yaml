@@ -60,6 +60,7 @@ regles:
       depuis restent ouvertes.
     explication_technique: Dernière installation réussie de l'historique Windows Update (hors Defender et outil de suppression des logiciels malveillants) de plus de 60 jours.
     corrections: [ACT-SYS-WU-RESET, ACT-CLEAN-WU-CACHE, ACT-SYS-DISM]
+    raccourcis: [windows-update]
 
   - id: SYS-UPD-003
     domaine: systeme
@@ -75,6 +76,7 @@ regles:
       l'inventaire de SoluPulse.
     explication_technique: Mise à jour de Windows (hors pilotes et applications du Store) dont le dernier essai a échoué, après au moins un autre échec en 30 jours.
     corrections: [ACT-SYS-WU-RESET, ACT-CLEAN-WU-CACHE, ACT-SYS-DISM, ACT-SYS-SFC]
+    raccourcis: [windows-update]
 
   - id: SYS-EOS-001
     domaine: systeme
@@ -90,6 +92,7 @@ regles:
       depuis n'est corrigée. Passez à une version prise en charge.
     explication_technique: Date de fin de service du calendrier Microsoft dépassée et aucune mise à jour réussie depuis 45 jours.
     corrections: [ACT-SYS-GUIDE-END-OF-SUPPORT]
+    raccourcis: [windows-update]
 
   - id: SYS-EOS-002
     domaine: systeme
@@ -105,6 +108,7 @@ regles:
       version suivante dès qu'elle est proposée dans Windows Update.
     explication_technique: Moins de 60 jours avant la date de fin de service du calendrier Microsoft.
     corrections: [ACT-SYS-GUIDE-END-OF-SUPPORT]
+    raccourcis: [windows-update]
 
   - id: SYS-DISM-001
     domaine: systeme
@@ -165,6 +169,7 @@ regles:
       PC. Son nom est visible dans l'inventaire de SoluPulse.
     explication_technique: Mémoire privée d'un processus en hausse continue de plus de 1 Go par heure, au-delà de 1,5 Go.
     corrections: [ACT-SYS-GUIDE-MEMORY-LEAK]
+    raccourcis: [programmes]
 
   - id: SYS-MEM-003
     domaine: systeme
@@ -180,6 +185,7 @@ regles:
       programme gourmand en est souvent la cause.
     explication_technique: Événement 2004 (Resource-Exhaustion-Detector) en 7 jours.
     corrections: [ACT-SYS-GUIDE-MEMORY-LEAK, ACT-STARTUP-DISABLE]
+    raccourcis: [programmes]
 
   - id: SYS-APPS-001
     domaine: systeme
@@ -195,6 +201,7 @@ regles:
       place et peuvent se lancer au démarrage ou garder des failles. La page « Applications » les
       liste et permet de les désinstaller.
     explication_technique: Programmes dont le dernier lancement connu (dossier Prefetch) date de plus de 180 jours, ou installés depuis plus de 90 jours sans lancement ; pilotes, composants de Windows et antivirus exclus.
+    raccourcis: [applications]
 
   - id: SYS-BACKUP-001
     domaine: systeme
@@ -210,6 +217,7 @@ regles:
       OneDrive, ni logiciel de sauvegarde. Si le disque tombe en panne, vos fichiers seront perdus.
     explication_technique: Ni configuration de l'Historique des fichiers, ni dossier Documents dans OneDrive, ni logiciel de sauvegarde connu dans les programmes installés.
     corrections: [ACT-HW-GUIDE-BACKUP]
+    raccourcis: [sauvegarde]
 
   - id: SYS-BACKUP-002
     domaine: systeme
@@ -225,3 +233,4 @@ regles:
       sauvegarde, ou vérifiez ses réglages.
     explication_technique: Dernière écriture du catalogue de l'Historique des fichiers de plus de 30 jours.
     corrections: [ACT-HW-GUIDE-BACKUP]
+    raccourcis: [sauvegarde]

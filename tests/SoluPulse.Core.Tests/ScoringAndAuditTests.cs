@@ -27,7 +27,7 @@ public sealed class ScoringAndAuditTests
         var report = HealthScoreCalculator.Compute([Active(HealthDomain.Materiel, Severity.Critique)], V1Domains);
 
         Assert.Equal(65, report.Domains.Single(d => d.Domain == HealthDomain.Materiel).Score.Value);
-        Assert.Equal(88, report.Global.Value);
+        Assert.Equal(75, report.Global.Value);
         Assert.Equal(Severity.Critique, report.Domains.Single(d => d.Domain == HealthDomain.Materiel).WorstSeverity);
     }
 
@@ -39,7 +39,31 @@ public sealed class ScoringAndAuditTests
         var report = HealthScoreCalculator.Compute(alerts, V1Domains);
 
         Assert.Equal(0, report.Domains.Single(d => d.Domain == HealthDomain.Materiel).Score.Value);
-        Assert.Equal(25, report.Global.Value);
+        Assert.Equal(10, report.Global.Value);
+    }
+
+    [Fact]
+    public void AdviceDoesNotLowerTheScore()
+    {
+        var alerts = Enumerable.Range(0, 20).Select(_ => Active(HealthDomain.Systeme, Severity.Information)).ToList();
+
+        var report = HealthScoreCalculator.Compute(alerts, V1Domains);
+
+        Assert.Equal(100, report.Global.Value);
+        Assert.Equal(0, report.Domains.Single(d => d.Domain == HealthDomain.Systeme).ActiveAlerts);
+    }
+
+    /// <summary>La promesse faite à l'utilisateur : 80 ou plus sans alerte critique, 75 ou moins avec une seule.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void OnlyACriticalAlertBringsTheScoreBelow80(int domainCount)
+    {
+        var domains = Enum.GetValues<HealthDomain>().Take(domainCount).ToHashSet();
+        var warnings = domains.SelectMany(d => Enumerable.Range(0, 10).Select(_ => Active(d, Severity.Attention))).ToList();
+
+        Assert.Equal(80, HealthScoreCalculator.Compute(warnings, domains).Global.Value);
+        Assert.True(HealthScoreCalculator.Compute([Active(domains.First(), Severity.Critique)], domains).Global.Value <= 75);
     }
 
     [Fact]

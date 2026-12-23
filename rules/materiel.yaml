@@ -31,6 +31,7 @@ regles:
       - ACT-CLEAN-RECYCLE-BIN
       - ACT-CLEAN-TEMP
       - ACT-CLEAN-DO-CACHE
+    raccourcis: [espace]
 
   - id: HW-DISK-002
     domaine: materiel
@@ -63,6 +64,7 @@ regles:
     explication_technique: >
       MSFT_PhysicalDisk.HealthStatus vaut Warning (1) ou Unhealthy (2).
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK]
+    qui: technicien
 
   - id: HW-SMART-001
     domaine: materiel
@@ -78,6 +80,7 @@ regles:
       Sauvegardez vos fichiers maintenant et prévoyez son remplacement.
     explication_technique: MSStorageDriver_FailurePredictStatus.PredictFailure est vrai (seuil SMART dépassé).
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK]
+    qui: technicien
 
   - id: HW-SMART-002
     domaine: materiel
@@ -93,6 +96,7 @@ regles:
       faites une sauvegarde et surveillez l'évolution.
     explication_technique: Attribut SMART 5 (Reallocated Sectors Count) supérieur à zéro.
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK]
+    qui: technicien
 
   - id: HW-SMART-003
     domaine: materiel
@@ -108,6 +112,7 @@ regles:
       Sauvegardez vos fichiers immédiatement.
     explication_technique: Attributs SMART 197 (Current Pending Sector) ou 198 (Offline Uncorrectable) non nuls.
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK, ACT-SYS-CHKDSK]
+    qui: technicien
 
   - id: HW-SSD-001
     domaine: materiel
@@ -123,6 +128,7 @@ regles:
       mais il est prudent de préparer son remplacement.
     explication_technique: MSFT_StorageReliabilityCounter.Wear supérieur ou égal à 90 %.
     corrections: [ACT-HW-GUIDE-BACKUP, ACT-HW-GUIDE-DISK]
+    qui: technicien
 
   - id: HW-DISK-TEMP-001
     domaine: materiel
@@ -201,6 +207,7 @@ regles:
       Votre batterie ne garde plus qu'une partie de sa charge d'origine. L'autonomie est réduite.
     explication_technique: Capacité de pleine charge inférieure à 60 % de la capacité d'origine.
     corrections: [ACT-HW-GUIDE-BATTERY]
+    qui: technicien
 
   - id: HW-BAT-002
     domaine: materiel
@@ -216,6 +223,7 @@ regles:
       Votre batterie est en fin de vie. Le PC peut s'éteindre sans prévenir quand il n'est pas branché.
     explication_technique: Capacité de pleine charge inférieure à 40 % de la capacité d'origine.
     corrections: [ACT-HW-GUIDE-BATTERY]
+    qui: technicien
 
   - id: HW-RAM-001
     domaine: materiel
@@ -233,3 +241,4 @@ regles:
       Fermez les programmes inutiles ou désactivez ceux qui se lancent au démarrage.
     explication_technique: Utilisation de la mémoire physique au-dessus de 90 % pendant 15 minutes.
     corrections: [ACT-STARTUP-DISABLE]
+    raccourcis: [programmes]

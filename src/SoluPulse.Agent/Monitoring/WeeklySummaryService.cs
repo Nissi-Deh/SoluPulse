@@ -15,6 +15,7 @@ namespace SoluPulse.Agent.Monitoring;
 public sealed class WeeklySummaryService(
     DiagnosticRunner runner,
     AlertStore alerts,
+    AlertCare care,
     ExecutionJournal journal,
     SettingsStore store,
     EventHub events,
@@ -80,7 +81,7 @@ public sealed class WeeklySummaryService(
         var since = now - WeeklySummary.Period;
         var status = await runner.StatusAsync(cancellationToken).ConfigureAwait(false);
         var recent = await alerts.ListRecentAsync(1000, cancellationToken).ConfigureAwait(false);
-        var active = await alerts.ListActiveAsync(cancellationToken).ConfigureAwait(false);
+        var active = await care.CountedAsync(cancellationToken).ConfigureAwait(false);
         var executions = await journal.ListRecentAsync(500, cancellationToken).ConfigureAwait(false);
         int? previous = int.TryParse(values.GetValueOrDefault(ScoreKey), CultureInfo.InvariantCulture, out var score) ? score : null;
 
@@ -91,7 +92,7 @@ public sealed class WeeklySummaryService(
             recent.Count(a => a.OpenedAt >= since),
             recent.Count(a => a.ResolvedAt >= since),
             executions.Count(e => e.StartedAt >= since && e.State == ExecutionState.Reussie),
-            active.Count,
+            active.Count(a => a.Severity > Severity.Information),
             active.Count(a => a.Severity == Severity.Critique));
 
         await store.SetAsync(new Dictionary<string, string?>
