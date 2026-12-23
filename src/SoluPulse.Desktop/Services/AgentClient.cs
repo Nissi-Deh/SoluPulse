@@ -86,7 +86,7 @@ public sealed class AgentClient : IDisposable
     {
         RpcException { StatusCode: StatusCode.Unavailable or StatusCode.DeadlineExceeded } =>
             "Le service SoluPulse ne répond pas. Vérifiez qu'il est démarré.",
-        RpcException { StatusCode: StatusCode.PermissionDenied } =>
+        RpcException { StatusCode: StatusCode.PermissionDenied, Status.Detail: "" } =>
             "Le service SoluPulse a refusé l'accès à cette application.",
         RpcException rpc => rpc.Status.Detail,
         IOException or TimeoutException or HttpRequestException =>

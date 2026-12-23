@@ -401,6 +401,10 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
     [NotifyPropertyChangedFor(nameof(SimpleModeText))]
     private bool _simpleMode;
 
+    /// <summary>Faux pour un compte standard : il ne peut régler que les notifications.</summary>
+    [ObservableProperty]
+    private bool _administrator = true;
+
     /// <summary>Code saisi : nouveau code pour activer, code actuel pour désactiver ou pour les réglages avancés.</summary>
     [ObservableProperty]
     private string _technicianCode = "";
@@ -410,7 +414,7 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
 
     public string SimpleModeText => SimpleMode
         ? "Mode simplifié actif : les explications techniques sont masquées, et les corrections à risque comme les réglages avancés demandent le code du technicien."
-        : "Pour le PC d'un proche peu à l'aise avec l'informatique : SoluPulse continue de surveiller et de prévenir, mais seules les corrections sans risque restent accessibles. Le technicien choisit un code de 4 à 12 chiffres.";
+        : "Pour le PC d'un proche peu à l'aise avec l'informatique : SoluPulse continue de surveiller et de prévenir, mais seules les corrections sans risque restent accessibles. Le technicien choisit un code de 6 à 12 chiffres.";
 
     public IReadOnlyList<string> Languages { get; } = ["Français", "English"];
 
@@ -562,6 +566,13 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
             TechnicianCode = TechnicianCode.Trim(),
         };
 
+        if (!Administrator)
+        {
+            Apply(await client.Api.UpdateSettingsAsync(update));
+            Message = "Notifications enregistrées. Les autres réglages demandent un compte administrateur.";
+            return;
+        }
+
         // En mode simplifié, sans le code du technicien, seuls les notifications sont enregistrées.
         if (SimpleMode && update.TechnicianCode.Length == 0)
         {
@@ -603,6 +614,7 @@ public sealed partial class SettingsViewModel(AgentClient client, MainViewModel 
         InternetProbes = settings.InternetProbes;
         AutomaticCorrections = settings.AutomaticCorrections;
         SimpleMode = settings.SimpleMode;
+        Administrator = settings.Administrator;
         Thresholds.Clear();
         foreach (var threshold in settings.Thresholds)
         {

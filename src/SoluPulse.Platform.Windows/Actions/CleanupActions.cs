@@ -93,7 +93,7 @@ public sealed class EmptyRecycleBinAction : SystemActionBase
         "Vider la corbeille",
         "Supprime définitivement les fichiers de votre corbeille. Ils ne pourront pas être récupérés.",
         ["Supprimer le contenu de votre corbeille sur chaque disque"],
-        RiskLevel.Faible, Reversible: false, RequiresReboot: false, TimeSpan.FromMinutes(1));
+        RiskLevel.Faible, Reversible: false, RequiresReboot: false, TimeSpan.FromMinutes(1), PersonalFiles: true);
 
     public override Task<ActionEstimate> EstimateAsync(ActionContext context, CancellationToken cancellationToken) => Task.Run(() =>
     {

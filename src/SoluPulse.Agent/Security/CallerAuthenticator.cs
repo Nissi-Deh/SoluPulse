@@ -8,12 +8,23 @@ using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Agent.Security;
 
+internal interface ICallerAuthenticator
+{
+    /// <summary>L'utilisateur Windows qui appelle ; une erreur s'il n'est pas accepté.</summary>
+    CallerIdentity Authenticate(ServerCallContext context);
+}
+
 /// <summary>
 /// Authentifie l'appelant du canal nommé (ENF-SEC-02, §7.1) : utilisateur Windows connecté localement
 /// (jeton de l'appelant obtenu par emprunt d'identité en mode « Identification »), et, en production,
 /// processus client qui est bien l'application SoluPulse installée.
 /// </summary>
-internal sealed partial class CallerAuthenticator(IOptions<AgentOptions> options, ILogger<CallerAuthenticator> logger)
+/// <remarks>
+/// La vérification du processus écarte les appels accidentels, pas un programme malveillant : un utilisateur
+/// peut injecter du code dans sa propre copie de l'application. Ce qui limite un compte, ce sont ses droits
+/// (<see cref="RpcAccess"/>), jamais le programme qui appelle.
+/// </remarks>
+internal sealed partial class CallerAuthenticator(IOptions<AgentOptions> options, ILogger<CallerAuthenticator> logger) : ICallerAuthenticator
 {
     public CallerIdentity Authenticate(ServerCallContext context)
     {
@@ -21,11 +32,11 @@ internal sealed partial class CallerAuthenticator(IOptions<AgentOptions> options
             ?? throw new RpcException(new Status(StatusCode.PermissionDenied, "Seul le canal nommé local est accepté."));
 
         var identity = PipeCaller.Identify(pipe);
-        var caller = identity is null ? null : new CallerIdentity(identity.User.Value, identity.UserName);
+        var caller = identity is null ? null : new CallerIdentity(identity.User.Value, identity.UserName, identity.Administrator);
         if (caller is null || !caller.UserSid.StartsWith("S-1-5-21-", StringComparison.Ordinal) || identity?.Interactive != true)
         {
             logger.LogWarning("Appel refusé : appelant non interactif ou inconnu ({Caller}).", caller?.UserName);
-            throw new RpcException(new Status(StatusCode.PermissionDenied, "Appelant non autorisé."));
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "Le service SoluPulse a refusé l'accès à cette application."));
         }
 
         if (options.Value.RequireTrustedClient)
@@ -55,7 +66,7 @@ internal sealed partial class CallerAuthenticator(IOptions<AgentOptions> options
         if (!string.Equals(path, options.Value.ExpectedClientPath, StringComparison.OrdinalIgnoreCase))
         {
             logger.LogWarning("Appel refusé : client {Path} (utilisateur {User}) n'est pas l'application SoluPulse.", path ?? "inconnu", caller.UserName);
-            throw new RpcException(new Status(StatusCode.PermissionDenied, "Client non reconnu."));
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "Le service SoluPulse a refusé l'accès à cette application."));
         }
     }
 

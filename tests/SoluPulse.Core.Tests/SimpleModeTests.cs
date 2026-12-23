@@ -6,13 +6,13 @@ namespace SoluPulse.Core.Tests;
 public sealed class SimpleModeTests
 {
     [Theory]
-    [InlineData("1234", true)]
+    [InlineData("123456", true)]
     [InlineData("123456789012", true)]
-    [InlineData("123", false)]
+    [InlineData("12345", false)]
     [InlineData("1234567890123", false)]
-    [InlineData("12a4", false)]
+    [InlineData("12a456", false)]
     [InlineData("", false)]
-    public void TechnicianCodesAreFourToTwelveDigits(string code, bool valid) => Assert.Equal(valid, TechnicianLock.IsValidFormat(code));
+    public void TechnicianCodesAreSixToTwelveDigits(string code, bool valid) => Assert.Equal(valid, TechnicianLock.IsValidFormat(code));
 
     [Fact]
     public void TheCodeIsHashedAndVerified()
@@ -28,22 +28,54 @@ public sealed class SimpleModeTests
     }
 
     [Fact]
-    public void FiveWrongCodesLockTheTechnicianCodeForFifteenMinutes()
+    public void FiveWrongCodesLockThenEachMistakeDoublesTheWait()
     {
         var time = new ManualTimeProvider(DateTimeOffset.UtcNow);
         var gate = new TechnicianLock(time);
-        var stored = TechnicianLock.Hash("2468");
+        var stored = TechnicianLock.Hash("246810");
+        var state = TechnicianLockState.Clear;
+        TechnicianCheck Try(string code)
+        {
+            (var check, state) = gate.Verify(code, stored, state);
+            return check;
+        }
 
         for (var i = 0; i < TechnicianLock.MaxFailures - 1; i++)
         {
-            Assert.Equal(TechnicianCheck.Refuse, gate.Verify("0000", stored));
+            Assert.Equal(TechnicianCheck.Refuse, Try("000000"));
         }
 
-        Assert.Equal(TechnicianCheck.Bloque, gate.Verify("0000", stored));
-        Assert.Equal(TechnicianCheck.Bloque, gate.Verify("2468", stored));
+        Assert.Equal(TechnicianCheck.Bloque, Try("000000"));
+        Assert.Equal(TechnicianCheck.Bloque, Try("246810"));
+        Assert.Equal(TechnicianLock.LockDuration, gate.Remaining(state));
 
+        // Le blocage passé, une seule nouvelle erreur bloque deux fois plus longtemps.
         time.Advance(TechnicianLock.LockDuration);
-        Assert.Equal(TechnicianCheck.Accepte, gate.Verify("2468", stored));
+        Assert.Equal(TechnicianCheck.Bloque, Try("000000"));
+        Assert.Equal(TechnicianLock.LockDuration * 2, gate.Remaining(state));
+
+        time.Advance(TechnicianLock.LockDuration * 2);
+        Assert.Equal(TechnicianCheck.Accepte, Try("246810"));
+        Assert.Equal(TechnicianLockState.Clear, state);
+    }
+
+    [Fact]
+    public void TheWaitStopsGrowingAtOneDayEvenIfTheClockMoves()
+    {
+        Assert.Equal(TimeSpan.FromHours(16), TechnicianLock.DurationAfter(11));
+        Assert.Equal(TechnicianLock.MaxLockDuration, TechnicianLock.DurationAfter(12));
+        Assert.Equal(TechnicianLock.MaxLockDuration, TechnicianLock.DurationAfter(int.MaxValue));
+
+        var gate = new TechnicianLock(new ManualTimeProvider(DateTimeOffset.UtcNow));
+        Assert.Equal(TechnicianLock.MaxLockDuration, gate.Remaining(new(9, DateTimeOffset.UtcNow.AddYears(1))));
+    }
+
+    [Fact]
+    public void AnEmptyCodeIsRefusedWithoutCountingAsAnAttempt()
+    {
+        var gate = new TechnicianLock(TimeProvider.System);
+
+        Assert.Equal((TechnicianCheck.Refuse, new TechnicianLockState(3, null)), gate.Verify("", TechnicianLock.Hash("246810"), new(3, null)));
     }
 
     [Fact]

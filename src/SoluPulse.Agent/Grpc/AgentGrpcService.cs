@@ -10,11 +10,10 @@ using SoluPulse.Storage;
 namespace SoluPulse.Agent.Grpc;
 
 /// <summary>
-/// API locale du service. Chaque appel authentifie l'utilisateur Windows de l'application cliente ;
-/// les corrections passent exclusivement par l'exécuteur et son jeton de validation.
+/// API locale du service. <see cref="AccessInterceptor"/> authentifie l'utilisateur Windows de
+/// l'application cliente et vérifie ses droits avant chaque appel ; les corrections passent exclusivement par l'exécuteur et son jeton de validation.
 /// </summary>
 internal sealed class AgentGrpcService(
-    CallerAuthenticator authenticator,
     AgentState state,
     DiagnosticRunner runner,
     CorrectionExecutor executor,
@@ -36,15 +35,15 @@ internal sealed class AgentGrpcService(
     IHostApplicationLifetime lifetime,
     ILogger<AgentGrpcService> logger) : AgentService.AgentServiceBase
 {
+    [Requires(RpcAccess.Utilisateur)]
     public override Task<StatusReply> GetStatus(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return runner.StatusAsync(context.CancellationToken);
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<AlertList> ListAlerts(ListAlertsRequest request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var list = request.IncludeResolved
             ? await alerts.ListRecentAsync(Math.Clamp(request.Limit == 0 ? 100 : request.Limit, 1, 500), context.CancellationToken)
             : await alerts.ListActiveAsync(context.CancellationToken);
@@ -53,33 +52,34 @@ internal sealed class AgentGrpcService(
         return reply;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<AlertInfo> GetAlert(AlertRequest request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var alert = Guid.TryParse(request.Id, out var id) ? await alerts.GetAsync(id, context.CancellationToken) : null;
         return alert is null
             ? throw new RpcException(new Status(StatusCode.NotFound, "Alerte introuvable."))
             : mapper.Alert(alert, state.Engine.FindRule(alert.RuleId));
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<StatusReply> RunDiagnostic(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         await runner.RunFullDiagnosticAsync(context.CancellationToken);
         return await runner.StatusAsync(context.CancellationToken);
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override Task<ActionList> ListActions(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var reply = new ActionList();
         reply.Actions.AddRange(catalog.Descriptors.Select(mapper.Action));
         return Task.FromResult(reply);
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<ChoicesReply> GetActionChoices(ChoicesRequest request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         var action = Guard(() => catalog.Get(request.ActionId));
         if (action is not IActionParameterChoices source || !(action.Descriptor.ParameterNames ?? []).Contains(request.Parameter))
         {
@@ -92,15 +92,21 @@ internal sealed class AgentGrpcService(
         return reply;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<CorrectionCard> PrepareCorrection(PrepareRequest request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         Guid? alertId = Guid.TryParse(request.AlertId, out var id) ? id : null;
         var parameters = request.Parameters.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-        var current = await settings.GetAsync(context.CancellationToken);
-        if (catalog.Contains(request.ActionId) && technician.IsTechnicianOnly(catalog.Get(request.ActionId).Descriptor))
+        if (catalog.Contains(request.ActionId))
         {
-            RequireTechnician(request.TechnicianCode, current, caller, $"correction {request.ActionId}");
+            var descriptor = catalog.Get(request.ActionId).Descriptor;
+            RequireAdministrator(descriptor.RequiresAdministrator, caller, $"correction {request.ActionId}");
+            await settings.GetAsync(context.CancellationToken);
+            if (technician.IsTechnicianOnly(descriptor))
+            {
+                await RequireTechnicianAsync(request.TechnicianCode, caller, $"correction {request.ActionId}", context.CancellationToken);
+            }
         }
 
         var prepared = await GuardAsync(() => executor.PrepareAsync(request.ActionId, alertId, parameters, caller, context.CancellationToken));
@@ -119,9 +125,10 @@ internal sealed class AgentGrpcService(
         return card;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<CorrectionReply> ConfirmCorrection(TokenRequest request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         logger.LogInformation("Validation de correction reçue de {User}.", caller.UserName);
         var result = await GuardAsync(() => executor.ExecuteAsync(request.Token, caller, context.CancellationToken));
         await runner.EvaluateAsync(context.CancellationToken);
@@ -134,37 +141,49 @@ internal sealed class AgentGrpcService(
         return Reply(result);
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<Empty> CancelCorrection(TokenRequest request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         await executor.CancelAsync(request.Token, caller, context.CancellationToken);
         return new Empty();
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<CorrectionReply> UndoCorrection(UndoRequest request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         if (!Guid.TryParse(request.ExecutionId, out var id))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Identifiant invalide."));
+        }
+
+        if (await journal.GetAsync(id, context.CancellationToken) is { } execution && catalog.Contains(execution.ActionId))
+        {
+            var descriptor = catalog.Get(execution.ActionId).Descriptor;
+            RequireAdministrator(descriptor.RequiresAdministrator, caller, $"annulation {execution.ActionId}");
+            if (descriptor.PersonalFiles && !string.Equals(execution.ValidatedBy.UserSid, caller.UserSid, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new RpcException(new Status(StatusCode.PermissionDenied, "Cette correction concerne les fichiers d'un autre compte : seul ce compte peut l'annuler."));
+            }
         }
 
         var result = await GuardAsync(() => executor.UndoAsync(id, caller, context.CancellationToken));
         return Reply(result);
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<ExecutionList> ListExecutions(ListRequest request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var records = await journal.ListRecentAsync(Math.Clamp(request.Limit == 0 ? 50 : request.Limit, 1, 500), context.CancellationToken);
         var reply = new ExecutionList();
         reply.Executions.AddRange(records.Select(mapper.Execution));
         return reply;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override Task<MetricList> GetLiveMetrics(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var reply = new MetricList();
         reply.Metrics.AddRange(state.Latest().Values.OrderBy(m => m.Metric, StringComparer.Ordinal).Select(m => new Contracts.MetricInfo
         {
@@ -176,9 +195,9 @@ internal sealed class AgentGrpcService(
         return Task.FromResult(reply);
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<MetricList> ListMetrics(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var reply = new MetricList();
         reply.Metrics.AddRange((await measurements.ListMetricsAsync(context.CancellationToken)).Select(m => new Contracts.MetricInfo
         {
@@ -190,9 +209,9 @@ internal sealed class AgentGrpcService(
         return reply;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<HistoryReply> GetHistory(HistoryRequest request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var to = request.To?.ToDateTimeOffset() ?? DateTimeOffset.UtcNow;
         var from = request.From?.ToDateTimeOffset() ?? to.AddDays(-1);
         var points = await measurements.HistoryAsync(request.Metric, from, to, Math.Clamp(request.MaxPoints == 0 ? 300 : request.MaxPoints, 10, 2000), context.CancellationToken);
@@ -201,32 +220,35 @@ internal sealed class AgentGrpcService(
         return reply;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<InventoryReply> GetInventory(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var reply = new InventoryReply();
         reply.Items.AddRange((await inventory.ListAsync(context.CancellationToken)).Select(i => new InventoryItem { Kind = i.Kind, At = AlertMapper.Time(i.Timestamp), Json = i.Json }));
         return reply;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<SettingsReply> GetSettings(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
-        return await SettingsReplyAsync(context.CancellationToken);
+        return await SettingsReplyAsync(AccessInterceptor.Caller(context), context.CancellationToken);
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<SettingsReply> UpdateSettings(SettingsUpdate request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         var unknown = request.ThresholdOverrides.Keys.Concat(request.ResetThresholds).Where(id => state.Engine.FindRule(id) is null).ToList();
 
-        // Mode simplifié : seuls les notifications et les captures restent libres.
+        // Un compte standard ne règle que les notifications ; en mode simplifié, un administrateur garde
+        // aussi les captures, le reste demande le code du technicien.
         var current = await settings.GetAsync(context.CancellationToken);
         var advanced = request.HasDetailRetentionDays || request.HasInternetProbes || request.HasAutomaticCorrections
             || request.ThresholdOverrides.Count > 0 || request.ResetThresholds.Count > 0;
+        RequireAdministrator(advanced || request.HasWeeklySnapshots, caller, "réglages avancés");
         if (current.SimpleMode && advanced)
         {
-            RequireTechnician(request.TechnicianCode, current, caller, "réglages avancés");
+            await RequireTechnicianAsync(request.TechnicianCode, caller, "réglages avancés", context.CancellationToken);
         }
 
         if (unknown.Count > 0)
@@ -246,61 +268,63 @@ internal sealed class AgentGrpcService(
             context.CancellationToken));
         logger.LogInformation("Paramètres modifiés par {User}.", caller.UserName);
         await runner.EvaluateAsync(context.CancellationToken);
-        return await SettingsReplyAsync(context.CancellationToken);
+        return await SettingsReplyAsync(caller, context.CancellationToken);
     }
 
+    [Requires(RpcAccess.Administrateur)]
     public override async Task<SettingsReply> SetSimpleMode(SimpleModeRequest request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         var current = await settings.GetAsync(context.CancellationToken);
         if (request.Enabled)
         {
             if (current.SimpleMode)
             {
-                RequireTechnician(request.TechnicianCode, current, caller, "changement du code");
+                await RequireTechnicianAsync(request.TechnicianCode, caller, "changement du code", context.CancellationToken);
             }
             else if (!TechnicianLock.IsValidFormat(request.TechnicianCode))
             {
-                throw new RpcException(new Status(StatusCode.InvalidArgument, "Le code du technicien doit compter de 4 à 12 chiffres."));
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "Le code du technicien doit compter de 6 à 12 chiffres."));
             }
 
             await settings.SetSimpleModeAsync(true, TechnicianLock.Hash(request.TechnicianCode), context.CancellationToken);
         }
         else if (current.SimpleMode)
         {
-            RequireTechnician(request.TechnicianCode, current, caller, "désactivation du mode simplifié");
+            await RequireTechnicianAsync(request.TechnicianCode, caller, "désactivation du mode simplifié", context.CancellationToken);
             await settings.SetSimpleModeAsync(false, null, context.CancellationToken);
         }
 
         await audit.AppendAsync(new Core.Audit.AuditEntry(DateTimeOffset.UtcNow, "Mode simplifié", null, null, null, "Utilisateur", caller.UserName, DateTimeOffset.UtcNow, request.Enabled ? "Activé" : "Désactivé", null), context.CancellationToken);
         logger.LogInformation("Mode simplifié {State} par {User}.", request.Enabled ? "activé" : "désactivé", caller.UserName);
-        return await SettingsReplyAsync(context.CancellationToken);
+        return await SettingsReplyAsync(caller, context.CancellationToken);
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<WeeklySummaryReply> GetWeeklySummary(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return await summaries.LatestAsync(context.CancellationToken) is { } summary
             ? new WeeklySummaryReply { Available = true, CreatedAt = AlertMapper.Time(summary.CreatedAt), Title = summary.Title, Text = summary.Text }
             : new WeeklySummaryReply { Available = false };
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override Task<UpdateInfo> GetUpdateInfo(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return Task.FromResult(UpdateReply(null));
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<UpdateInfo> CheckUpdates(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         await updates.CheckAsync(context.CancellationToken);
         return UpdateReply(null);
     }
 
+    [Requires(RpcAccess.Administrateur)]
     public override async Task<UpdateInfo> InstallUpdate(Empty request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         var (_, message) = await GuardAsync(() => updates.InstallAsync(caller, context.CancellationToken));
         return UpdateReply(message);
     }
@@ -320,9 +344,9 @@ internal sealed class AgentGrpcService(
         };
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<Empty> RefreshApplications(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         if (runner.Collectors.FirstOrDefault(c => c.Name == Platform.Windows.Collectors.AppUsageCollector.CollectorName) is { } collector)
         {
             await runner.RunCollectorAsync(collector, waitIfRunning: true, context.CancellationToken);
@@ -332,9 +356,9 @@ internal sealed class AgentGrpcService(
     }
 
     /// <summary>Les valeurs sont bornées : l'historique ne garde que des mesures plausibles.</summary>
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<Empty> RecordSpeedTest(SpeedTestResult request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         if (!Plausible(request.DownloadMbps, 100_000) || !Plausible(request.UploadMbps, 100_000) || !Plausible(request.LatencyMs, 60_000))
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Résultat de test de débit invalide."));
@@ -353,9 +377,9 @@ internal sealed class AgentGrpcService(
     }
 
     /// <summary>Refuse l'appel sans le bon code du technicien ; chaque refus est journalisé.</summary>
-    private void RequireTechnician(string? code, AgentSettings current, Core.Corrections.CallerIdentity caller, string what)
+    private async Task RequireTechnicianAsync(string? code, CallerIdentity caller, string what, CancellationToken cancellationToken)
     {
-        var check = technician.Verify(code, current.TechnicianCodeHash);
+        var (check, lockState) = await settings.VerifyTechnicianAsync(code, cancellationToken);
         if (check == TechnicianCheck.Accepte)
         {
             return;
@@ -364,25 +388,36 @@ internal sealed class AgentGrpcService(
         logger.LogWarning("Code du technicien refusé pour {What} ({User}) : {Check}.", what, caller.UserName, check);
         var message = string.IsNullOrEmpty(code)
             ? "Mode simplifié : cette opération est réservée à un technicien. Saisissez son code."
-            : TechnicianLock.Message(check);
+            : technician.Message(check, lockState);
         throw new RpcException(new Status(StatusCode.PermissionDenied, message));
     }
 
+    /// <summary>Pour les méthodes ouvertes à tous dont certaines demandes agissent sur tout le PC.</summary>
+    private void RequireAdministrator(bool required, CallerIdentity caller, string what)
+    {
+        if (required && !caller.Administrator)
+        {
+            logger.LogWarning("Refusé, compte administrateur demandé : {What} ({User}).", what, caller.UserName);
+            throw new RpcException(new Status(StatusCode.PermissionDenied, AccessInterceptor.AdministratorMessage));
+        }
+    }
+
+    [Requires(RpcAccess.Utilisateur)]
     public override Task<ExternalDiskList> ListExternalDisks(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return Task.Run(ExternalDiskService.List, context.CancellationToken);
     }
 
+    [Requires(RpcAccess.Administrateur)]
     public override async Task<OfflineWindowsReport> AnalyzeOfflineWindows(OfflineWindowsRequest request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return await GuardAsync(() => Task.Run(() => ExternalDiskService.Analyze(request.Letter), context.CancellationToken));
     }
 
+    [Requires(RpcAccess.Administrateur)]
     public override async Task<DiskTestList> StartDiskTest(DiskTestRequest request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         try
         {
             return await GuardAsync(() => externalDisks.StartAsync(request, caller, context.CancellationToken));
@@ -393,27 +428,28 @@ internal sealed class AgentGrpcService(
         }
     }
 
+    [Requires(RpcAccess.Administrateur)]
     public override Task<DiskTestList> CancelDiskTest(DiskTestRequest request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return Task.FromResult(externalDisks.Cancel(request.Disk));
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override Task<DiskTestList> ListDiskTests(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return Task.FromResult(externalDisks.Tests());
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override Task<ProcessorModeReply> GetProcessorMode(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return Task.FromResult(ProcessorModeReply(processorModes.Current(), ""));
     }
 
+    [Requires(RpcAccess.Administrateur)]
     public override async Task<ProcessorModeReply> SetProcessorMode(ProcessorModeRequest request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         try
         {
             var mode = await GuardAsync(() => processorModes.SetAsync(request.Mode, caller, context.CancellationToken));
@@ -433,15 +469,16 @@ internal sealed class AgentGrpcService(
         return reply;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<SnapshotList> ListSnapshots(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         return await SnapshotListAsync(context.CancellationToken);
     }
 
+    [Requires(RpcAccess.Administrateur)]
     public override async Task<SnapshotReply> CreateSnapshot(Empty request, ServerCallContext context)
     {
-        var caller = authenticator.Authenticate(context);
+        var caller = AccessInterceptor.Caller(context);
         var result = await snapshots.CreateManualAsync(caller, context.CancellationToken);
         return new SnapshotReply
         {
@@ -475,17 +512,17 @@ internal sealed class AgentGrpcService(
         return reply;
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task<AuditReply> VerifyAudit(Empty request, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var broken = await audit.VerifyAsync(context.CancellationToken);
         var entries = await audit.ReadAllAsync(context.CancellationToken);
         return new AuditReply { Intact = broken is null, Entries = entries.Count, FirstBroken = broken ?? 0 };
     }
 
+    [Requires(RpcAccess.Utilisateur)]
     public override async Task WatchEvents(Empty request, IServerStreamWriter<AgentEvent> responseStream, ServerCallContext context)
     {
-        authenticator.Authenticate(context);
         var (id, reader) = events.Subscribe();
 
         // Le flux se ferme aussi à l'arrêt du service : sinon Kestrel attend la fin du délai d'arrêt
@@ -509,7 +546,7 @@ internal sealed class AgentGrpcService(
         }
     }
 
-    private async Task<SettingsReply> SettingsReplyAsync(CancellationToken cancellationToken)
+    private async Task<SettingsReply> SettingsReplyAsync(CallerIdentity caller, CancellationToken cancellationToken)
     {
         var current = await settings.GetAsync(cancellationToken);
         var reply = new SettingsReply
@@ -522,6 +559,7 @@ internal sealed class AgentGrpcService(
             AutomaticCorrections = current.AutomaticCorrections,
             WeeklySnapshots = current.WeeklySnapshots,
             SimpleMode = current.SimpleMode,
+            Administrator = caller.Administrator,
         };
         reply.Thresholds.AddRange(state.Engine.Rules.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r =>
         {

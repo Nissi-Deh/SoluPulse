@@ -34,6 +34,7 @@ public enum ExecutionOrigin
 /// Faux pour les actions qui ne touchent que les fichiers personnels (déplacement, suppression de gros
 /// fichiers) : un point de restauration Windows ne les protégerait pas, la sauvegarde propre à l'action oui.
 /// </param>
+/// <param name="PersonalFiles">L'action n'agit que sur les fichiers de l'utilisateur qui la demande : un compte standard peut la lancer.</param>
 /// <param name="MultiChoiceParameters">Paramètres où l'utilisateur coche plusieurs valeurs, séparées par <see cref="ActionContext.Separator"/>.</param>
 public sealed record ActionDescriptor(
     string Id,
@@ -49,8 +50,15 @@ public sealed record ActionDescriptor(
     IReadOnlyList<string>? ParameterNames = null,
     bool Automatic = false,
     bool TouchesSystem = true,
-    IReadOnlyList<string>? MultiChoiceParameters = null)
+    IReadOnlyList<string>? MultiChoiceParameters = null,
+    bool PersonalFiles = false)
 {
+    /// <summary>
+    /// Une action qui modifie le PC demande un compte administrateur, comme dans Windows. Exceptions : celles
+    /// qui ne touchent que les fichiers de l'appelant, et celles que SoluPulse lance déjà seul.
+    /// </summary>
+    public bool RequiresAdministrator => Kind == ActionKind.Systeme && !PersonalFiles && !Automatic;
+
     /// <summary>Un point de restauration est tenté avant chaque action qui modifie Windows (EF-COR-03).</summary>
     public bool RequiresRestorePoint => Kind == ActionKind.Systeme && TouchesSystem;
 
@@ -61,7 +69,8 @@ public sealed record ActionDescriptor(
 }
 
 /// <summary>Identité Windows de l'utilisateur qui a validé, obtenue par le service via le canal nommé.</summary>
-public sealed record CallerIdentity(string UserSid, string UserName)
+/// <param name="Administrator">Membre du groupe Administrateurs, même si Windows ne lui a pas encore demandé d'élévation.</param>
+public sealed record CallerIdentity(string UserSid, string UserName, bool Administrator = false)
 {
     /// <summary>L'identité inscrite au journal quand SoluPulse agit seul.</summary>
     public static CallerIdentity Automatic { get; } = new("S-1-5-18", "SoluPulse (automatique)");

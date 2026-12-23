@@ -97,7 +97,7 @@ public sealed class MoveUserFolderAction : SystemActionBase, IActionParameterCho
             "Fermer la session ou redémarrer pour que tous les programmes l'utilisent",
         ],
         RiskLevel.Moyen, Reversible: true, RequiresReboot: true, TimeSpan.FromMinutes(30),
-        ParameterNames: [FolderParameter, DestinationParameter], TouchesSystem: false);
+        ParameterNames: [FolderParameter, DestinationParameter], TouchesSystem: false, PersonalFiles: true);
 
     public bool IsApplicable() => Drives.OtherFixedDrives(Margin * 2).Count > 0;
 
@@ -355,7 +355,7 @@ public sealed class DeleteLargeFilesAction : SystemActionBase, IActionParameterC
         "Liste les fichiers de plus de 100 Mo de vos dossiers personnels (Téléchargements, Bureau, Documents, Vidéos…) sur le disque système. Cochez ceux dont vous n'avez plus besoin : ils sont supprimés définitivement, sans passer par la corbeille. Les dossiers synchronisés par OneDrive ne sont pas parcourus.",
         ["Lister vos fichiers de plus de 100 Mo, du plus gros au plus petit", "Supprimer définitivement les fichiers cochés, et seulement eux"],
         RiskLevel.Moyen, Reversible: false, RequiresReboot: false, TimeSpan.FromMinutes(2),
-        ParameterNames: [FilesParameter], TouchesSystem: false, MultiChoiceParameters: [FilesParameter]);
+        ParameterNames: [FilesParameter], TouchesSystem: false, MultiChoiceParameters: [FilesParameter], PersonalFiles: true);
 
     public Task<IReadOnlyList<ParameterChoice>> GetChoicesAsync(string parameter, CallerIdentity caller, CancellationToken cancellationToken) => Task.Run<IReadOnlyList<ParameterChoice>>(() =>
         parameter != FilesParameter
@@ -482,7 +482,7 @@ public sealed class CleanDeveloperCachesAction : SystemActionBase, IApplicableAc
         "Vider les caches des outils de développement",
         "Supprime les fichiers téléchargés et gardés en réserve par pip, npm, Yarn, NuGet, Gradle et d'autres outils. Ils seront retéléchargés à la prochaine installation de paquets. Vos projets ne sont pas touchés.",
         ["Repérer les caches des outils installés dans votre profil", "Supprimer leur contenu"],
-        RiskLevel.Faible, Reversible: false, RequiresReboot: false, TimeSpan.FromMinutes(3));
+        RiskLevel.Faible, Reversible: false, RequiresReboot: false, TimeSpan.FromMinutes(3), PersonalFiles: true);
 
     public bool IsApplicable() => StartupInventory.UserProfiles().Any(p => Caches.Any(c => Directory.Exists(Path.Combine(p.Path, c.RelativePath))));
 

@@ -19,7 +19,7 @@ public sealed record AgentSettings(
     string? TechnicianCodeHash = null);
 
 /// <summary>Paramètres modifiables depuis l'application (EF-IHM-06), avec valeurs par défaut et bornes.</summary>
-public sealed class SettingsService(SettingsStore store, NetworkProbeOptions networkOptions, TechnicianLock technician)
+public sealed class SettingsService(SettingsStore store, NetworkProbeOptions networkOptions, TechnicianLock technician) : IDisposable
 {
     public const int MinRetentionDays = 7;
     public const int MaxRetentionDays = 365;
@@ -28,6 +28,10 @@ public sealed class SettingsService(SettingsStore store, NetworkProbeOptions net
     private const string WeeklySnapshotsKey = "captures.hebdomadaires";
     private const string SimpleModeKey = "mode.simplifie";
     private const string TechnicianCodeKey = "mode.code_technicien";
+    private const string TechnicianFailuresKey = "mode.code_erreurs";
+    private const string TechnicianLockedKey = "mode.code_bloque_jusqua";
+
+    private readonly SemaphoreSlim _technicianGate = new(1, 1);
 
     public async Task<AgentSettings> GetAsync(CancellationToken cancellationToken = default)
     {
@@ -61,9 +65,44 @@ public sealed class SettingsService(SettingsStore store, NetworkProbeOptions net
         {
             [SimpleModeKey] = enabled ? "true" : "false",
             [TechnicianCodeKey] = enabled ? technicianCodeHash : null,
+            [TechnicianFailuresKey] = null,
+            [TechnicianLockedKey] = null,
         }, cancellationToken).ConfigureAwait(false);
         await GetAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Vérifie le code du technicien. Les erreurs sont enregistrées avant la réponse : redémarrer le service
+    /// ou le PC ne rend pas d'essais. Un seul essai à la fois.
+    /// </summary>
+    public async Task<(TechnicianCheck Check, TechnicianLockState State)> VerifyTechnicianAsync(string? code, CancellationToken cancellationToken = default)
+    {
+        await _technicianGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var values = await store.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            var before = new TechnicianLockState(
+                int.TryParse(values.GetValueOrDefault(TechnicianFailuresKey), CultureInfo.InvariantCulture, out var failures) ? Math.Max(0, failures) : 0,
+                long.TryParse(values.GetValueOrDefault(TechnicianLockedKey), CultureInfo.InvariantCulture, out var until) ? DateTimeOffset.FromUnixTimeMilliseconds(until) : null);
+            var (check, after) = technician.Verify(code, values.GetValueOrDefault(TechnicianCodeKey), before);
+            if (after != before)
+            {
+                await store.SetAsync(new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    [TechnicianFailuresKey] = after.Failures == 0 ? null : after.Failures.ToString(CultureInfo.InvariantCulture),
+                    [TechnicianLockedKey] = after.LockedUntil?.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+                }, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return (check, after);
+        }
+        finally
+        {
+            _technicianGate.Release();
+        }
+    }
+
+    public void Dispose() => _technicianGate.Dispose();
 
     public async Task UpdateAsync(
         bool? notificationsEnabled,

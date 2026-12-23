@@ -293,6 +293,8 @@ message SettingsReply {
   bool automatic_corrections = 7;
   bool weekly_snapshots = 8;
   bool simple_mode = 9;
+  // L'appelant est administrateur : sinon, il ne peut régler que les notifications.
+  bool administrator = 10;
 }
 
 message SettingsUpdate {

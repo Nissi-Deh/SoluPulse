@@ -54,6 +54,7 @@ builder.Services.AddGrpc(options =>
     options.EnableDetailedErrors = false;
     options.MaxReceiveMessageSize = 1024 * 1024;
     options.Interceptors.Add<ErrorLoggingInterceptor>();
+    options.Interceptors.Add<AccessInterceptor>();
 });
 
 builder.Services.AddSingleton(TimeProvider.System);
@@ -93,7 +94,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WeeklySummaryService>());
 builder.Services.AddSingleton<SettingsService>();
 builder.Services.AddSingleton<DiagnosticRunner>();
-builder.Services.AddSingleton<CallerAuthenticator>();
+builder.Services.AddSingleton<ICallerAuthenticator, CallerAuthenticator>();
 builder.Services.AddHostedService<MonitoringService>();
 builder.Services.AddHostedService<AutoCorrectionService>();
 builder.Services.AddSingleton<SnapshotService>();
