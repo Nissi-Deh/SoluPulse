@@ -688,6 +688,8 @@ internal static class MetricLabels
         ["alimentation"] = "Alimentation",
         ["reseau"] = "Réseau",
         ["ventilateur"] = "Ventilateur",
+        ["ventilateur_gpu"] = "Ventilateur de la carte graphique",
+        ["ventilateur_boitier"] = "Ventilateur du boîtier",
         ["carte_mere"] = "Carte mère",
         ["securite"] = "Sécurité",
         ["systeme"] = "Système",

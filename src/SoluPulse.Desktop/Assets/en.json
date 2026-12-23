@@ -1684,6 +1684,12 @@
  "à jour (aujourd'hui)": "up to date (today)",
  "à l'instant": "just now",
  "élevé": "high",
+ "Ventilateur du processeur": "Processor fan",
+ "Ventilateur de la carte graphique": "Graphics card fan",
+ "Ventilateur du boîtier": "Case fan",
+ "Refroidissement (BIOS HP)": "Cooling (HP BIOS)",
+ "Zone éloignée du processeur": "Area away from the processor",
+ "Intérieur du boîtier": "Inside the case",
  "état de santé": "health status",
  "… puis un son à droite.": "… then a sound on the right."
 }
