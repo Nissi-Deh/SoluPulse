@@ -62,11 +62,14 @@ Une fiche par composant détecté, avec ses caractéristiques et ses mesures en 
 
 - **Notifications** : les activer ou non, et à partir de quelle gravité.
 - **Données** : durée de conservation du détail des mesures ; tests de connexion Internet.
+- **Mises à jour de SoluPulse** : recherche d'une nouvelle version une fois par jour, ou seulement quand vous le demandez.
 - **Seuils d'alerte** : remplacer un seuil recommandé par le vôtre (laissez vide pour revenir au seuil recommandé).
+
+Avec un compte Windows standard, seules les notifications se règlent ici. Les autres réglages et les corrections qui touchent tout le PC demandent un compte administrateur.
 
 ## Vos données
 
-SoluPulse fonctionne sans Internet et rien ne quitte votre PC. La liste complète des données relevées est dans [donnees-collectees.md](donnees-collectees.md).
+SoluPulse fonctionne sans Internet et n'envoie aucune de ses mesures. Il contacte seulement quelques services extérieurs, par exemple pour savoir s'il existe une nouvelle version. La liste complète des données relevées et de ces échanges est dans [donnees-collectees.md](donnees-collectees.md).
 
 ## En cas de problème
 

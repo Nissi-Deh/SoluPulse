@@ -28,6 +28,8 @@ Conditions principales : licence approuvée par l'OSI (GPL-3.0 ✓), dépôt pub
 
 Dès que ces deux valeurs existent, l'intégration continue envoie l'installeur à SignPath à chaque construction de `main`. La signature attend l'approbation manuelle dans SignPath, puis les fichiers signés sont publiés comme artefact `installeur-signe`. Sans ces valeurs, l'installeur reste produit non signé, comme aujourd'hui.
 
+Avant de publier une version signée, créez aussi sa fiche : voir [Publier la fiche d'une version](listes-detection.md#publier-la-fiche-dune-version). Sans elle, SoluPulse ne propose pas de l'installer lui-même.
+
 Limite actuelle : l'installeur complet embarque le MSI tel qu'il était avant signature. La signature de `SoluPulse-Setup.exe` couvre le fichier que l'utilisateur télécharge, c'est celle que vérifient SmartScreen et la demande d'autorisation de Windows. Le MSI diffusé seul est signé en profondeur (exécutables et bibliothèques SoluPulse compris). Amélioration possible : signer en deux passes (binaires et MSI, puis installeur complet et son moteur Burn).
 
 ## En attendant : certificat de test gratuit

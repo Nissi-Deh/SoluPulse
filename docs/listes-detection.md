@@ -35,8 +35,24 @@ Le fichier `.gitattributes` traite ces deux fichiers comme binaires : Git ne cha
 
 ## Mises à jour de SoluPulse
 
-Le même service consulte chaque jour les versions publiées sur GitHub, préversions comprises. Quand une version plus récente existe :
+Le même service consulte chaque jour les versions publiées sur GitHub, préversions comprises. L'utilisateur peut couper cette vérification, avec celle des listes, dans **Paramètres > Mises à jour de SoluPulse** ; le bouton **Vérifier maintenant** fonctionne toujours.
 
-- l'application l'annonce une fois en notification, et la page Paramètres propose de l'installer ou d'ouvrir sa page ;
-- **l'installation automatique** n'a lieu que si l'installeur MSI porte une signature valide de **SignPath Foundation**. Sinon, il est supprimé et l'utilisateur est renvoyé vers la page de la version. Un installeur non signé téléchargé d'Internet ne sera jamais lancé avec les droits du système ;
-- chaque tentative d'installation est inscrite au journal d'audit.
+Quand une version plus récente existe, l'application l'annonce une fois en notification. SoluPulse ne l'installe lui-même que si un administrateur le demande et si **toutes** ces conditions sont remplies :
+
+- l'installeur MSI vient des versions du dépôt officiel, en HTTPS ;
+- il est accompagné d'une **fiche signée** avec la clé privée de Solutech, la même que pour les listes. Cette fiche donne le numéro de version, la taille et l'empreinte SHA-256 du fichier : un vieil installeur ne peut pas être présenté comme une nouvelle version, et un compte GitHub volé ne suffit pas ;
+- le fichier téléchargé correspond exactement à la fiche ;
+- il porte une signature Windows valide dont le nom et l'organisation sont exactement **SignPath Foundation** ;
+- son certificat n'est pas révoqué. Si cette vérification est impossible (réseau bloqué), l'installation est refusée.
+
+Sinon, l'installeur est supprimé et l'utilisateur est renvoyé vers la page de la version. Chaque tentative est inscrite au journal d'audit.
+
+### Publier la fiche d'une version
+
+À faire sur le PC qui garde la clé privée, après la signature de l'installeur par SignPath (la signature change le fichier, donc son empreinte) :
+
+```powershell
+dotnet run --project tools/SignerListes -- version SoluPulse-1.2.3-x64.msi "$env:USERPROFILE\.solupulse\cle-signature-listes.pem"
+```
+
+Joignez ensuite trois fichiers à la version GitHub : `SoluPulse-1.2.3-x64.msi`, `SoluPulse-1.2.3-x64.msi.json` et `SoluPulse-1.2.3-x64.msi.json.sig`. Sans les deux derniers, la version est annoncée, mais l'utilisateur doit la télécharger lui-même.

@@ -1,6 +1,6 @@
 # Fonctionnalités de SoluPulse
 
-SoluPulse surveille un PC Windows en continu, explique chaque problème en français simple et propose des corrections que l'utilisateur valide. Tout reste sur le PC : aucune donnée n'est envoyée.
+SoluPulse surveille un PC Windows en continu, explique chaque problème en français simple et propose des corrections que l'utilisateur valide. Les mesures restent sur le PC : aucune n'est envoyée.
 
 ## 1. Surveillance en continu
 
@@ -76,10 +76,11 @@ Après une correction, SoluPulse vérifie que le problème a bien disparu.
 - Le service est la seule partie qui a des droits administrateur ; l'application n'en a aucun.
 - Communication par canal nommé local protégé : aucun port réseau ouvert. Seule l'application SoluPulse installée, lancée par un utilisateur connecté au PC, est acceptée.
 - Catalogue de corrections fermé : le service n'exécute que les actions prévues, jamais de commande libre.
-- Journal d'audit chaîné : toute modification après coup est détectée.
-- Aucune donnée ne quitte le PC ; ni numéros de série, ni adresses MAC, ni contenu des fichiers ne sont relevés. La surveillance des rançongiciels n'observe que les noms des fichiers renommés, sans les enregistrer.
-- Historique conservé en détail 90 jours par défaut, puis en moyennes horaires jusqu'à deux ans.
-- Une fois par jour, SoluPulse lit sur GitHub la liste des versions publiées et les listes de détection signées : rien n'est envoyé. Les listes ne sont acceptées que signées par Solutech, et une nouvelle version n'est installée seule que si son installeur est signé (voir [listes-detection.md](listes-detection.md)).
+- Droits séparés : un compte Windows standard consulte l'état du PC et agit sur ses propres fichiers ; ce qui touche tout le PC demande un compte administrateur.
+- Journal d'audit chaîné, dont les empreintes sont recopiées dans le journal de Windows : une modification après coup se voit. Limite : un administrateur peut effacer les deux.
+- Aucune mesure ne quitte le PC ; ni numéros de série, ni adresses MAC, ni contenu des fichiers ne sont relevés. La surveillance des rançongiciels n'observe que les noms des fichiers renommés, sans les enregistrer.
+- Historique conservé en détail 90 jours par défaut, puis en moyennes horaires jusqu'à deux ans. Corrections et journal d'audit : deux ans.
+- Une fois par jour, SoluPulse lit sur GitHub la liste des versions publiées et les listes de détection signées ; cette vérification se coupe dans les paramètres. GitHub voit alors l'adresse IP du PC. Les listes ne sont acceptées que signées par Solutech, et SoluPulse n'installe une version, à votre demande, que si elle est signée (voir [listes-detection.md](listes-detection.md)). Tous les échanges sont décrits dans [donnees-collectees.md](donnees-collectees.md).
 - Le test de débit, lancé par l'utilisateur, utilise les serveurs de Cloudflare.
 
 ## 6. Installation

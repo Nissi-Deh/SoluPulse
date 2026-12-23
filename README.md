@@ -48,8 +48,8 @@ Deux processus séparés sur le PC (cahier des charges §5) :
 - **Aucune action sans validation** (EF-COR-01) : l'exécuteur n'agit qu'avec un jeton à usage unique, délivré quand la fiche est affichée, valable 10 minutes et réservé à l'utilisateur Windows qui l'a demandée. Un test automatisé le vérifie (`CorrectionExecutorTests`).
 - **Catalogue fermé** (EF-COR-07) : 34 actions compilées et 35 recommandations guidées. Seules trois actions sans risque (fichiers temporaires, installeurs de mises à jour, cache de distribution) peuvent se lancer seules, si l'utilisateur le laisse activé. Les paramètres sont choisis dans une liste fournie par le service et revalidés avant exécution. Les outils Windows sont appelés avec des arguments fixes, sans interpréteur de commandes.
 - **Avant d'agir** : point de restauration tenté avant toute modification de Windows et obligatoire à partir du risque moyen, sauvegarde de l'état modifié, journal écrit avant chaque étape. Une correction interrompue est annulée au redémarrage (ENF-FIA-02).
-- **Canal local** : accessible aux seuls utilisateurs connectés localement, accès réseau refusé ; en production, seul l'exécutable SoluPulse installé est accepté comme client.
-- **Journal d'audit** chaîné par SHA-256 : toute modification ou suppression d'une entrée est détectée.
+- **Canal local** : accessible aux seuls utilisateurs connectés localement, accès réseau refusé ; ce qui agit sur tout le PC demande un compte administrateur ; en production, seul l'exécutable SoluPulse installé est accepté comme client.
+- **Journal d'audit** chaîné par SHA-256, avec ses empreintes recopiées dans le journal de Windows : modifier ou supprimer une entrée se voit. Limites : [SECURITY.md](SECURITY.md).
 - **Aucun pilote vulnérable** : les capteurs passent par PawnIO, jamais par WinRing0.
 
 ## Développement
