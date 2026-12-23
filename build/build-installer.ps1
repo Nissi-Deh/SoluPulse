@@ -4,9 +4,10 @@
 
 .DESCRIPTION
     1. Publie le service et l'application en mode autonome (runtime .NET embarqué, ENF-COMP-03).
-    2. Signe les exécutables et bibliothèques SoluPulse si un certificat est fourni (ENF-SEC-04).
-    3. Construit le MSI avec WiX.
-    4. Récupère l'installeur officiel de PawnIO, vérifie sa signature Authenticode, et construit
+    2. Produit les avis des composants tiers livrés (build/generer-avis-tiers.ps1).
+    3. Signe les exécutables et bibliothèques SoluPulse si un certificat est fourni (ENF-SEC-04).
+    4. Construit le MSI avec WiX.
+    5. Récupère l'installeur officiel de PawnIO, vérifie sa signature Authenticode, et construit
        l'installeur complet SoluPulse-Setup-<version>.exe (PawnIO + MSI).
 
     PawnIO est cherché dans cet ordre : -PawnIOSetup, installer\redist\PawnIO_setup.exe, puis
@@ -104,6 +105,9 @@ Invoke-Checked dotnet (@("publish", (Join-Path $root "src\SoluPulse.Agent\SoluPu
 
 Write-Host "Publication de l'application…"
 Invoke-Checked dotnet (@("publish", (Join-Path $root "src\SoluPulse.Desktop\SoluPulse.Desktop.csproj"), "-o", $publishApp) + $publishArgs)
+
+Write-Host "Avis des composants tiers…"
+& (Join-Path $PSScriptRoot "generer-avis-tiers.ps1")
 
 if ($CertificateThumbprint) {
     Write-Host "Signature des binaires SoluPulse…"

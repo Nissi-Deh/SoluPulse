@@ -27,5 +27,8 @@ artifacts/
 # Installeur PawnIO téléchargé au moment de la construction (non versionné)
 installer/redist/
 
+# Avis des composants tiers, produit par build/generer-avis-tiers.ps1
+installer/licences/COMPOSANTS-TIERS.txt
+
 # Cahier des charges : document interne, hors du dépôt public
 SoluPulse Cahier des charges et cahier des exigences.md

@@ -1,0 +1,33 @@
+﻿SoluPulse - Composants tiers
+============================
+
+Ce fichier est produit par build/generer-avis-tiers.ps1 à partir des composants
+réellement livrés avec cette version. Il ne se modifie pas à la main.
+
+Licence de SoluPulse
+--------------------
+SoluPulse est un logiciel libre de Solutech, sous licence GNU GPL version 3 ou
+ultérieure (texte complet : SoluPulse-GPL-3.0.txt ; sources :
+https://github.com/Nissi-Deh/SoluPulse). Les composants tiers ci-dessous restent
+sous leur propre licence.
+
+Pilote PawnIO
+-------------
+L'installeur de SoluPulse installe le pilote PawnIO, sans modification, pour lire
+les capteurs de température et les ventilateurs.
+
+  Auteur  : namazso
+  Licence : GNU General Public License version 2 (texte complet : PawnIO-GPL-2.0.txt),
+            avec une exception pour les programmes qui communiquent avec PawnIO
+            par son interface IOCTL, comme SoluPulse.
+  Sources : https://github.com/namazso/PawnIO
+            https://github.com/namazso/PawnIO.Setup
+
+PawnIO reste installé si SoluPulse est désinstallé, car d'autres logiciels
+peuvent l'utiliser. Il se désinstalle depuis Paramètres > Applications.
+
+Installeur
+----------
+L'installeur est construit avec WiX Toolset (MS-RL ; sources :
+https://github.com/wixtoolset/wix) : son moteur d'installation et ses actions
+personnalisées sont des programmes distincts de SoluPulse.

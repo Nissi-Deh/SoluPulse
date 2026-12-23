@@ -79,9 +79,13 @@
   </Fragment>
 
   <Fragment>
-    <!-- Avis des composants tiers et licence GPL-2.0 de PawnIO, installé par l'installeur complet. -->
+    <!-- Licences de SoluPulse et de PawnIO, et avis des composants tiers. Ce dernier est produit par
+         build/generer-avis-tiers.ps1 : nommé ici pour que le MSI ne puisse pas se construire sans lui. -->
     <ComponentGroup Id="LicenceFiles" Directory="LicencesFolder">
-      <Files Include="licences\*.txt" />
+      <File Source="licences\COMPOSANTS-TIERS.txt" />
+      <Files Include="licences\*.txt">
+        <Exclude Files="licences\COMPOSANTS-TIERS.txt" />
+      </Files>
     </ComponentGroup>
   </Fragment>
 
