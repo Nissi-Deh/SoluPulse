@@ -29,7 +29,7 @@ Full list (French): [docs/fonctionnalites.md](docs/fonctionnalites.md).
 - **Closed catalog**: the service only runs the fixes compiled into it, with parameters picked from lists it provides; Windows tools are called with fixed arguments, never through a shell.
 - **Local only**: the app talks to the service over a local named pipe protected by an ACL; no network port is opened, and only the installed SoluPulse app is accepted as a client. Anything that affects the whole PC requires an administrator account.
 - **Tamper-evident audit log** chained with SHA-256, with its fingerprints copied to the Windows event log. An administrator can still erase both: see [SECURITY.md](SECURITY.md).
-- **No measurement leaves the PC**. SoluPulse contacts a few outside services, for example GitHub once a day to look for a new version (can be turned off); they see your IP address. No serial numbers of this PC, MAC addresses or file contents are collected. See [docs/donnees-collectees.md](docs/donnees-collectees.md).
+- **No measurement leaves the PC**. SoluPulse contacts a few outside services, for example GitHub once a day to look for a new version (can be turned off); they see your IP address. The inventory of this PC holds no serial numbers or MAC addresses, and your documents are never opened. SoluPulse does record, for example, app names and last use, sites allowed to send notifications, and names of open Wi-Fi networks. It all stays on the PC, and uninstalling does not delete it. Full list, retention and how to erase it: [docs/donnees-collectees.md](docs/donnees-collectees.md) (in French).
 - **No vulnerable driver**: sensors are read through PawnIO, never WinRing0.
 
 ## Download
