@@ -56,6 +56,10 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     private Action? _stopCopy;
     private Task? _copy;
     private string _copyFolder = "";
+
+    /// <summary>Dossier choisi par l'utilisateur, où « Réessayer » reprend.</summary>
+    private string _copyParent = "";
+    private CopyReport? _report;
     private bool _resumed;
 
     /// <summary>L'utilisateur a changé de page pendant une copie : la recherche est fermée dès que la copie est finie.</summary>
@@ -123,11 +127,22 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     // Étape 1 : le support.
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Steps), nameof(StepsText), nameof(HasSource))]
+    [NotifyPropertyChangedFor(nameof(Steps), nameof(StepsText), nameof(HasSource), nameof(IsWindowsDisk), nameof(ScanFacts))]
     [NotifyCanExecuteChangedFor(nameof(QuickScanCommand), nameof(DeepScanCommand))]
     private RecoverySource? _selectedSource;
 
     public bool HasSource => SelectedSource is not null;
+
+    /// <summary>SoluPulse n'y écrit rien, mais Windows si : promettre que rien ne change serait faux.</summary>
+    public bool IsWindowsDisk => SelectedSource is { IsWindows: true };
+
+    public string ScanFacts => IsWindowsDisk
+        ? "SoluPulse ne fait que lire, mais Windows continue d'écrire sur ce disque. Agissez vite. Si ces fichiers comptent beaucoup, éteignez le PC et confiez le disque à un professionnel."
+        : "SoluPulse ne fait que lire ce support, il n'y écrit rien.";
+
+    private string StoppedText => IsWindowsDisk
+        ? "Recherche arrêtée. Windows continue d'écrire sur ce disque : agissez vite, ou éteignez le PC."
+        : "Recherche arrêtée. SoluPulse n'a rien écrit sur le support.";
 
     [ObservableProperty]
     private bool _noSource;
@@ -267,6 +282,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
         Error = null;
         Message = "";
         _selection.Clear();
+        MayIncludeExisting = false;
         Deep = deep;
         ScanPercent = 0;
         ScanTitle = TitleOf(source.Letter, deep);
@@ -384,6 +400,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
         {
             case RecoveryScanState.Terminee:
                 Message = info.Message;
+                MayIncludeExisting = info.MayIncludeExisting;
                 _found = info.Found;
                 ResetFilters();
                 await LoadRowsAsync();
@@ -396,7 +413,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
                 break;
             case RecoveryScanState.Annulee:
                 await AbandonAsync();
-                Message = "Recherche arrêtée. Rien n'a été modifié sur le support.";
+                Message = StoppedText;
                 break;
             default:
                 await AbandonAsync();
@@ -440,7 +457,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
                     if (IsDone)
                     {
                         _scanId = "";
-                        CanPickMore = false; // Le bilan de la copie reste affiché.
+                        ShowNext(resultsKept: false); // Le bilan de la copie reste affiché.
                         return;
                     }
 
@@ -481,7 +498,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     {
         _generation++;
         await AbandonAsync();
-        Message = "Recherche arrêtée. Rien n'a été modifié sur le support.";
+        Message = StoppedText;
     }
 
     /// <summary>Retour à l'étape 1, avec la liste des supports relue : l'un d'eux a pu être débranché.</summary>
@@ -495,6 +512,13 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     // Étape 3 : les résultats.
 
     private int _found;
+
+    /// <summary>Support formaté ou illisible : le service ne peut pas écarter les fichiers qui n'ont pas été supprimés.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExistingText))]
+    private bool _mayIncludeExisting;
+
+    public string ExistingText => MayIncludeExisting ? "Des fichiers encore présents peuvent aussi apparaître." : "";
 
     [ObservableProperty]
     private DeletedFileRows? _rows;
@@ -781,14 +805,52 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
             return;
         }
 
-        var generation = _generation;
         Error = null;
         Message = "";
-        if (await PickFolder() is not { } parent)
+        ShareText = "";
+        if (await PickFolder() is { } parent)
+        {
+            await CopyToAsync(parent, shareAccepted: false);
+        }
+    }
+
+    /// <summary>Le dossier choisi est un partage que SoluPulse ne sait pas situer ; vide sinon.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasShareQuestion))]
+    private string _shareText = "";
+
+    public bool HasShareQuestion => ShareText.Length > 0;
+
+    [RelayCommand]
+    private Task AcceptShareAsync()
+    {
+        ShareText = "";
+        return CopyToAsync(_copyParent, shareAccepted: true);
+    }
+
+    [ObservableProperty]
+    private bool _canRetry;
+
+    /// <summary>Reprend une copie interrompue, dans le même dossier : seuls les fichiers non copiés sont encore cochés.</summary>
+    [RelayCommand]
+    private Task RetryCopyAsync()
+    {
+        Error = null;
+        return CopyToAsync(_copyParent, shareAccepted: true);
+    }
+
+    /// <summary>Lu dans Windows ; remplacé par les essais.</summary>
+    internal Func<string, RecoveryDestination> ReadDestination { get; init; } = RecoveryDestination.Read;
+
+    private async Task CopyToAsync(string parent, bool shareAccepted)
+    {
+        if (_copy is { IsCompleted: false })
         {
             return;
         }
 
+        var generation = _generation;
+        _copyParent = parent;
         var items = _selection.ToList();
         RecoveryDestination destination;
         string folder;
@@ -799,11 +861,21 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
                 throw new InvalidOperationException("Choisissez un dossier d'un disque ou d'une clé : ce que vous avez choisi n'a pas d'emplacement où copier des fichiers.");
             }
 
-            (destination, folder) = await Task.Run(() => PrepareDestination(parent, items.Sum(i => i.Size)));
+            (destination, folder) = await Task.Run(() => PrepareDestination(parent, items.Sum(i => i.Size), shareAccepted));
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Error = ex is UnauthorizedAccessException ? "Windows refuse d'écrire dans ce dossier. Choisissez-en un autre." : ex.Message;
+            return;
+        }
+
+        if (folder.Length == 0)
+        {
+            if (generation == _generation)
+            {
+                ShareText = $"SoluPulse ne peut pas vérifier où se trouve ce dossier partagé. S'il est en réalité sur {_sourceLetter}, y copier effacerait les fichiers à récupérer.";
+            }
+
             return;
         }
 
@@ -842,16 +914,23 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     }
 
     /// <summary>Vérifie le dossier choisi, y crée le sous-dossier daté, puis vérifie encore celui-ci : c'est là qu'on écrira.</summary>
-    private (RecoveryDestination Destination, string Folder) PrepareDestination(string parent, long needed)
+    /// <returns>Un dossier vide si le partage doit d'abord être confirmé par l'utilisateur.</returns>
+    private (RecoveryDestination Destination, string Folder) PrepareDestination(string parent, long needed, bool shareAccepted)
     {
         var sources = new[] { RecoveryDestination.ReadSource(_sourceLetter), _sourceAtStart }.OfType<RecoveryDestination>().ToList();
-        if (RecoveryDestination.Read(parent).Refusal(sources, needed) is { } refusal)
+        var chosen = ReadDestination(parent);
+        if (chosen.Refusal(sources, needed) is { } refusal)
         {
             throw new InvalidOperationException(refusal);
         }
 
+        if (chosen.IsUnknownShare && !shareAccepted)
+        {
+            return (chosen, "");
+        }
+
         var folder = RecoveryCopier.CreateFolder(parent, Loc.T("Fichiers récupérés"), DateTime.Now);
-        var destination = RecoveryDestination.Read(folder);
+        var destination = ReadDestination(folder);
         if (destination.Refusal(sources, needed) is { } second)
         {
             Directory.Delete(folder);
@@ -918,33 +997,35 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     private void Finish(CopyReport report)
     {
         // Ce qui est copié est décoché ; ce qui a échoué reste coché, pour un nouvel essai.
-        foreach (var outcome in report.Outcomes.Where(o => o.Result is CopyResult.Copied or CopyResult.Damaged))
+        foreach (var outcome in report.Outcomes.Where(o => o.Result is CopyResult.Copied or CopyResult.ToCheck or CopyResult.Damaged))
         {
             _selection.Remove(outcome.Item.Index);
         }
 
         Rows?.Sync();
         ShowTicks();
-        var written = report.Copied + report.Damaged;
+        var written = report.Written;
         if (written == 0)
         {
             RemoveIfEmpty(report.Folder);
         }
 
         DoneTitle = report.Title;
-        DoneText = Describe(report);
+        _report = report;
         DoneBrush = report.IsComplete ? Palette.OkBrush : written == 0 || report.Interruption.Length > 0 ? Palette.CritiqueBrush : Palette.AttentionBrush;
         DoneFolder = report.Folder;
         CanOpenFolder = written > 0;
-        CanPickMore = !_leftDuringCopy && _scanId.Length > 0;
+        ShowNext(!_leftDuringCopy && _scanId.Length > 0);
         Counts =
         [
-            new("Réussis", report.Copied, Palette.OkBrush),
+            new("Copiés", report.Copied, report.Copied > 0 ? Palette.OkBrush : Palette.UnknownBrush),
+            new("À vérifier", report.ToCheck, report.ToCheck > 0 ? Palette.AttentionBrush : Palette.UnknownBrush),
             new("Abîmés", report.Damaged, report.Damaged > 0 ? Palette.AttentionBrush : Palette.UnknownBrush),
             new("Échoués", report.Failed, report.Failed > 0 ? Palette.CritiqueBrush : Palette.UnknownBrush),
             .. report.NotCopied > 0 ? new[] { new CopyCount("Non copiés", report.NotCopied, Palette.UnknownBrush) } : [],
         ];
-        var problems = report.Outcomes.Where(o => o.Result is CopyResult.Damaged or CopyResult.Failed).OrderBy(o => o.Result == CopyResult.Damaged).ToList();
+        var problems = report.Outcomes.Where(o => o.Result is CopyResult.ToCheck or CopyResult.Damaged or CopyResult.Failed)
+            .OrderBy(o => o.Result switch { CopyResult.Failed => 0, CopyResult.Damaged => 1, _ => 2 }).ToList();
         Problems = problems.Take(ProblemsShown).Select(o => new CopyProblem(RecoveryNames.File(o.Item.Name), o.Reason)).ToList();
         MoreProblems = problems.Count > ProblemsShown ? $"et {Number(problems.Count - ProblemsShown)} autres" : "";
         Stage = RecoveryStage.Done;
@@ -954,10 +1035,23 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
         }
     }
 
-    internal static string Describe(CopyReport report) =>
-        report.Interruption.Length > 0 ? report.Interruption + "\nLes fichiers non copiés restent cochés."
-        : report.Stopped ? "Le fichier en cours a été effacé, car il était incomplet. Les fichiers non copiés restent cochés."
-        : report.Copied + report.Damaged == 0 ? "Aucune copie n'est utilisable. Les raisons sont en dessous."
+    /// <summary>Ce qu'on peut encore faire après le bilan, tant que le service garde les résultats.</summary>
+    private void ShowNext(bool resultsKept)
+    {
+        CanPickMore = resultsKept;
+        CanRetry = resultsKept && _report is { Interruption.Length: > 0, ResultsLost: false };
+        DoneText = _report is null ? "" : Describe(_report, resultsKept);
+    }
+
+    internal static string Describe(CopyReport report, bool resultsKept) =>
+        report.Interruption.Length > 0 ? report.Interruption + "\n" + (resultsKept && !report.ResultsLost
+            ? "Les fichiers non copiés restent cochés. Une fois le problème réglé, cliquez sur « Réessayer »."
+            : "Pour copier les autres fichiers, relancez la recherche.")
+        : report.Stopped ? "Le fichier en cours a été effacé, car il était incomplet. " + (resultsKept
+            ? "Les fichiers non copiés restent cochés."
+            : "Pour copier les autres fichiers, relancez la recherche.")
+        : report.Written == 0 ? "Aucune copie n'est utilisable. Les raisons sont en dessous."
+        : report.ToCheck > 0 ? "Les fichiers « À vérifier » peuvent contenir des morceaux d'un autre fichier. Ouvrez-les un par un avant de réutiliser le support."
         : "Ouvrez quelques fichiers pour vérifier leur contenu avant de réutiliser le support.";
 
     private static void RemoveIfEmpty(string folder)
@@ -1014,6 +1108,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
         _generation++;
         Error = null;
         Message = "";
+        ShareText = "";
         _selection.Clear();
         Rows = null;
         ShowTicks();
@@ -1035,12 +1130,14 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
                 _leftDuringCopy = true;
                 break;
             case RecoveryStage.Done:
-                CanPickMore = false;
+                ShowNext(resultsKept: false);
                 _ = CloseScanAsync();
                 break;
             case RecoveryStage.Searching:
                 Restart();
-                Message = "La recherche a été arrêtée, car vous avez changé de page. Rien n'a été modifié sur le support.";
+                Message = IsWindowsDisk
+                    ? "La recherche a été arrêtée, car vous avez changé de page. Windows continue d'écrire sur ce disque : agissez vite, ou éteignez le PC."
+                    : "La recherche a été arrêtée, car vous avez changé de page. SoluPulse n'a rien écrit sur le support.";
                 break;
             case RecoveryStage.Pick:
                 var found = _found > 0;
@@ -1136,6 +1233,8 @@ public sealed class RecoverySource(RecoveryVolume volume)
 
     public bool Locked { get; } = volume.Locked;
 
+    public bool IsWindows { get; } = volume.System;
+
     /// <summary>Nom donné par l'utilisateur ; affiché tel quel, jamais traduit.</summary>
     public string Label { get; } = volume.Label;
 
@@ -1154,8 +1253,8 @@ public sealed class RecoverySource(RecoveryVolume volume)
     /// <summary>Ce qu'il faut savoir avant de chercher ; vide si rien de particulier.</summary>
     public string Warning { get; } =
         volume.Locked ? "Ce support est verrouillé par BitLocker. Déverrouillez-le dans l'Explorateur de fichiers, puis cliquez sur « Actualiser »."
-        : volume is { System: true, Ssd: true } ? "C'est le disque de Windows, et c'est un SSD : les fichiers supprimés y sont vite effacés pour de bon. La récupération est rarement possible. Vous pouvez essayer, la recherche ne fait que lire."
-        : volume.System ? "C'est le disque de Windows : il y écrit sans arrêt et remplace peu à peu ce qui est supprimé. La récupération est rarement possible. Vous pouvez essayer, la recherche ne fait que lire."
+        : volume is { System: true, Ssd: true } ? "C'est le disque de Windows, et c'est un SSD : les fichiers supprimés y sont vite effacés pour de bon. La récupération est rarement possible."
+        : volume.System ? "C'est le disque de Windows : il y écrit sans arrêt et remplace peu à peu ce qui est supprimé. La récupération est rarement possible."
         : volume.Ssd ? "C'est un SSD : il efface pour de bon les fichiers supprimés, souvent en quelques minutes. La récupération est rarement possible. Vous pouvez essayer, la recherche ne fait que lire."
         : volume.FileSystem.Length == 0 ? "Windows ne sait plus lire ce support. Choisissez la recherche approfondie. Si Windows vous propose de le formater, refusez."
         : "";

@@ -5,11 +5,15 @@ using SoluPulse.Contracts;
 namespace SoluPulse.Desktop.Services;
 
 /// <summary>Fichier supprimé que l'utilisateur a coché. Le nom et le dossier sont ceux du support, jamais utilisés sans nettoyage.</summary>
-public sealed record RecoveryItem(int Index, string Name, string Folder, long Size, DateTimeOffset? ModifiedAt);
+/// <param name="Partial">Chance « Partielle » : le service peut rendre le bon nombre d'octets, mais pas forcément les bons.</param>
+public sealed record RecoveryItem(int Index, string Name, string Folder, long Size, DateTimeOffset? ModifiedAt, bool Partial = false);
 
 public enum CopyResult
 {
     Copied,
+
+    /// <summary>Copié en entier, mais une partie a pu être remplacée par un autre fichier avant la copie : seul l'utilisateur peut le voir.</summary>
+    ToCheck,
 
     /// <summary>Copié en entier, mais des parties illisibles du support ont été remplacées par du vide.</summary>
     Damaged,
@@ -33,9 +37,12 @@ public sealed record CopyProgress(string CurrentName, int Files, int TotalFiles,
 
 /// <param name="Interruption">Ce qui a empêché de continuer (support débranché, disque plein…), ou vide.</param>
 /// <param name="Stopped">L'utilisateur a cliqué sur « Arrêter ».</param>
-public sealed record CopyReport(string Folder, IReadOnlyList<CopyOutcome> Outcomes, string Interruption, bool Stopped)
+/// <param name="ResultsLost">Le service a oublié la recherche : réessayer ne servirait à rien.</param>
+public sealed record CopyReport(string Folder, IReadOnlyList<CopyOutcome> Outcomes, string Interruption, bool Stopped, bool ResultsLost = false)
 {
     public int Copied => Count(CopyResult.Copied);
+
+    public int ToCheck => Count(CopyResult.ToCheck);
 
     public int Damaged => Count(CopyResult.Damaged);
 
@@ -43,15 +50,18 @@ public sealed record CopyReport(string Folder, IReadOnlyList<CopyOutcome> Outcom
 
     public int NotCopied => Count(CopyResult.NotCopied);
 
-    /// <summary>Tout ce qui était demandé est dans le dossier, sans partie manquante.</summary>
-    public bool IsComplete => Copied == Outcomes.Count;
+    /// <summary>Fichiers présents dans le dossier, bons ou non.</summary>
+    public int Written => Copied + ToCheck + Damaged;
 
+    /// <summary>Tout ce qui était demandé est dans le dossier, sans réserve connue.</summary>
+    public bool IsComplete => Copied == Outcomes.Count;
     public string Title =>
         Stopped ? "Copie arrêtée avant la fin"
         : Interruption.Length > 0 ? "Copie interrompue"
-        : Copied + Damaged == 0 ? "Aucun fichier n'a pu être copié"
+        : Written == 0 ? "Aucun fichier n'a pu être copié"
         : Failed > 0 ? "Copie terminée, mais des fichiers manquent"
         : Damaged > 0 ? "Copie terminée, avec des fichiers abîmés"
+        : ToCheck > 0 ? "Copie terminée, avec des fichiers à vérifier"
         : "Copie terminée";
 
     private int Count(CopyResult result) => Outcomes.Count(o => o.Result == result);
@@ -67,6 +77,7 @@ public sealed record CopyReport(string Folder, IReadOnlyList<CopyOutcome> Outcom
 public sealed class RecoveryCopier(Func<int, CancellationToken, IAsyncEnumerable<DeletedFileChunk>> read, Func<long, bool> accepts)
 {
     private const string PartialSuffix = ".partiel";
+    private const string Redirected = "Refusé : un sous-dossier de la copie est un raccourci vers un autre endroit.";
     private const int DiskFull = unchecked((int)0x80070070);
     private const int HandleDiskFull = unchecked((int)0x80070027);
 
@@ -77,6 +88,10 @@ public sealed class RecoveryCopier(Func<int, CancellationToken, IAsyncEnumerable
     private readonly Dictionary<string, int> _numbers = new(StringComparer.OrdinalIgnoreCase);
 
     public CopyProgress Progress { get; private set; } = new("", 0, 0, 0, 0);
+
+    /// <summary>Crée un fichier neuf. Remplacé par les essais, pour simuler un disque plein.</summary>
+    internal Func<string, FileStream> Create { get; init; } =
+        path => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
 
     /// <summary>« Fichiers récupérés 2026-12-23 14h05 », toujours neuf : rien d'autre ne peut s'y trouver.</summary>
     public static string CreateFolder(string parent, string label, DateTime now)
@@ -91,6 +106,8 @@ public sealed class RecoveryCopier(Func<int, CancellationToken, IAsyncEnumerable
     {
         var outcomes = new List<CopyOutcome>(items.Count);
         var interruption = "";
+        var lost = false;
+        var realRoot = RecoveryDestination.RealPath(folder);
         var total = items.Sum(i => i.Size);
         long before = 0;
         Progress = new CopyProgress("", 0, items.Count, 0, total);
@@ -105,8 +122,10 @@ public sealed class RecoveryCopier(Func<int, CancellationToken, IAsyncEnumerable
             Progress = new CopyProgress(RecoveryNames.File(item.Name), outcomes.Count, items.Count, before, total);
             try
             {
-                var damaged = await CopyAsync(item, folder, before, cancellationToken).ConfigureAwait(false);
-                outcomes.Add(new CopyOutcome(item, damaged ? CopyResult.Damaged : CopyResult.Copied, damaged ? "Abîmé : des parties du support étaient illisibles." : ""));
+                var damaged = await CopyAsync(item, folder, realRoot, before, cancellationToken).ConfigureAwait(false);
+                outcomes.Add(damaged ? new CopyOutcome(item, CopyResult.Damaged, "Abîmé : des parties du support étaient illisibles.")
+                    : item.Partial ? new CopyOutcome(item, CopyResult.ToCheck, "À vérifier : une partie a pu être remplacée par un autre fichier.")
+                    : new CopyOutcome(item, CopyResult.Copied));
             }
             catch (Exception ex) when (cancellationToken.IsCancellationRequested && ex is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled })
             {
@@ -115,6 +134,7 @@ public sealed class RecoveryCopier(Func<int, CancellationToken, IAsyncEnumerable
             catch (Exception ex) when (ex is RpcException or IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 interruption = Interruption(ex, folder);
+                lost = ex is RpcException { StatusCode: StatusCode.NotFound };
                 outcomes.Add(interruption.Length > 0
                     ? new CopyOutcome(item, CopyResult.NotCopied)
                     : new CopyOutcome(item, CopyResult.Failed, Reason(ex)));
@@ -125,10 +145,10 @@ public sealed class RecoveryCopier(Func<int, CancellationToken, IAsyncEnumerable
         }
 
         var stopped = interruption.Length == 0 && cancellationToken.IsCancellationRequested && outcomes.Any(o => o.Result == CopyResult.NotCopied);
-        return new CopyReport(folder, outcomes, interruption, stopped);
+        return new CopyReport(folder, outcomes, interruption, stopped, lost);
     }
 
-    private async Task<bool> CopyAsync(RecoveryItem item, string root, long before, CancellationToken cancellationToken)
+    private async Task<bool> CopyAsync(RecoveryItem item, string root, string realRoot, long before, CancellationToken cancellationToken)
     {
         if (!accepts(item.Size))
         {
@@ -144,11 +164,17 @@ public sealed class RecoveryCopier(Func<int, CancellationToken, IAsyncEnumerable
         }
 
         var damaged = false;
-        var stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
+        var stream = Create(partial);
         try
         {
             await using (stream.ConfigureAwait(false))
             {
+                // Le fichier ouvert dit où il est vraiment : un dossier remplacé par un raccourci juste avant ne trompe pas.
+                if (realRoot.Length == 0 || !RecoveryNames.IsInside(realRoot, RecoveryDestination.RealPath(stream.SafeFileHandle)))
+                {
+                    throw new InvalidDataException(Redirected);
+                }
+
                 long written = 0;
                 await foreach (var chunk in read(item.Index, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
                 {
@@ -226,6 +252,12 @@ public sealed class RecoveryCopier(Func<int, CancellationToken, IAsyncEnumerable
             }
 
             path = known;
+
+            // À chaque fichier, pas seulement à la création : une copie dure, et le dossier reste ouvert aux autres programmes.
+            if (new DirectoryInfo(path).LinkTarget is not null)
+            {
+                throw new InvalidDataException(Redirected);
+            }
         }
 
         return path;

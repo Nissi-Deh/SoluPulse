@@ -105,7 +105,7 @@ public sealed partial class DeletedFileRow(DeletedFileRows owner, int position) 
     internal static bool IsCopyable(DeletedFileInfo file) => file.Chance != RecoveryChance.Perdu;
 
     internal static RecoveryItem ToItem(DeletedFileInfo file) =>
-        new(file.Index, file.Name, file.Folder, Bytes.Safe(file.Size), Modified(file.ModifiedAt));
+        new(file.Index, file.Name, file.Folder, Bytes.Safe(file.Size), Modified(file.ModifiedAt), Partial: file.Chance != RecoveryChance.Bonne);
 
     /// <summary>Une date écrite sur un support abîmé peut être impossible.</summary>
     private static DateTimeOffset? Modified(Google.Protobuf.WellKnownTypes.Timestamp? timestamp)

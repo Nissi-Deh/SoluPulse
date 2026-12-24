@@ -45,6 +45,9 @@ public sealed partial record RecoveryDestination(string Device, uint Serial, boo
             : null;
     }
 
+    /// <summary>Un partage qui ne donne pas son numéro de série : rien ne dit s'il est, ou non, sur le support examiné.</summary>
+    public bool IsUnknownShare => Remote && Serial == 0;
+
     /// <summary>Un partage de ce même PC (« \\localhost\photos ») cache son vrai volume : seul son numéro de série le trahit.</summary>
     internal bool IsSameVolume(RecoveryDestination source) =>
         Remote
@@ -70,15 +73,13 @@ public sealed partial record RecoveryDestination(string Device, uint Serial, boo
     /// <exception cref="IOException">Le dossier n'est pas accessible.</exception>
     public static RecoveryDestination Read(string folder)
     {
-        using var handle = NativeMethods.CreateFile(folder, 0x80, 7, 0, 3, 0x02000000, 0);
+        using var handle = OpenFolder(folder);
         if (handle.IsInvalid)
         {
             throw new IOException("Ce dossier n'est pas accessible.", new Win32Exception(Marshal.GetLastPInvokeError()));
         }
 
-        var path = new char[32768];
-        var length = NativeMethods.GetFinalPathNameByHandle(handle, path, (uint)path.Length, 2);
-        var (device, remote) = Split(length > 0 && length < path.Length ? new string(path, 0, (int)length) : "");
+        var (device, remote) = Split(RealPath(handle));
         var fileSystem = new char[64];
         if (!NativeMethods.GetVolumeInformationByHandle(handle, null, 0, out var serial, out _, out _, fileSystem, (uint)fileSystem.Length))
         {
@@ -92,6 +93,22 @@ public sealed partial record RecoveryDestination(string Device, uint Serial, boo
 
         return new RecoveryDestination(device, serial, remote, new string(fileSystem).TrimEnd('\0'), (long)Math.Min(free, long.MaxValue));
     }
+
+    /// <summary>Chemin que Windows donne à un dossier une fois les raccourcis suivis ; vide s'il est inconnu.</summary>
+    internal static string RealPath(string folder)
+    {
+        using var handle = OpenFolder(folder);
+        return handle.IsInvalid ? "" : RealPath(handle);
+    }
+
+    internal static string RealPath(SafeFileHandle handle)
+    {
+        var path = new char[32768];
+        var length = NativeMethods.GetFinalPathNameByHandle(handle, path, (uint)path.Length, 2);
+        return length > 0 && length < path.Length ? new string(path, 0, (int)length) : "";
+    }
+
+    private static SafeFileHandle OpenFolder(string folder) => NativeMethods.CreateFile(folder, 0x80, 7, 0, 3, 0x02000000, 0);
 
     /// <summary>Le support examiné. Il peut être illisible pour Windows (formaté, abîmé) : son volume est connu quand même.</summary>
     /// <param name="letter">« E: »</param>

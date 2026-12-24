@@ -126,15 +126,142 @@ public sealed class RecoveryCopierTests : IDisposable
     [Fact]
     public async Task ARemovedDriveInterruptsTheCopy()
     {
-        _contents[1] = () => Broken(StatusCode.FailedPrecondition, "Le support a été débranché.");
+        _contents[1] = () => Broken(StatusCode.FailedPrecondition, "Le support a été débranché pendant la lecture.");
 
         var report = await Copier().RunAsync([Item(0, "a"), Item(1, "b"), Item(2, "c")], _root, CancellationToken.None);
 
         Assert.Equal(["a"], Files());
         Assert.Equal("Copie interrompue", report.Title);
-        Assert.Equal("Le support a été débranché.", report.Interruption);
+        Assert.Equal("Le support a été débranché pendant la lecture.", report.Interruption);
         Assert.Equal((1, 2), (report.Copied, report.NotCopied));
-        Assert.Contains("restent cochés", RecoveryViewModel.Describe(report), StringComparison.Ordinal);
+        var text = RecoveryViewModel.Describe(report, resultsKept: true);
+        Assert.StartsWith("Le support a été débranché", text, StringComparison.Ordinal);
+        Assert.Contains("cliquez sur « Réessayer »", text, StringComparison.Ordinal);
+        Assert.Contains("relancez la recherche", RecoveryViewModel.Describe(report, resultsKept: false), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AForgottenSearchCannotBeRetried()
+    {
+        _contents[0] = () => Broken(StatusCode.NotFound, "Cette recherche n'est plus disponible. Relancez-la.");
+
+        var report = await Copier().RunAsync([Item(0, "a"), Item(1, "b")], _root, CancellationToken.None);
+
+        Assert.True(report.ResultsLost);
+        Assert.DoesNotContain("Réessayer", RecoveryViewModel.Describe(report, resultsKept: true), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APartialFileIsNeverCountedAsGood()
+    {
+        _contents[2] = () => [Chunk(10, damaged: true)];
+
+        var report = await Copier().RunAsync([Item(0, "bonne"), Item(1, "partielle") with { Partial = true }], _root, CancellationToken.None);
+        Assert.Equal((1, 1, 0), (report.Copied, report.ToCheck, report.Damaged));
+        Assert.Equal("Copie terminée, avec des fichiers à vérifier", report.Title);
+        Assert.False(report.IsComplete);
+        Assert.Contains("remplacée", report.Outcomes[1].Reason, StringComparison.Ordinal);
+        Assert.Contains("À vérifier", RecoveryViewModel.Describe(report, resultsKept: true), StringComparison.Ordinal);
+
+        // Des parties illisibles : c'est pire, et c'est ce qui est dit.
+        report = await Copier().RunAsync([Item(2, "abîmé") with { Partial = true }], _root, CancellationToken.None);
+        Assert.Equal((0, 1), (report.ToCheck, report.Damaged));
+    }
+
+    [Theory]
+    [InlineData(0x80070070, false)]
+    [InlineData(0x80070027, false)]
+    [InlineData(0x80070070, true)]
+    public async Task AFullDiskInterruptsTheCopyAndLeavesNoPartialFile(uint code, bool whenClosing)
+    {
+        var copier = new RecoveryCopier(Read, _ => true)
+        {
+            Create = path => path.EndsWith("b.partiel", StringComparison.Ordinal)
+                ? new FullDisk(path, unchecked((int)code), whenClosing)
+                : new FileStream(path, FileMode.CreateNew, FileAccess.Write),
+        };
+
+        var report = await copier.RunAsync([Item(0, "a"), Item(1, "b"), Item(2, "c")], _root, CancellationToken.None);
+
+        Assert.Equal(["a"], Files());
+        Assert.Equal("Le disque de destination est plein.", report.Interruption);
+        Assert.Equal("Copie interrompue", report.Title);
+        Assert.Equal((1, 0, 2), (report.Copied, report.Failed, report.NotCopied));
+    }
+
+    /// <summary>Un autre programme remplace un sous-dossier de la copie par une jonction pendant qu'elle tourne.</summary>
+    [Fact]
+    public async Task ASubfolderReplacedByAJunctionIsRefused()
+    {
+        var outside = Directory.CreateTempSubdirectory("solupulse-ailleurs-");
+        try
+        {
+            _contents[1] = () => Swap();
+            IEnumerable<DeletedFileChunk> Swap()
+            {
+                Directory.Delete(Path.Combine(_root, "photos"), recursive: true);
+                Junction(Path.Combine(_root, "photos"), outside.FullName);
+                yield return Chunk(10);
+            }
+
+            var report = await Copier().RunAsync([Item(0, "a", "photos"), Item(1, "b"), Item(2, "c", "photos"), Item(3, "d", @"photos\2024")], _root, CancellationToken.None);
+
+            Assert.Empty(outside.EnumerateFileSystemInfos());
+            Assert.Equal([CopyResult.Copied, CopyResult.Copied, CopyResult.Failed, CopyResult.Failed], report.Outcomes.Select(o => o.Result));
+            Assert.All(report.Outcomes.Skip(2), o => Assert.Contains("raccourci", o.Reason, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(Path.Combine(_root, "photos"));
+            outside.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Même quand le raccourci arrive après la vérification du dossier : c'est le fichier ouvert qui dit où il est.</summary>
+    [Fact]
+    public async Task AFileOpenedElsewhereIsRemoved()
+    {
+        var outside = Directory.CreateTempSubdirectory("solupulse-ailleurs-");
+        try
+        {
+            var copier = new RecoveryCopier(Read, _ => true)
+            {
+                Create = path =>
+                {
+                    var folder = Path.GetDirectoryName(path)!;
+                    Directory.Delete(folder);
+                    Junction(folder, outside.FullName);
+                    return new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+                },
+            };
+
+            var report = await copier.RunAsync([Item(0, "a", "photos")], _root, CancellationToken.None);
+
+            Assert.Equal(CopyResult.Failed, report.Outcomes[0].Result);
+            Assert.Empty(outside.EnumerateFileSystemInfos());
+        }
+        finally
+        {
+            Directory.Delete(Path.Combine(_root, "photos"));
+            outside.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Une jonction se crée sans droits d'administrateur, contrairement à un lien symbolique.</summary>
+    private static void Junction(string link, string target)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true })!;
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    /// <summary>Disque plein pendant l'écriture, ou seulement quand Windows vide son tampon à la fermeture.</summary>
+    private sealed class FullDisk(string path, int code, bool whenClosing) : FileStream(path, FileMode.CreateNew, FileAccess.Write)
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            whenClosing ? base.WriteAsync(buffer, cancellationToken) : throw new IOException("Espace insuffisant.", code);
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => throw new IOException("Espace insuffisant.", code);
     }
 
     [Fact]

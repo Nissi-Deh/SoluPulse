@@ -65,7 +65,7 @@ public sealed partial class RecoveryView : UserControl
     /// <summary>Changer d'étape cache le bouton qui avait le focus : au clavier, on reprend sur la commande utile de l'étape suivante.</summary>
     private void OnRecoveryChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(RecoveryViewModel.Stage) || !IsKeyboardFocusWithin)
+        if (e.PropertyName is not (nameof(RecoveryViewModel.Stage) or nameof(RecoveryViewModel.HasShareQuestion)) || !IsKeyboardFocusWithin)
         {
             return;
         }
@@ -74,8 +74,10 @@ public sealed partial class RecoveryView : UserControl
         {
             RecoveryStage.Choose => "SourceList",
             RecoveryStage.Searching => "StopScan",
+            RecoveryStage.Pick when Recovery.HasShareQuestion => "OtherFolder",
             RecoveryStage.Pick => "SearchBox",
             RecoveryStage.Copying => "StopCopy",
+            _ when Recovery is { CanRetry: true } => "RetryCopy",
             _ => "OpenCopies",
         };
         Dispatcher.UIThread.Post(() => this.FindControl<Control>(target)?.Focus(), DispatcherPriority.Loaded);

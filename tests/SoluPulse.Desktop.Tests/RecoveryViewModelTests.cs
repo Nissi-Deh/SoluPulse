@@ -409,6 +409,123 @@ public sealed class RecoveryViewModelTests
     }
 
     [Fact]
+    public async Task AShareThatCannotBeLocatedMustBeConfirmed()
+    {
+        var folder = Directory.CreateTempSubdirectory("solupulse-partage-");
+        try
+        {
+            var page = new RecoveryViewModel(_service, () => { }) { ReadDestination = _ => new RecoveryDestination(@"\Device\Mup", 0, true, "NTFS", long.MaxValue) };
+            _service.Volumes[1].Letter = Path.GetPathRoot(folder.FullName)![..2];
+            await page.RefreshAsync();
+            await page.QuickScanCommand.ExecuteAsync(null);
+            page.Toggle(page.Rows![0]);
+            page.PickFolder = () => Task.FromResult<string?>(folder.FullName);
+            await page.CopyCommand.ExecuteAsync(null);
+
+            Assert.True(page.HasShareQuestion);
+            Assert.Equal(RecoveryStage.Pick, page.Stage);
+            Assert.Empty(folder.EnumerateFileSystemInfos());
+
+            await page.AcceptShareCommand.ExecuteAsync(null);
+            Assert.False(page.HasShareQuestion);
+            Assert.Equal("Copie terminée", page.DoneTitle);
+            Assert.Single(folder.EnumerateFiles("*", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AnUnpluggedDriveCanBeRetried()
+    {
+        var folder = Directory.CreateTempSubdirectory("solupulse-debranche-");
+        try
+        {
+            var page = await ResultsAsync();
+            page.Toggle(page.Rows![0]);
+            page.Toggle(page.Rows[2]);
+            page.PickFolder = () => Task.FromResult<string?>(folder.FullName);
+            _service.UnpluggedAt = 2;
+            await page.CopyCommand.ExecuteAsync(null);
+
+            Assert.Equal("Copie interrompue", page.DoneTitle);
+            Assert.StartsWith("Le support a été débranché", page.DoneText, StringComparison.Ordinal);
+            Assert.True(page.CanRetry);
+
+            _service.UnpluggedAt = null; // Rebranché.
+            await page.RetryCopyCommand.ExecuteAsync(null);
+            Assert.Equal("Copie terminée", page.DoneTitle);
+            Assert.False(page.CanRetry);
+            Assert.False(page.HasTicks);
+            Assert.Equal(["fichier 0", "fichier 2"], folder.EnumerateFiles("*", SearchOption.AllDirectories).Select(f => f.Name).Order(StringComparer.Ordinal));
+
+            _service.UnpluggedAt = 3;
+            page.PickMoreCommand.Execute(null);
+            page.Toggle(page.Rows[3]);
+            await page.CopyCommand.ExecuteAsync(null);
+            Assert.True(page.CanRetry);
+            page.Leave();
+            Assert.False(page.CanRetry);
+            Assert.Contains("relancez la recherche", page.DoneText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task APartialFileStaysInDoubtUntilTheReport()
+    {
+        var folder = Directory.CreateTempSubdirectory("solupulse-partielle-");
+        try
+        {
+            _service.Partial = true;
+            var page = await ResultsAsync();
+            page.Toggle(page.Rows![0]);
+            page.PickFolder = () => Task.FromResult<string?>(folder.FullName);
+            await page.CopyCommand.ExecuteAsync(null);
+
+            Assert.Equal("Copie terminée, avec des fichiers à vérifier", page.DoneTitle);
+            Assert.Equal(Palette.AttentionBrush, page.DoneBrush);
+            Assert.Equal(["Copiés 0", "À vérifier 1", "Abîmés 0", "Échoués 0"], page.Counts.Select(c => $"{c.Label} {c.Count}"));
+            Assert.Equal("fichier 0", Assert.Single(page.Problems).Name);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FilesStillPresentAreAnnounced(bool possible)
+    {
+        _service.MayIncludeExisting = possible;
+        var page = await ResultsAsync();
+        Assert.Equal(possible, page.ExistingText.Contains("encore présents", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TheWindowsDiskIsNeverSaidToBeUntouched()
+    {
+        var page = Page();
+        await page.RefreshAsync();
+        Assert.Contains("n'y écrit rien", page.ScanFacts, StringComparison.Ordinal);
+
+        page.SelectedSource = page.Sources.Single(s => s.IsWindows);
+        Assert.Contains("Windows continue d'écrire", page.ScanFacts, StringComparison.Ordinal);
+        _service.State = RecoveryScanState.EnCours;
+        var scan = page.QuickScanCommand.ExecuteAsync(null);
+        page.Leave();
+        await scan;
+        Assert.Contains("Windows continue d'écrire", page.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CancellingTheFolderWindowChangesNothing()
     {
         var page = await ResultsAsync();
@@ -433,6 +550,13 @@ public sealed class RecoveryViewModelTests
         public int Total { get; set; } = 1200;
 
         public bool Lost { get; set; }
+
+        public bool Partial { get; set; }
+
+        public bool MayIncludeExisting { get; set; }
+
+        /// <summary>Fichier à la lecture duquel le support est débranché.</summary>
+        public int? UnpluggedAt { get; set; }
 
         public StatusCode? Failure { get; set; }
 
@@ -466,7 +590,7 @@ public sealed class RecoveryViewModelTests
             Reply(new RecoveryVolumeList { Volumes = { Volumes } }, Failure);
 
         public override AsyncUnaryCall<RecoveryScanInfo> StartRecoveryScanAsync(RecoveryScanRequest request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default) =>
-            Reply(new RecoveryScanInfo { Id = $"s{++_scans}", Letter = request.Letter, State = State, Percent = 100, Found = Total, Message = ScanMessage });
+            Reply(new RecoveryScanInfo { Id = $"s{++_scans}", Letter = request.Letter, State = State, Percent = 100, Found = Total, Message = ScanMessage, MayIncludeExisting = MayIncludeExisting });
 
         public override AsyncUnaryCall<RecoveryScanInfo> GetRecoveryScanAsync(RecoveryScanId request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
         {
@@ -480,7 +604,7 @@ public sealed class RecoveryViewModelTests
         }
 
         public override AsyncServerStreamingCall<DeletedFileChunk> ReadDeletedFile(DeletedFileRequest request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default) =>
-            new(new Content(this, request.Index == LostIndex), Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => [], () => { });
+            new(new Content(this, request.Index == LostIndex, request.Index == UnpluggedAt), Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => [], () => { });
 
         public override AsyncUnaryCall<Empty> CloseRecoveryScanAsync(RecoveryScanId request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
         {
@@ -502,12 +626,12 @@ public sealed class RecoveryViewModelTests
                 Name = $"fichier {i}",
                 Size = 1000,
                 Category = Category(i),
-                Chance = Lost ? RecoveryChance.Perdu : RecoveryChance.Bonne,
+                Chance = Lost ? RecoveryChance.Perdu : Partial ? RecoveryChance.Partielle : RecoveryChance.Bonne,
             }));
             return Reply(list, ListFailure);
         }
 
-        private sealed class Content(FakeService service, bool lost) : IAsyncStreamReader<DeletedFileChunk>
+        private sealed class Content(FakeService service, bool lost, bool unplugged) : IAsyncStreamReader<DeletedFileChunk>
         {
             private bool _sent;
 
@@ -516,6 +640,11 @@ public sealed class RecoveryViewModelTests
             public async Task<bool> MoveNext(CancellationToken cancellationToken)
             {
                 service.Reading.TrySetResult();
+                if (unplugged)
+                {
+                    throw new RpcException(new Status(StatusCode.FailedPrecondition, "Le support a été débranché pendant la lecture."));
+                }
+
                 if (lost)
                 {
                     throw new RpcException(new Status(StatusCode.DataLoss, "Le contenu de ce fichier n'est plus récupérable."));

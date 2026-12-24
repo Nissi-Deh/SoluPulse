@@ -129,7 +129,13 @@
                   </StackPanel>
                 </DockPanel>
               </Grid>
-              <v:TestFacts Text="La recherche ne fait que lire. Rien n'est modifié sur le support." />
+              <StackPanel Spacing="8">
+                <v:TestFacts Text="{Binding ScanFacts}" />
+                <Grid ColumnDefinitions="Auto,*">
+                  <v:IconView Classes="muted" Data="{x:Static s:Icons.Lock}" Width="16" Height="16" Margin="0,1,8,0" VerticalAlignment="Top" />
+                  <TextBlock Grid.Column="1" Classes="muted" FontSize="13" TextWrapping="Wrap" Text="Les fichiers supprimés par les autres comptes de ce PC peuvent aussi apparaître." />
+                </Grid>
+              </StackPanel>
             </StackPanel>
           </Border>
 
@@ -145,6 +151,7 @@
               </StackPanel>
               <TextBlock Text="{Binding ScanText}" TextWrapping="Wrap" FontWeight="SemiBold" />
               <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Deep}" Text="Cette recherche est longue. Laissez le PC allumé et le support branché." />
+              <TextBlock TextWrapping="Wrap" IsVisible="{Binding IsWindowsDisk}" Text="Windows continue d'écrire sur ce disque : servez-vous le moins possible du PC pendant la recherche." />
               <TextBlock Classes="muted" TextWrapping="Wrap" Text="Restez sur cette page : en ouvrir une autre arrête la recherche. Vous pouvez fermer la fenêtre, la recherche continue. Une fois finie, ses résultats sont gardés tant que vous restez sur cette page et que vous ne quittez pas SoluPulse." />
             </StackPanel>
           </Border>
@@ -191,13 +198,14 @@
                 <SelectableTextBlock TextWrapping="Wrap"><Run Text="{Binding DoneFolder}" /></SelectableTextBlock>
               </StackPanel>
               <WrapPanel>
-                <Button Name="OpenCopies" Classes="primary" Content="Ouvrir le dossier" Margin="0,0,10,8" Command="{Binding OpenFolderCommand}" IsVisible="{Binding CanOpenFolder}" />
+                <Button Name="RetryCopy" Classes="primary" Content="Réessayer" Margin="0,0,10,8" Command="{Binding RetryCopyCommand}" IsVisible="{Binding CanRetry}" />
+                <Button Name="OpenCopies" Classes.primary="{Binding !CanRetry}" Content="Ouvrir le dossier" Margin="0,0,10,8" Command="{Binding OpenFolderCommand}" IsVisible="{Binding CanOpenFolder}" />
                 <Button Content="Revenir aux résultats" Margin="0,0,10,8" Command="{Binding PickMoreCommand}" IsVisible="{Binding CanPickMore}" />
                 <Button Content="Changer de support" Margin="0,0,0,8" Command="{Binding ChangeSourceCommand}" />
               </WrapPanel>
               <StackPanel Spacing="4" IsVisible="{Binding Problems.Count}">
                 <Border Classes="rule" Margin="0,0,0,8" />
-                <TextBlock Classes="label" Text="FICHIERS ABÎMÉS OU ÉCHOUÉS" />
+                <TextBlock Classes="label" Text="FICHIERS À VÉRIFIER, ABÎMÉS OU ÉCHOUÉS" />
                 <ItemsControl ItemsSource="{Binding Problems}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:CopyProblem">
@@ -225,7 +233,15 @@
       <ContentControl Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource Trail}" Focusable="False" Margin="0,8,0,10" />
       <StackPanel Grid.Row="2" Spacing="8">
         <c:Notice Text="{Binding Error}" />
+        <StackPanel Spacing="8" IsVisible="{Binding HasShareQuestion}">
+          <c:Notice Text="{Binding ShareText}" State="{x:Static s:Palette.AttentionBrush}" />
+          <WrapPanel>
+            <Button Name="OtherFolder" Classes="primary" Content="Choisir un autre dossier" Margin="0,0,10,4" Command="{Binding CopyCommand}" />
+            <Button Content="Copier ici quand même" Margin="0,0,0,4" Command="{Binding AcceptShareCommand}" />
+          </WrapPanel>
+        </StackPanel>
         <c:Notice Text="{Binding Message}" State="{x:Static s:Palette.InformationBrush}" />
+        <c:Notice Text="{Binding ExistingText}" State="{x:Static s:Palette.InformationBrush}" />
       </StackPanel>
 
       <WrapPanel Grid.Row="3" IsVisible="{Binding CanFilter}" Margin="0,4,0,8">
@@ -240,14 +256,21 @@
 
       <Border Grid.Row="4" Classes="card" Padding="0" ClipToBounds="True">
         <Panel>
-          <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasRows}">
+          <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasRows}">
             <Grid ColumnDefinitions="*,Auto,Auto" Margin="16,10,14,10">
               <TextBlock FontWeight="SemiBold" Text="{Binding RowsText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
               <Button Grid.Column="1" Classes.busy="{Binding TickAllCommand.IsRunning}" Content="Tout cocher" Command="{Binding TickAllCommand}" Margin="0,0,8,0"
                       AutomationProperties.HelpText="Coche tous les fichiers que le filtre affiche" ToolTip.Tip="Coche tous les fichiers que le filtre affiche" />
               <Button Grid.Column="2" Content="Tout décocher" Command="{Binding UntickAllCommand}" />
             </Grid>
-            <Border Grid.Row="1" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" ClipToBounds="True">
+            <!-- Ce que veulent dire les étiquettes : une estimation, jamais une promesse. -->
+            <WrapPanel Grid.Row="1" Margin="16,0,14,8">
+              <WrapPanel.Styles><Style Selector="TextBlock"><Setter Property="FontSize" Value="12" /><Setter Property="Margin" Value="0,0,18,2" /><Setter Property="TextWrapping" Value="Wrap" /></Style></WrapPanel.Styles>
+              <TextBlock Classes="muted" Text="Bonne : l'emplacement semble intact, ouvrez le fichier pour vérifier." />
+              <TextBlock Classes="muted" Text="Partielle : une partie a pu être remplacée." />
+              <TextBlock Classes="muted" Text="Perdu : le contenu a été remplacé ou effacé." />
+            </WrapPanel>
+            <Border Grid.Row="2" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" ClipToBounds="True">
               <ListBox Name="FileList" Classes="files" ItemsSource="{Binding Rows}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                        AutomationProperties.Name="Fichiers trouvés" AutomationProperties.HelpText="Espace pour cocher ou décocher">
                 <ListBox.Styles>

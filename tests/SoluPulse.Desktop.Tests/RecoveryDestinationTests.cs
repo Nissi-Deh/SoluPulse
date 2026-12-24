@@ -32,6 +32,14 @@ public sealed class RecoveryDestinationTests
     public void AVolumeThatWasTheSourceWhenTheSearchStartedIsRefusedToo() =>
         Assert.NotNull(Volume(@"\Device\HarddiskVolume5").Refusal([Volume(@"\Device\HarddiskVolume9"), Source], 10));
 
+    /// <summary>Un partage sans numéro de série peut être le support lui-même : l'utilisateur doit confirmer.</summary>
+    [Theory]
+    [InlineData(true, 0u, true)]
+    [InlineData(true, 0xBEEFu, false)]
+    [InlineData(false, 0u, false)]
+    public void AShareWithoutSerialNumberIsUnknown(bool remote, uint serial, bool unknown) =>
+        Assert.Equal(unknown, Volume(@"\Device\Mup", serial, remote).IsUnknownShare);
+
     [Fact]
     public void WhenInDoubtTheAnswerIsNo()
     {
