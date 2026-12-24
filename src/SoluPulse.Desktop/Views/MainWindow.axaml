@@ -56,7 +56,7 @@
           <c:PulseTrace IsVisible="{Binding Connected}" Stroke="{DynamicResource Highlight}" Period="54" StrokeThickness="1.6" Margin="0,1,10,1" />
           <c:PulseTrace IsVisible="{Binding Disconnected}" Stroke="#FFA79E" Flat="True" StrokeThickness="1.6" Margin="0,1,10,1" />
           <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource SidebarText}" Text="Surveillance active" IsVisible="{Binding Connected}" />
-          <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" Foreground="#FFC9C3" Text="Service non joignable" IsVisible="{Binding Disconnected}" />
+          <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" Foreground="#FFC9C3" Text="{Binding Failure.Label}" IsVisible="{Binding Disconnected}" />
         </Grid>
       </StackPanel>
 
@@ -96,7 +96,7 @@
           <Grid ColumnDefinitions="Auto,*">
             <v:IconView Data="{x:Static s:Icons.Alert}" Width="20" Height="20" Foreground="{DynamicResource BannerText}" />
             <TextBlock Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource BannerText}" TextWrapping="Wrap"
-                       Text="Le service SoluPulse ne répond pas. La surveillance reprendra dès qu'il sera démarré ; aucune donnée n'est perdue." />
+                       Text="{Binding Failure.Message}" />
           </Grid>
         </Border>
         <c:PageHost Container.Name="page" Container.Sizing="Width" Content="{Binding CurrentPage}" Margin="28,0,4,0" MaxWidth="1240"

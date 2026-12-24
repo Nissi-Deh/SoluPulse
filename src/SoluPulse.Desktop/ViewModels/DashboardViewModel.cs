@@ -50,6 +50,9 @@ public sealed partial class DashboardViewModel(AgentClient client, MainViewModel
     [ObservableProperty]
     private string _verdict = "Connexion au service SoluPulse…";
 
+    /// <summary>Le service refuse cette fenêtre : ne pas laisser croire que la connexion est encore en cours.</summary>
+    public void ShowRefused() => Verdict = "Score indisponible dans cette fenêtre";
+
     /// <summary>D'où vient le score : ce qui le fait baisser, et si c'est urgent.</summary>
     [ObservableProperty]
     private string _scoreReason = "";

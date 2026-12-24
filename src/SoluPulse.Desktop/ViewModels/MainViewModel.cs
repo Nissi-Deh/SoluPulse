@@ -121,6 +121,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         client.EventReceived += (_, e) => Dispatcher.UIThread.Post(() => OnAgentEvent(e));
         client.ConnectionChanged += (_, connected) => Dispatcher.UIThread.Post(() => OnConnectionChanged(connected));
+        client.ConnectionFailed += (_, failure) => Dispatcher.UIThread.Post(() => OnConnectionFailed(failure));
         notifications.Activated += (_, activation) => Dispatcher.UIThread.Post(() => _ = OpenAlertAsync(activation.AlertId, activation.Action == NotificationService.FixAction));
     }
 
@@ -178,6 +179,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _disconnected = true;
+
+    /// <summary>Cause de la coupure, affichée dans le bandeau et en bas du menu.</summary>
+    [ObservableProperty]
+    private ConnectionFailure _failure = ConnectionFailure.NotResponding;
 
     public PageViewModel CurrentPage => SelectedNavigation.Page;
 
@@ -298,6 +303,15 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _ = LoadSettingsAsync();
             _ = CurrentPage.RefreshAsync();
+        }
+    }
+
+    private void OnConnectionFailed(ConnectionFailure failure)
+    {
+        Failure = failure;
+        if (failure.Refused)
+        {
+            Dashboard.ShowRefused();
         }
     }
 

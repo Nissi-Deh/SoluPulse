@@ -92,6 +92,20 @@ public sealed class LocTests
     }
 
     [Fact]
+    public void EveryConnectionFailureIsTranslated()
+    {
+        Loc.Load(Embedded());
+
+        foreach (var failure in new[] { ConnectionFailure.NotResponding, ConnectionFailure.AccessRefused, ConnectionFailure.From(new SoluPulse.Contracts.UntrustedServerException()) })
+        {
+            Assert.True(Loc.TryTranslate(failure.Message, out _), failure.Message);
+            Assert.True(Loc.TryTranslate(failure.Label, out _), failure.Label);
+        }
+
+        Assert.True(Loc.TryTranslate("Score indisponible dans cette fenêtre", out _));
+    }
+
+    [Fact]
     public void FrenchStaysTheDefault()
     {
         Assert.Equal("fr", typeof(Loc).GetProperty("Language", BindingFlags.Public | BindingFlags.Static)!.GetValue(null));

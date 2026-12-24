@@ -27,6 +27,9 @@ public sealed class AgentClient : IDisposable
 
     public event EventHandler<bool>? ConnectionChanged;
 
+    /// <summary>Chaque tentative de connexion manquée, avec sa cause : un service arrêté et un accès refusé ne se règlent pas pareil.</summary>
+    public event EventHandler<ConnectionFailure>? ConnectionFailed;
+
     public static Empty Empty { get; } = new();
 
     /// <summary>
@@ -57,6 +60,7 @@ public sealed class AgentClient : IDisposable
                 catch (Exception ex) when (ex is RpcException or IOException or TimeoutException or HttpRequestException)
                 {
                     SetConnected(false);
+                    ConnectionFailed?.Invoke(this, ConnectionFailure.From(ex));
                 }
 
                 await Task.Delay(delay, _stop.Token).ConfigureAwait(false);
@@ -96,7 +100,7 @@ public sealed class AgentClient : IDisposable
     };
 
     /// <summary>gRPC enveloppe l'erreur de connexion : elle se trouve plus bas dans la chaîne.</summary>
-    private static UntrustedServerException? UntrustedServer(Exception? ex)
+    internal static UntrustedServerException? UntrustedServer(Exception? ex)
     {
         for (; ex is not null; ex = (ex as RpcException)?.Status.DebugException ?? ex.InnerException)
         {
