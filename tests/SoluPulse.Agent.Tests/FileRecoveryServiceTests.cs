@@ -38,8 +38,8 @@ public sealed class FileRecoveryServiceTests : IDisposable
 
     public void Dispose() => _service.Dispose();
 
-    private FileRecoveryService Create(int fileLimit = FileRecoveryService.MaxFiles, long memoryLimit = 192L * 1024 * 1024) =>
-        new(_audit, _platform, new RecoveryScanners([_quick], _content), _activity, _time, _logger) { FileLimit = fileLimit, MemoryLimit = memoryLimit };
+    private FileRecoveryService Create(int fileLimit = FileRecoveryService.MaxFiles, long memoryLimit = 192L * 1024 * 1024, TimeSpan? pause = null) =>
+        new(_audit, _platform, new RecoveryScanners([_quick], _content), _activity, _time, _logger) { FileLimit = fileLimit, MemoryLimit = memoryLimit, BatchPause = pause ?? TimeSpan.FromMilliseconds(50) };
 
     private static DeletedFile Resident(string name, string folder = "Photos", Chance chance = Chance.Bonne, int size = 3) =>
         new(folder, name, size, null, chance, [], new byte[size]);
@@ -86,10 +86,18 @@ public sealed class FileRecoveryServiceTests : IDisposable
         return (content.ToArray(), damaged);
     }
 
-    /// <summary>Une réparation peut commencer : la recherche a rendu sa place.</summary>
+    private async Task SweepAsync(int minutes)
+    {
+        for (var i = 0; i < minutes; i++)
+        {
+            await _service.SweepAsync();
+        }
+    }
+
+    /// <summary>Une réparation peut commencer : la recherche et la copie ont rendu leur place, tout de suite ou après la courte pause.</summary>
     private void AssertDiskIsFree()
     {
-        Assert.True(_activity.TryBeginRepair());
+        Assert.True(SpinWait.SpinUntil(_activity.TryBeginRepair, TimeSpan.FromSeconds(5)));
         _activity.EndRepair();
         Assert.All(_platform.Opened, s => Assert.True(s.Disposed));
     }
@@ -172,14 +180,6 @@ public sealed class FileRecoveryServiceTests : IDisposable
     }
 
     /// <summary>L'empreinte est comparée après l'ouverture : avant, un échange de support entre les deux passerait inaperçu.</summary>
-    private async Task SweepAsync(int minutes)
-    {
-        for (var i = 0; i < minutes; i++)
-        {
-            await _service.SweepAsync();
-        }
-    }
-
     [Fact]
     public async Task ASupportSwappedDuringTheOpeningIsRefused()
     {
@@ -292,14 +292,153 @@ public sealed class FileRecoveryServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ALongSearchIsNotForgottenWhileItRuns()
+    public async Task ALongSearchIsNotForgottenWhileTheApplicationFollowsIt()
     {
         _quick.Gate.Reset();
         await StartAsync();
-        await SweepAsync(FileRecoveryService.ExpiryMinutes * 3);
+        for (var i = 0; i < 3; i++)
+        {
+            await SweepAsync(FileRecoveryService.ExpiryMinutes);
+            Assert.Equal(RecoveryScanState.EnCours, _service.Get("", Callers.Admin).State);
+        }
 
         _quick.Gate.Set();
         Assert.Equal(RecoveryScanState.Terminee, (await FinishedAsync()).State);
+    }
+
+    [Fact]
+    public async Task ASearchThatNobodyFollowsAnymoreIsStopped()
+    {
+        _quick.Gate.Reset();
+        var info = await StartAsync();
+
+        await SweepAsync(FileRecoveryService.ExpiryMinutes + 1);
+
+        Assert.Throws<RecoveryNotFoundException>(() => _service.Get(info.Id, Callers.Admin));
+        AssertDiskIsFree();
+    }
+
+    [Fact]
+    public async Task TheSupportStaysReservedBetweenTwoFiles()
+    {
+        using var service = Create(pause: TimeSpan.FromMinutes(5));
+        _quick.Results = [Resident("a.jpg"), Resident("b.jpg")];
+        await service.StartAsync(Request(), Callers.Admin, default);
+        var info = await FinishedAsync(service);
+
+        await service.ReadAsync(new DeletedFileRequest { Id = info.Id }, Callers.Admin, _ => Task.CompletedTask, default);
+
+        Assert.False(_activity.TryBeginRepair());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(Request(), Callers.OtherAdmin, default));
+        await service.ReadAsync(new DeletedFileRequest { Id = info.Id, Index = 1 }, Callers.Admin, _ => Task.CompletedTask, default);
+        Assert.Equal(["Lancé", "Commencé"], _entries.Select(e => e.Result));
+
+        // Fermer la page rend le support tout de suite, sans attendre la fin de la pause.
+        await service.CloseAsync(info.Id, Callers.Admin);
+        Assert.True(_activity.TryBeginRepair());
+        Assert.StartsWith("2 fichier(s)", _entries[^1].Details, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheSupportIsFreeShortlyAfterTheLastFile()
+    {
+        var info = await ScannedAsync(Resident("a.jpg"));
+        await ReadAsync(info.Id, 0);
+
+        AssertDiskIsFree();
+        Assert.Equal(1, _service.Get(info.Id, Callers.Admin).Found);
+    }
+
+    [Fact]
+    public async Task TwoFilesAtTheSamePlaceAreNeverBothGood()
+    {
+        _platform.Data = SampleData(100_000);
+        DeletedFile At(string name, params Extent[] extents) => new("", name, extents.Sum(e => e.Length), null, Chance.Bonne, extents);
+        var info = await ScannedAsync(
+            At("seul.jpg", new Extent(0, 1000)),
+            At("grand.mp4", new Extent(5000, 20_000)),
+            At("dedans.jpg", new Extent(6000, 100)),
+            At("bout.jpg", new Extent(40_000, 10), new Extent(24_999, 10)),
+            At("voisin.jpg", new Extent(25_009, 100)));
+
+        var files = _service.Files(new DeletedFilesRequest { Id = info.Id }, Callers.Admin).Files;
+
+        Assert.Equal(["seul.jpg", "voisin.jpg"], files.Where(f => f.Chance == Contracts.RecoveryChance.Bonne).Select(f => f.Name));
+        Assert.Equal(3, files.Count(f => f.Chance == Contracts.RecoveryChance.Partielle));
+    }
+
+    [Fact]
+    public async Task AFileWithoutAnyWrittenContentIsLostWhateverTheScannerSays()
+    {
+        var info = await ScannedAsync(new DeletedFile("", "vide.bin", 5000, null, Chance.Bonne, [new Extent(-1, 5000)]));
+
+        Assert.Equal(0, _service.Files(new DeletedFilesRequest { Id = info.Id }, Callers.Admin).Total);
+        await Assert.ThrowsAsync<RecoveryContentException>(() => ReadAsync(info.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASearchThatCannotTellExistingFilesSaysSo(bool mayExist)
+    {
+        var info = await ScannedAsync(Resident("a.jpg"), Resident("b.jpg") with { MayExist = mayExist });
+
+        Assert.Equal(mayExist, info.MayIncludeExisting);
+    }
+
+    [Theory]
+    [InlineData("NTFS", 1, 0)]
+    [InlineData("", 0, 1)]
+    public async Task ASupportThatWindowsCannotReadIsSearchedEntirely(string fileSystem, int normal, int entire)
+    {
+        var everything = new FakeScanner();
+        using var service = new FileRecoveryService(_audit, _platform, new RecoveryScanners([_quick], _content) { UnreadableContent = everything }, _activity, _time, _logger);
+        _platform.FileSystem = fileSystem;
+        await service.StartAsync(Request(deep: true), Callers.Admin, default);
+        await FinishedAsync(service);
+
+        Assert.Equal((normal, entire), (_content.Scans, everything.Scans));
+    }
+
+    /// <summary>Deux supports de même taille au premier secteur illisible ne se distinguent que par ce que Windows en dit.</summary>
+    [Fact]
+    public async Task WithoutAReadableFirstSectorTheSupportIsRecognizedByWindows()
+    {
+        _platform.Identity = "";
+        var info = await ScannedAsync(Resident("a.jpg"));
+        Assert.Equal(3, (await ReadAsync(info.Id, 0)).Content.Length);
+
+        _platform.Fingerprint = "B";
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ReadAsync(info.Id, 0));
+    }
+
+    [Fact]
+    public async Task AFileReplacedSinceTheSearchIsRefusedAndTheOthersAreNot()
+    {
+        // Le plus petit support FAT12 possible : une table d'un secteur, puis des clusters d'un secteur à partir de 1024.
+        var data = new byte[64 * 512];
+        ((byte[])[0xEB, 0x3C, 0x90]).CopyTo(data, 0);
+        (data[12], data[13], data[14], data[16], data[17], data[19], data[21], data[22]) = (2, 1, 1, 1, 16, 64, 0xF8, 1);
+        (data[510], data[511]) = (0x55, 0xAA);
+        _platform.Data = data;
+        const int clusters = 1024 + 512;
+        var info = await ScannedAsync(
+            new DeletedFile("", "a.txt", 400, null, Chance.Bonne, [new Extent(clusters, 400)]),
+            new DeletedFile("", "b.txt", 400, null, Chance.Bonne, [new Extent(clusters + 512, 400)]));
+        await ReadAsync(info.Id, 0);
+
+        // Un nouveau fichier occupe le cluster 2, celui du premier.
+        data[512 + 3] = 0xFF;
+
+        Assert.Contains("pris la place", (await Assert.ThrowsAsync<RecoveryContentException>(() => ReadAsync(info.Id, 0))).Message, StringComparison.Ordinal);
+        Assert.Equal(400, (await ReadAsync(info.Id, 1)).Content.Length);
+    }
+
+    private static byte[] SampleData(int length)
+    {
+        var data = new byte[length];
+        new Random(1).NextBytes(data);
+        return data;
     }
 
     [Fact]
@@ -367,10 +506,7 @@ public sealed class FileRecoveryServiceTests : IDisposable
         var info = await ScannedAsync(Resident(SecretName), Resident(SecretName, "Dossier-secret"));
         await ReadAsync(info.Id, 0);
         await ReadAsync(info.Id, 1);
-        await _service.SweepAsync();
-        Assert.Equal(["Lancé", "Commencé"], _entries.Select(e => e.Result));
-
-        await SweepAsync(2);
+        Assert.True(SpinWait.SpinUntil(() => _entries.Count == 3, TimeSpan.FromSeconds(5)));
 
         Assert.Equal(["Lancé", "Commencé", "Terminé"], _entries.Select(e => e.Result));
         Assert.StartsWith("2 fichier(s)", _entries[^1].Details, StringComparison.Ordinal);

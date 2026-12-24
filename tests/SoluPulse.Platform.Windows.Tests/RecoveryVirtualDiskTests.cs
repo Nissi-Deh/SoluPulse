@@ -48,7 +48,7 @@ public sealed class RecoveryVirtualDiskTests
 
         using var volume = VolumeSource.Open(disk.Letter);
         var scanner = new NtfsScanner();
-        Assert.True(scanner.Recognizes(volume));
+        Assert.True(scanner.Recognizes(volume, default));
         var found = new List<DeletedFile>();
         scanner.Scan(volume, f =>
         {

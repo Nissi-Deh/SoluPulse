@@ -10,7 +10,7 @@ namespace SoluPulse.Platform.Windows.Recovery;
 /// </summary>
 public sealed class FatScanner : IDeletedFileScanner
 {
-    public bool Recognizes(IVolumeSource source) => FatVolume.Open(source) is not null;
+    public bool Recognizes(IVolumeSource source, CancellationToken cancellationToken) => FatVolume.Open(source) is not null;
 
     public void Scan(IVolumeSource source, Func<DeletedFile, bool> found, IProgress<double> progress, CancellationToken cancellationToken)
     {
@@ -243,7 +243,7 @@ internal sealed class FatWalk : CardWalk
 
             if (Heap.Contains(cluster))
             {
-                Enqueue(new CardDirectory(cluster, lost, directory.Folder.Child(Name(entry, erased))));
+                Enqueue(directory.Folder, Name(entry, erased), new CardDirectory(cluster, lost, CardFolder.Root));
             }
 
             return;
@@ -264,7 +264,7 @@ internal sealed class FatWalk : CardWalk
 
         var extents = Heap.IsFree(cluster) ? Heap.Suppose(cluster, size) : null;
         var chance = extents is null ? RecoveryChance.Perdu
-            : certain && extents.Count == 1 ? RecoveryChance.Bonne
+            : certain && extents.Count == 1 && (size <= Heap.ClusterSize || IsWhole(cluster, size, name)) ? RecoveryChance.Bonne
             : RecoveryChance.Partielle;
         Emit(directory, name, size, Timestamp(entry), chance, extents);
     }
@@ -317,6 +317,20 @@ internal sealed class FatWalk : CardWalk
         return matches == 1 ? (match, match == cluster)
             : matches > 1 && match == cluster ? (cluster, false)
             : (0, false);
+    }
+
+    /// <summary>
+    /// Au-delà du premier cluster, l'emplacement n'est que supposé. Un début et une fin conformes au format, à la bonne
+    /// distance l'un de l'autre, confirment que le fichier est d'un seul tenant.
+    /// </summary>
+    private bool IsWhole(uint cluster, long size, string name)
+    {
+        var extension = Path.GetExtension(name);
+        Span<byte> head = stackalloc byte[16];
+        Span<byte> tail = stackalloc byte[(int)Math.Min(64, size)];
+        return SignatureScanner.MatchesExtension(extension, head) is not null
+            && Probe(cluster, head) && SignatureScanner.MatchesExtension(extension, head) == true
+            && _probes-- > 0 && RawRead.Try(Source, Heap.Offset(cluster) + size - tail.Length, tail) && SignatureScanner.MatchesEnd(extension, tail);
     }
 
     private IEnumerable<uint> Candidates(uint cluster, bool doubtful)
@@ -499,21 +513,31 @@ internal sealed record CardDirectory(uint Cluster, bool Deleted, CardFolder Fold
 /// <summary>Place d'un dossier dans l'arborescence. Le chemin n'est composé qu'à la demande : la file d'attente reste légère.</summary>
 internal sealed class CardFolder(CardFolder? parent, string name)
 {
-    public static readonly CardFolder Root = new(null, "");
+    public const string Unknown = "…";
 
-    private string? _path;
+    /// <summary>64 dossiers de 255 lettres donneraient des chemins de 16 000 lettres, un par fichier.</summary>
+    public const int MaxPath = 1024;
+
+    public static readonly CardFolder Root = new(null, "");
 
     public int Depth { get; } = parent is null ? 0 : parent.Depth + 1;
 
-    public string FullPath => _path ??= Compose();
-
     public CardFolder Child(string childName) => new(this, childName);
 
-    private string Compose()
+    /// <returns>« Photos\Vacances », ou « …\Vacances » si le chemin est trop long : les derniers dossiers sont les plus utiles.</returns>
+    public string Compose()
     {
         var names = new Stack<string>();
+        var left = MaxPath - Unknown.Length;
         for (var folder = this; folder.Up is { } up; folder = up)
         {
+            left -= folder.Label.Length + 1;
+            if (left < 0)
+            {
+                names.Push(Unknown);
+                break;
+            }
+
             names.Push(folder.Label);
         }
 
@@ -536,12 +560,19 @@ internal abstract class CardWalk(IVolumeSource source, ClusterHeap heap, Cluster
     private const int MaxDirectoryClusters = 1_000_000;
     private const int ErasedCheck = 64 * 1024;
 
+    /// <summary>Lettres des noms de dossiers gardés pendant le parcours, tous dossiers confondus.</summary>
+    private const int MaxNameCharacters = 32 * 1024 * 1024;
+
     private readonly Queue<CardDirectory> _pending = new();
     private readonly HashSet<uint> _visited = [];
     private readonly byte[] _area = new byte[64 * 1024];
 
     /// <summary>Morceaux de fichiers rendus au total : une table trafiquée ne doit pas remplir la mémoire.</summary>
     private int _extentBudget = 4_000_000;
+    private int _nameBudget = MaxNameCharacters;
+
+    /// <summary>Chemin du dossier en cours, le seul gardé composé.</summary>
+    private (CardFolder Folder, string Path) _path = (CardFolder.Root, "");
 
     protected IVolumeSource Source { get; } = source;
 
@@ -582,11 +613,13 @@ internal abstract class CardWalk(IVolumeSource source, ClusterHeap heap, Cluster
         }
     }
 
-    protected void Enqueue(CardDirectory directory)
+    /// <param name="directory">Dossier à lire plus tard ; sa place dans l'arborescence est remplie ici.</param>
+    protected void Enqueue(CardFolder parent, string name, CardDirectory directory)
     {
-        if (directory.Folder.Depth <= MaxDepth && _pending.Count < MaxPending && !_visited.Contains(directory.Cluster))
+        if (parent.Depth < MaxDepth && _pending.Count < MaxPending && !_visited.Contains(directory.Cluster))
         {
-            _pending.Enqueue(directory);
+            _nameBudget = Math.Max(-1, _nameBudget - name.Length);
+            _pending.Enqueue(directory with { Folder = parent.Child(_nameBudget >= 0 ? name : CardFolder.Unknown) });
         }
     }
 
@@ -632,13 +665,18 @@ internal abstract class CardWalk(IVolumeSource source, ClusterHeap heap, Cluster
     }
 
     /// <param name="extents">Emplacement complet du fichier, ou <c>null</c> s'il est perdu.</param>
-    protected void Emit(CardDirectory directory, string name, long size, DateTimeOffset? modified, RecoveryChance chance, List<Extent>? extents)
+    protected void Emit(CardDirectory directory, string name, long size, DateTimeOffset? modified, RecoveryChance chance, List<Extent>? extents, bool reused = false)
     {
         Token.ThrowIfCancellationRequested();
         if (extents is not null && (_extentBudget -= extents.Count - 1) < 0)
         {
             _extentBudget = 0;
             extents = null;
+        }
+
+        if (extents is not null && !extents.Exists(e => e.Offset >= 0))
+        {
+            extents = null; // Place réservée mais jamais écrite : il n'y a aucun contenu à rendre.
         }
 
         if (extents is null || IsErased(extents[0]))
@@ -650,7 +688,12 @@ internal abstract class CardWalk(IVolumeSource source, ClusterHeap heap, Cluster
             chance = RecoveryChance.Partielle;
         }
 
-        if (!found(new DeletedFile(directory.Folder.FullPath, name, size, modified, chance, extents ?? (IReadOnlyList<Extent>)[])))
+        if (_path.Folder != directory.Folder)
+        {
+            _path = (directory.Folder, directory.Folder.Compose());
+        }
+
+        if (!found(new DeletedFile(_path.Path, name, size, modified, chance, extents ?? (IReadOnlyList<Extent>)[]) { Reused = reused || Heap.Uncertain }))
         {
             Stopped = true;
         }

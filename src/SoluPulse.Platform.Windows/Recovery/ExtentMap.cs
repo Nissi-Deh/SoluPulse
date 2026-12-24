@@ -9,24 +9,35 @@ internal sealed class ExtentMap
     private readonly List<Extent> _extents = [];
     private readonly List<long> _starts = [];
 
+    private readonly long _limit;
+
     /// <param name="limit">Taille du contenu : rien n'est lu au-delà.</param>
     public ExtentMap(IEnumerable<Extent> extents, long limit)
     {
+        _limit = limit;
         foreach (var extent in extents)
         {
-            var length = Math.Min(extent.Length, limit - Length);
-            if (length <= 0)
-            {
-                continue;
-            }
-
-            _extents.Add(extent with { Length = length });
-            _starts.Add(Length);
-            Length += length;
+            Append(extent);
         }
     }
 
-    public long Length { get; }
+    public long Length { get; private set; }
+
+    public int Count => _extents.Count;
+
+    /// <summary>Ajoute la suite du contenu.</summary>
+    public void Append(Extent extent)
+    {
+        var length = Math.Min(extent.Length, _limit - Length);
+        if (length <= 0)
+        {
+            return;
+        }
+
+        _extents.Add(extent with { Length = length });
+        _starts.Add(Length);
+        Length += length;
+    }
 
     /// <summary>Ce qui reste du morceau qui contient cette position ; 0 à la fin du contenu.</summary>
     public long PieceLength(long position)

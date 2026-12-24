@@ -88,6 +88,9 @@ internal sealed class NtfsVolume
     private const int MftIndex = 0;
     private const int BitmapIndex = 6;
     private const int MaxListBytes = 256 * 1024;
+
+    /// <summary>Un disque très fragmenté en a quelques milliers ; au-delà, la suite de la table est ignorée.</summary>
+    private const int MaxMftFragments = 100_000;
     private const int BitmapPage = 64 * 1024;
     private const int MaxBitmapPages = 64;
 
@@ -99,6 +102,9 @@ internal sealed class NtfsVolume
     private ExtentMap? _bitmap;
     private long _bitmapBudget;
     private long _extensionBudget;
+
+    /// <summary>Octets de $ATTRIBUTE_LIST encore permis pour tout le support : chaque fichier peut en citer une de 256 Ko.</summary>
+    private long _listBudget = 4 * MaxListBytes;
 
     private NtfsVolume(IVolumeSource source, long clusterSize, long clusterCount, int recordSize, long mftCluster, long mirrorCluster)
     {
@@ -118,8 +124,11 @@ internal sealed class NtfsVolume
 
     public long RecordCount { get; private set; }
 
+    /// <summary>$Bitmap dit quels clusters appartiennent à un fichier présent.</summary>
+    public bool HasBitmap => _bitmap is not null;
+
     /// <returns><c>null</c> si ce n'est pas un volume NTFS dont la table des fichiers est lisible.</returns>
-    public static NtfsVolume? TryOpen(IVolumeSource source)
+    public static NtfsVolume? TryOpen(IVolumeSource source, CancellationToken cancellationToken, int maxMftFragments = MaxMftFragments)
     {
         var boot = new byte[512];
         var volume = TryReadSector(source, 0, boot) ? Parse(source, boot) : null;
@@ -136,7 +145,7 @@ internal sealed class NtfsVolume
             }
         }
 
-        return volume is not null && volume.TryLoadMft() ? volume : null;
+        return volume is not null && volume.TryLoadMft(maxMftFragments, cancellationToken) ? volume : null;
     }
 
     /// <summary>Lit un enregistrement et vérifie ses marques de contrôle.</summary>
@@ -308,7 +317,7 @@ internal sealed class NtfsVolume
         }
 
         var size = BinaryPrimitives.ReadInt64LittleEndian(record[(attribute.Offset + 0x30)..]);
-        if (size is <= 0 or > MaxListBytes || ReadPiece(record, attribute) is not { } piece || ToExtents([piece], size, size, out _) is not { } extents)
+        if (size is <= 0 or > MaxListBytes || (_listBudget -= Math.Max(size, ClusterSize)) < 0 || ReadPiece(record, attribute) is not { } piece || ToExtents([piece], size, size, out _) is not { } extents)
         {
             return null;
         }
@@ -400,6 +409,19 @@ internal sealed class NtfsVolume
         return used;
     }
 
+    /// <summary>Lit une partie de $Bitmap, un bit par cluster ; <c>false</c> si elle est illisible.</summary>
+    public bool TryReadBitmap(long offset, Span<byte> bits)
+    {
+        try
+        {
+            return _bitmap is not null && _bitmap.TryRead(_source, offset, bits);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
     internal static long CountBits(ReadOnlySpan<byte> bits, int start, int count)
     {
         long total = 0;
@@ -480,7 +502,7 @@ internal sealed class NtfsVolume
         return clusterCount > 0 ? new NtfsVolume(source, clusterSize, clusterCount, (int)recordSize, mft, mirror) : null;
     }
 
-    private bool TryLoadMft()
+    private bool TryLoadMft(int maxFragments, CancellationToken cancellationToken)
     {
         var record = new byte[RecordSize];
         foreach (var cluster in (ReadOnlySpan<long>)[_mftCluster, _mirrorCluster])
@@ -492,7 +514,7 @@ internal sealed class NtfsVolume
 
             try
             {
-                if (_source.Read(cluster * ClusterSize, record) == RecordSize && TryApplyFixups(record) && TryLoadMft(record))
+                if (_source.Read(cluster * ClusterSize, record) == RecordSize && TryApplyFixups(record) && TryLoadMft(record, maxFragments, cancellationToken))
                 {
                     LoadBitmap();
                     return true;
@@ -508,37 +530,32 @@ internal sealed class NtfsVolume
     }
 
     /// <summary>La table des fichiers décrit elle-même ses morceaux : on lit la suite avec ce qui est déjà connu.</summary>
-    private bool TryLoadMft(ReadOnlySpan<byte> record)
+    private bool TryLoadMft(ReadOnlySpan<byte> record, int maxFragments, CancellationToken cancellationToken)
     {
         var attributes = Attributes(record, out var position);
         byte[]? list = null;
-        long size = 0;
-        var clusters = new List<(long Lcn, long Count)>();
         long total = 0;
+        RecordCount = 0;
         while (NtfsAttribute.TryNext(attributes, ref position, out var attribute))
         {
             if (attribute.Type == NtfsAttribute.List)
             {
                 list = ReadList(attributes, attribute);
             }
-            else if (attribute is { Type: NtfsAttribute.Data, Named: false, NonResident: true } && total == 0 && TryAppend(ReadPiece(attributes, attribute)))
+            else if (attribute is { Type: NtfsAttribute.Data, Named: false, NonResident: true } && total == 0)
             {
-                size = BinaryPrimitives.ReadInt64LittleEndian(attributes[(attribute.Offset + 0x30)..]);
+                _mft = new ExtentMap([], BinaryPrimitives.ReadInt64LittleEndian(attributes[(attribute.Offset + 0x30)..]));
+                TryAppend(ReadPiece(attributes, attribute));
             }
         }
 
-        if (total == 0 || size <= 0)
-        {
-            return false;
-        }
-
-        Update();
-        if (list is not null)
+        if (list is not null && RecordCount > 0)
         {
             var extension = new byte[RecordSize];
             var entryPosition = 0;
             while (TryNextEntry(list, ref entryPosition, out var entry))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (entry is { Type: NtfsAttribute.Data, Named: false } && entry.FirstVcn == total)
                 {
                     if (!TryReadRecord(IndexOf(entry.Reference), extension) || IndexOf(BaseReference(extension)) != MftIndex)
@@ -554,8 +571,6 @@ internal sealed class NtfsVolume
                             break;
                         }
                     }
-
-                    Update();
                 }
             }
         }
@@ -565,20 +580,20 @@ internal sealed class NtfsVolume
         // Les morceaux ne dépassent jamais, ensemble, la taille du volume : la table est lue une seule fois au plus.
         bool TryAppend(NtfsPiece? piece)
         {
-            if (piece is null || piece.Count == 0 || piece.FirstVcn != total || piece.Count > ClusterCount - total || piece.Clusters.Any(c => c.Lcn < 0))
+            if (piece is null || piece.Count == 0 || piece.FirstVcn != total || piece.Count > ClusterCount - total || piece.Clusters.Any(c => c.Lcn < 0)
+                || piece.Clusters.Count > maxFragments - _mft.Count)
             {
                 return false;
             }
 
-            clusters.AddRange(piece.Clusters);
-            total += piece.Count;
-            return true;
-        }
+            foreach (var (lcn, count) in piece.Clusters)
+            {
+                _mft.Append(new Extent(lcn * ClusterSize, count * ClusterSize));
+            }
 
-        void Update()
-        {
-            _mft = new ExtentMap(clusters.Select(c => new Extent(c.Lcn * ClusterSize, c.Count * ClusterSize)), size);
+            total += piece.Count;
             RecordCount = _mft.Length / RecordSize;
+            return true;
         }
     }
 
@@ -587,6 +602,7 @@ internal sealed class NtfsVolume
         // Un enregistrement supplémentaire n'appartient qu'à un fichier, et la table est lue deux fois ; $Bitmap est relue au plus 64 fois en entier.
         _extensionBudget = RecordCount * 2;
         _bitmapBudget = ClusterCount * 64;
+        _listBudget = Math.Max(16L * 1024 * 1024, RecordCount * 1024);
         var record = new byte[RecordSize];
         var content = new NtfsContent(this);
         if (TryReadRecord(BitmapIndex, record) && IsInUse(record) && content.TryCollect(BitmapIndex, record) && content.Size >= (ClusterCount + 7) / 8

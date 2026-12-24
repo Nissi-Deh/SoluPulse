@@ -10,12 +10,13 @@ Ce document dit ce que SoluPulse lit sur votre PC, pourquoi, à quelle fréquenc
 
 ## Ce que SoluPulse ne relève jamais
 
-- le contenu de vos documents, photos, vidéos et courriels, sauf pour la [récupération de fichiers supprimés](#fichiers-supprimés), que vous lancez vous-même ;
 - vos mots de passe, vos cookies et l'historique de vos navigateurs ;
 - vos frappes au clavier et des images de votre écran ;
 - les sites que vos programmes contactent ;
 - la clé de récupération BitLocker (SoluPulse vérifie seulement qu'elle existe) ;
 - les adresses MAC (l'identifiant d'une carte réseau) de ce PC, et le numéro de série de ses composants dans l'inventaire.
+
+**Vos documents, photos, vidéos et courriels** ne sont pas lus par les relevés automatiques. Une seule fonction analyse leur contenu, et seulement quand un administrateur la lance : la [récupération de fichiers supprimés](#fichiers-supprimés).
 
 Trois précisions, pour être exact :
 
@@ -125,9 +126,9 @@ Les tests d'écriture créent leurs propres fichiers dans l'espace libre, puis l
 
 La page **Fichiers supprimés** ne fait rien sans votre demande, et seul un administrateur peut s'en servir.
 
-**Ce qui est lu.** La recherche rapide lit la liste des fichiers du support choisi, y compris les traces d'une corbeille vidée, et de courts extraits pour estimer les chances. La recherche approfondie lit tout le support, y compris l'espace libre. Le support est ouvert en lecture seule : rien n'y est écrit. Les résultats montrent le nom, le dossier, la taille et la date des fichiers effacés par **tous les comptes** qui ont utilisé ce support. S'il appartient à quelqu'un d'autre, demandez-lui son accord.
+**Ce qui est lu.** La recherche rapide lit la liste des fichiers du support choisi, y compris les traces d'une corbeille vidée, et de courts extraits pour estimer les chances. La recherche approfondie lit directement le contenu brut du support, sans passer par les droits de Windows. Les zones des fichiers encore présents sont sautées ; si Windows ne sait plus lire le support, tout est lu et des fichiers présents peuvent apparaître. Le support est ouvert en lecture seule : rien n'y est écrit. Les résultats montrent le nom, le dossier, la taille et la date des fichiers effacés par **tous les comptes** qui ont utilisé ce support, donc aussi ceux des autres personnes qui partagent ce PC. S'il appartient à quelqu'un d'autre, demandez-lui son accord.
 
-**Ce qui est gardé en mémoire.** La liste des fichiers trouvés (200 000 au plus) reste dans la mémoire du service et n'est jamais enregistrée sur le disque par SoluPulse. Seul le compte qui a lancé la recherche peut la voir. Elle est oubliée quand vous changez de page, quand vous quittez SoluPulse, quand le service s'arrête, ou après 30 minutes sans demande de l'application. Tant que la page reste ouverte, même fenêtre fermée, l'application fait une petite demande toutes les 10 minutes pour garder les résultats. Le temps de veille du PC n'est en principe pas compté.
+**Ce qui est gardé en mémoire.** La liste des fichiers trouvés (200 000 au plus) reste dans la mémoire du service et n'est jamais enregistrée sur le disque par SoluPulse. **Rien n'est envoyé sur Internet** : ni les noms, ni les contenus. Seul le compte qui a lancé la recherche peut la voir. Elle est oubliée quand vous changez de page, quand vous quittez SoluPulse, quand le service s'arrête, ou après 30 minutes sans demande de l'application. Une recherche en cours s'arrête aussi dans ce dernier cas. Tant que la page reste ouverte, même fenêtre fermée, l'application fait une petite demande toutes les 10 minutes pour garder les résultats. Le temps de veille du PC n'est en principe pas compté.
 
 **Ce qui est copié.** Seuls les fichiers cochés sont copiés, dans le dossier que vous choisissez sur un autre support. Ces copies sont à vous : SoluPulse ne les supprime pas.
 

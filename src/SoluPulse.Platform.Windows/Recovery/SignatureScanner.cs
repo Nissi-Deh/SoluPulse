@@ -8,8 +8,14 @@ namespace SoluPulse.Platform.Windows.Recovery;
 /// Recherche par contenu, pour un support formaté ou abîmé : chaque secteur est comparé au début des formats connus,
 /// puis la structure du fichier donne sa taille. Noms et dossiers sont perdus, et un fichier fragmenté ne se retrouve pas en entier.
 /// </summary>
-public sealed class SignatureScanner : IDeletedFileScanner
+/// <param name="showExisting">
+/// Montre aussi ce que le système de fichiers dit présent. Sinon, seuls les débuts situés dans une zone libre sont examinés,
+/// quand ce système est lisible : un support formaté depuis a presque tout son contenu d'avant en zone libre.
+/// </param>
+public sealed class SignatureScanner(bool showExisting = false) : IDeletedFileScanner
 {
+    private const string Video = "Vidéo";
+
     private const int Sector = RawRead.Sector;
     private const int BlockSize = 4 * 1024 * 1024;
     private const int PieceSize = 64 * 1024;
@@ -20,7 +26,7 @@ public sealed class SignatureScanner : IDeletedFileScanner
     private const long MusicLimit = 512 * Megabyte;
     private const long LargeLimit = 32 * 1024 * Megabyte;
 
-    public bool Recognizes(IVolumeSource source) => true;
+    public bool Recognizes(IVolumeSource source, CancellationToken cancellationToken) => true;
 
     public void Scan(IVolumeSource source, Func<DeletedFile, bool> found, IProgress<double> progress, CancellationToken cancellationToken)
     {
@@ -28,11 +34,20 @@ public sealed class SignatureScanner : IDeletedFileScanner
         var length = source.Length;
         var block = new byte[(int)Math.Min(BlockSize, Math.Max(0, length))];
         var probe = new Probe(source, cancellationToken);
+        var usage = showExisting ? null : VolumeUsage.TryOpen(source, cancellationToken);
+        (bool? Used, long End) run = (null, usage is null ? long.MaxValue : 0);
         var dead = false;
         var count = 0;
         for (long position = 0; position < length;)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (InUse(position))
+            {
+                position = Math.Min(length, run.End);
+                steady.Report((double)position / length);
+                continue;
+            }
+
             var size = (int)Math.Min(block.Length, length - position);
             var clean = !dead && RawRead.Try(source, position, block.AsSpan(0, size));
             if (!clean)
@@ -45,6 +60,20 @@ public sealed class SignatureScanner : IDeletedFileScanner
             var at = 0;
             while (at + 16 <= size)
             {
+                if (InUse(position + at))
+                {
+                    var skipped = run.End - position;
+                    if (skipped >= size)
+                    {
+                        position += skipped;
+                        at = -1;
+                        break;
+                    }
+
+                    at = (int)skipped;
+                    continue;
+                }
+
                 probe.Damaged = false;
                 if (Identify(probe, position + at, block.AsSpan(at, 16)) is not { } match)
                 {
@@ -53,7 +82,11 @@ public sealed class SignatureScanner : IDeletedFileScanner
                 }
 
                 var name = string.Create(CultureInfo.InvariantCulture, $"{match.Label} {++count:0000}.{match.Extension}");
-                if (!found(new DeletedFile("", name, match.Size, null, match.Complete && !probe.Damaged ? RecoveryChance.Bonne : RecoveryChance.Partielle, [new Extent(position + at, match.Size)])))
+                var extent = new Extent(position + at, match.Size);
+                var reused = usage?.AnyUsed(extent, cancellationToken);
+                // Seule la structure d'une vidéo est lue, pas ses images, et une vidéo est souvent rangée en plusieurs morceaux.
+                var whole = match.Complete && !probe.Damaged && match.Label != Video && reused != true;
+                if (!found(new DeletedFile("", name, match.Size, null, whole ? RecoveryChance.Bonne : RecoveryChance.Partielle, [extent]) { Reused = reused != false, MayExist = run.Used is null }))
                 {
                     steady.Report(1);
                     return;
@@ -81,6 +114,16 @@ public sealed class SignatureScanner : IDeletedFileScanner
         }
 
         steady.Report(1);
+
+        bool InUse(long offset)
+        {
+            if (offset >= run.End)
+            {
+                run = usage!.RunAt(offset);
+            }
+
+            return run.Used == true;
+        }
     }
 
     /// <summary>
@@ -159,6 +202,19 @@ public sealed class SignatureScanner : IDeletedFileScanner
             _ => null,
         };
     }
+
+    /// <summary>La fin d'un fichier est-elle celle de son format ? Faux aussi pour un format dont la fin ne se reconnaît pas.</summary>
+    /// <param name="tail">Les 64 derniers octets, ou tout le fichier s'il est plus petit.</param>
+    internal static bool MatchesEnd(string extension, ReadOnlySpan<byte> tail) => extension.ToUpperInvariant() switch
+    {
+        ".JPG" or ".JPEG" => tail.EndsWith((ReadOnlySpan<byte>)[0xFF, 0xD9]),
+        ".PNG" => tail.EndsWith((ReadOnlySpan<byte>)[0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]),
+        ".GIF" => tail.EndsWith((ReadOnlySpan<byte>)[0, 0x3B]),
+        ".PDF" => tail.IndexOf("%%EOF"u8) >= 0,
+        ".ZIP" or ".DOCX" or ".XLSX" or ".PPTX" or ".ODT" or ".ODS" or ".ODP" or ".EPUB" =>
+            tail.Length >= 22 && tail[^22..].StartsWith((ReadOnlySpan<byte>)[0x50, 0x4B, 5, 6]),
+        _ => false,
+    };
 
     private static Match? Identify(Probe probe, long start, ReadOnlySpan<byte> head)
     {
@@ -813,13 +869,13 @@ public sealed class SignatureScanner : IDeletedFileScanner
 
         var (label, extension) = brand switch
         {
-            null or "qt  " => ("Vidéo", "mov"),
+            null or "qt  " => (Video, "mov"),
             "M4A " or "M4B " => ("Musique", "m4a"),
             "heic" or "heix" or "heim" or "heis" or "hevc" or "hevx" or "mif1" or "msf1" => ("Photo", "heic"),
             "avif" => ("Photo", "avif"),
             "crx " => ("Photo", "cr3"),
-            _ when brand.StartsWith("3g", StringComparison.Ordinal) => ("Vidéo", "3gp"),
-            _ => ("Vidéo", "mp4"),
+            _ when brand.StartsWith("3g", StringComparison.Ordinal) => (Video, "3gp"),
+            _ => (Video, "mp4"),
         };
         if (!index && label != "Photo")
         {
@@ -869,7 +925,7 @@ public sealed class SignatureScanner : IDeletedFileScanner
 
         var form = BinaryPrimitives.ReadUInt32BigEndian(head[8..]);
         long size = BinaryPrimitives.ReadUInt32LittleEndian(head[4..]);
-        var (label, extension) = form switch { 0x41564920 => ("Vidéo", "avi"), 0x57415645 => ("Musique", "wav"), 0x57454250 => ("Image", "webp"), _ => ("", "") };
+        var (label, extension) = form switch { 0x41564920 => (Video, "avi"), 0x57415645 => ("Musique", "wav"), 0x57454250 => ("Image", "webp"), _ => ("", "") };
         var end = start + 8 + size;
         if (label.Length == 0 || size < 12 || end > limit)
         {

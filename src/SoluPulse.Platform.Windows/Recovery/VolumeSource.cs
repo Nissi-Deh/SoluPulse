@@ -106,6 +106,7 @@ public sealed class VolumeSource : IVolumeSource
     /// Reconnaît le support par ce handle, sans repasser par sa lettre : le premier secteur contient le numéro
     /// donné au formatage.
     /// </summary>
+    /// <returns>Vide si ce secteur est illisible : deux supports abîmés de même taille se ressembleraient.</returns>
     public string ReadIdentity()
     {
         var boot = new byte[512];
@@ -115,7 +116,7 @@ public sealed class VolumeSource : IVolumeSource
         }
         catch (IOException)
         {
-            Array.Clear(boot);
+            return "";
         }
 
         foreach (var position in ChangingBootBytes)

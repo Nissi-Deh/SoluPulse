@@ -46,6 +46,21 @@ public sealed class DeletedFileStream : Stream
         file.Resident is not null || file.Size == 0 || file.Extents.Any(e => e.Offset >= 0 && e.Length > 0);
 
     /// <summary>
+    /// Depuis la recherche, un fichier présent a-t-il pris sa place ? Le contenu copié serait alors celui de cet autre fichier.
+    /// Une place déjà reprise en partie pendant la recherche a été annoncée : elle n'est refusée que si tout est repris.
+    /// </summary>
+    public static bool IsOverwritten(IVolumeSource source, DeletedFile file, CancellationToken cancellationToken)
+    {
+        if (file.Resident is not null || file.MayExist || VolumeUsage.TryOpen(source, cancellationToken) is not { } usage)
+        {
+            return false;
+        }
+
+        var used = usage.CountUsed(file.Extents, cancellationToken);
+        return used > 0 && (!file.Reused || used >= file.Extents.Where(e => e.Offset >= 0).Sum(e => e.Length));
+    }
+
+    /// <summary>
     /// Sur un SSD, Windows signale les blocs libérés et le disque les rend ensuite comme des zéros. Trois petits
     /// extraits suffisent à le voir ; certains fichiers commencent par des zéros, d'où le milieu et la fin.
     /// </summary>

@@ -9,11 +9,11 @@ namespace SoluPulse.Platform.Windows.Recovery;
 /// </summary>
 public sealed class NtfsScanner : IDeletedFileScanner
 {
-    public bool Recognizes(IVolumeSource source) => NtfsVolume.TryOpen(source) is not null;
+    public bool Recognizes(IVolumeSource source, CancellationToken cancellationToken) => NtfsVolume.TryOpen(source, cancellationToken) is not null;
 
     public void Scan(IVolumeSource source, Func<DeletedFile, bool> found, IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var volume = NtfsVolume.TryOpen(source) ?? throw new IOException("La table des fichiers est illisible.");
+        var volume = NtfsVolume.TryOpen(source, cancellationToken) ?? throw new IOException("La table des fichiers est illisible.");
         new Pass(volume, found, progress, cancellationToken).Run();
     }
 
@@ -141,6 +141,7 @@ public sealed class NtfsScanner : IDeletedFileScanner
             return file with
             {
                 Extents = extents,
+                Reused = used != 0,
                 Chance = used >= clusters ? RecoveryChance.Perdu : used == 0 && complete ? RecoveryChance.Bonne : RecoveryChance.Partielle,
             };
         }

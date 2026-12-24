@@ -7,7 +7,7 @@ public sealed class RecoveryFuzzTests
 {
     private const int ImagesPerSeed = 500;
 
-    private static readonly IDeletedFileScanner[] Scanners = [new FatScanner(), new ExFatScanner(), new SignatureScanner()];
+    private static readonly IDeletedFileScanner[] Scanners = [new NtfsScanner(), new FatScanner(), new ExFatScanner(), new SignatureScanner()];
 
     [Fact]
     public void ThousandsOfCorruptedImagesNeverThrow()
@@ -35,8 +35,16 @@ public sealed class RecoveryFuzzTests
                 foreach (var scanner in Scanners)
                 {
                     limit.Token.ThrowIfCancellationRequested();
-                    recognized += scanner is not SignatureScanner && scanner.Recognizes(volume) ? 1 : 0;
-                    files += RecoveryRun.Scan(scanner, volume).Count;
+                    var known = scanner.Recognizes(volume, limit.Token);
+                    recognized += scanner is not SignatureScanner && known ? 1 : 0;
+                    if (!known && scanner is NtfsScanner)
+                    {
+                        continue;
+                    }
+
+                    var found = RecoveryRun.Scan(scanner, volume);
+                    files += found.Count;
+                    found.ForEach(f => DeletedFileStream.IsOverwritten(volume, f, limit.Token));
                 }
             }
         }
@@ -73,6 +81,15 @@ public sealed class RecoveryFuzzTests
         exFat.Write(SampleFiles.Noise(3000, 1), true, 60, 65, 62);
         exFat.Write(SampleFiles.Noise(3000, 2), false, 70, 71, 72);
         yield return (exFat.Bytes, [(80, 32), (128 * 512, 300), (exFat.Offset(2), 40), (exFat.Offset(3), 300), (exFat.Offset(40), 100), (exFat.Offset(50), 100)]);
+
+        var ntfs = new NtfsImage();
+        var root = NtfsImage.Reference(NtfsImage.RootIndex, 5);
+        ntfs.Folder(30, "Photos", root, sequence: 1);
+        ntfs.Deleted(40, "note.txt", NtfsImage.Reference(30, 1), NtfsImage.Content(SampleFiles.Noise(300, 1)));
+        ntfs.Deleted(41, "film.mp4", root, NtfsImage.Content([(700, 2), (300, 1), (900, 3)], 6 * NtfsImage.Cluster));
+        ntfs.Fill(700, 2 * NtfsImage.Cluster, 1);
+        SampleFiles.Jpeg(20_000, 6).CopyTo(ntfs.Data, 1000 * NtfsImage.Cluster);
+        yield return (ntfs.Data, [(0, 0x48), ((int)NtfsImage.Offset(0), 400), ((int)NtfsImage.Offset(6), 400), ((int)NtfsImage.Offset(30), 300), ((int)NtfsImage.Offset(40), 400), ((int)NtfsImage.Offset(41), 400), (100 * NtfsImage.Cluster, 256)]);
 
         var samples = RecoverySignatureTests.Formats().Select(row => (byte[])row[1])
             .Append(SampleFiles.Jpeg(20_000, 1)).Append(SampleFiles.Pdf(20_000, 2)).Append(SampleFiles.Docx(3, true)).ToList();

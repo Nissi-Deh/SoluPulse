@@ -657,7 +657,8 @@ internal sealed class AgentGrpcService(
         }
         catch (Platform.Windows.Recovery.VolumeRemovedException ex)
         {
-            throw new RpcException(new Status(StatusCode.Unavailable, ex.Message));
+            // Pas Unavailable : l'application le comprendrait comme « le service ne répond pas ».
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message));
         }
         catch (OperationCanceledException)
         {

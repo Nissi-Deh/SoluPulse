@@ -9,7 +9,7 @@ public sealed class RecoveryFatTests
     private static List<DeletedFile> Scan(FatImage image, params long[] badSectors)
     {
         using var volume = new MemoryVolume(image.Bytes, badSectors);
-        Assert.True(new FatScanner().Recognizes(volume));
+        Assert.True(new FatScanner().Recognizes(volume, default));
         return RecoveryRun.Scan(new FatScanner(), volume);
     }
 
@@ -29,7 +29,8 @@ public sealed class RecoveryFatTests
 
         Assert.Equal("Été à la plage, album complet.txt", file.Name);
         Assert.Equal("", file.Folder);
-        Assert.Equal(RecoveryChance.Bonne, file.Chance);
+        // Plusieurs clusters et rien dans un texte ne dit qu'ils se suivent.
+        Assert.Equal(RecoveryChance.Partielle, file.Chance);
         Assert.Equal(new DateTime(2026, 12, 23, 14, 30, 10), file.ModifiedAt!.Value.DateTime);
         Assert.Equal(Text, RecoveryRun.Content(file, image.Bytes));
     }
@@ -106,6 +107,46 @@ public sealed class RecoveryFatTests
         Assert.Equal(Text, RecoveryRun.Content(file, image.Bytes));
     }
 
+    /// <summary>Au-delà du premier cluster, l'emplacement est supposé : seuls un début et une fin conformes au format le confirment.</summary>
+    [Fact]
+    public void AFileOfSeveralClustersIsOnlyGoodWhenItsContentProvesIt()
+    {
+        var image = new FatImage(16, 6000);
+        var photo = SampleFiles.Jpeg(3000, 5);
+        var count = (photo.Length + 511) / 512;
+        uint[] From(int first) => [.. Enumerable.Range(first, count).Select(c => (uint)c)];
+        image.Write(photo, false, From(100));
+        image.Add(0, "ENTIERE JPG", 100, photo.Length, true, "entière.jpg");
+        // Le dernier cluster était ailleurs : la fin attendue n'y est pas.
+        image.Write(photo[..((count - 1) * 512)], false, From(200)[..^1]);
+        image.Write(SampleFiles.Noise(512, 3), false, (uint)(200 + count - 1));
+        image.Add(0, "COUPEE  JPG", 200, photo.Length, true, "coupée.jpg");
+        image.Write(SampleFiles.Noise(400, 4), false, 300);
+        image.Add(0, "PETIT   TXT", 300, 400, true, "petit.txt");
+
+        Assert.Equal(
+            [("entière.jpg", RecoveryChance.Bonne), ("coupée.jpg", RecoveryChance.Partielle), ("petit.txt", RecoveryChance.Bonne)],
+            Scan(image).Select(f => (f.Name, f.Chance)));
+    }
+
+    [Theory]
+    [InlineData(4, 200)]
+    [InlineData(63, 255)]
+    public void AVeryLongPathKeepsItsLastFolders(int depth, int letters)
+    {
+        var folder = CardFolder.Root;
+        for (var i = 0; i < depth; i++)
+        {
+            folder = folder.Child($"{i:00}".PadRight(letters, 'x'));
+        }
+
+        var path = folder.Child("Vacances").Compose();
+
+        Assert.InRange(path.Length, 1, CardFolder.MaxPath);
+        Assert.EndsWith(@"x\Vacances", path, StringComparison.Ordinal);
+        Assert.Equal(depth == 63, path.StartsWith("…\\", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AReusedFirstClusterMeansTheFileIsLost()
     {
@@ -152,7 +193,7 @@ public sealed class RecoveryFatTests
         Assert.Equal(RecoveryChance.Partielle, found.Chance);
         Assert.Equal(photo, RecoveryRun.Content(found, image.Bytes));
         var inside = Assert.Single(files, f => f.Folder == "Dossier");
-        Assert.Equal(RecoveryChance.Bonne, inside.Chance);
+        Assert.Equal(RecoveryChance.Partielle, inside.Chance);
         Assert.Equal(Text, RecoveryRun.Content(inside, image.Bytes));
         Assert.Equal(RecoveryChance.Partielle, Assert.Single(files, f => f.Name == "doute.txt").Chance);
         Assert.Equal(RecoveryChance.Perdu, Assert.Single(files, f => f.Name == "absent.jpg").Chance);
