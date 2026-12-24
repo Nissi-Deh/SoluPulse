@@ -25,6 +25,8 @@
     <ResourceDictionary x:Key="Light">
       <SolidColorBrush x:Key="PageBackground" Color="#F3F5F9" />
       <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF" />
+      <!-- Derrière l'icône d'une application : clair dans les deux thèmes, car beaucoup d'icônes sont sombres. -->
+      <SolidColorBrush x:Key="AppIconBackground" Color="#EDF0F7" />
       <SolidColorBrush x:Key="CardBorder" Color="#DCE0EC" />
       <SolidColorBrush x:Key="CardBorderHover" Color="#8FCDEB" />
       <SolidColorBrush x:Key="TileBackground" Color="#F3F5F9" />
@@ -110,6 +112,8 @@
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="PageBackground" Color="#0B0830" />
       <SolidColorBrush x:Key="CardBackground" Color="#16124A" />
+      <!-- Derrière l'icône d'une application : clair dans les deux thèmes, car beaucoup d'icônes sont sombres. -->
+      <SolidColorBrush x:Key="AppIconBackground" Color="#E3E6F2" />
       <SolidColorBrush x:Key="CardBorder" Color="#2B2668" />
       <SolidColorBrush x:Key="CardBorderHover" Color="#26ABE2" />
       <SolidColorBrush x:Key="TileBackground" Color="#1E1958" />

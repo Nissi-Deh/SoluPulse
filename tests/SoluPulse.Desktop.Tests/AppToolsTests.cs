@@ -25,57 +25,23 @@ public sealed class AppToolsTests
         Assert.Empty(Winget.Parse("Aucune mise à niveau disponible."));
     }
 
-    [Fact]
-    public void WindowsInstallerUninstallsInsteadOfRepairing()
-    {
-        var msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
-        Assert.Equal((msiexec, "/X{23170F69-40C1-2702-2408-000001000000}"), Uninstaller.Split("MsiExec.exe /I{23170F69-40C1-2702-2408-000001000000}"));
-        Assert.Equal((msiexec, "/X{23170F69-40C1-2702-2408-000001000000}"), Uninstaller.Split("MsiExec.exe /X{23170F69-40C1-2702-2408-000001000000}"));
-    }
+    [Theory]
+    [InlineData("Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe", true)]
+    [InlineData("--all", false)]
+    [InlineData("Gyan.FFmpeg --all", false)]
+    [InlineData("Gyan.FFmpeg\n", false)]
+    [InlineData(@"..\Run", false)]
+    [InlineData("", false)]
+    public void OnlyAPlainIdentifierIsGivenToWinget(string id, bool valid) => Assert.Equal(valid, Winget.IsPackageId(id));
 
     [Fact]
-    public void OnlyExistingProgramsAreLaunchedToUninstall()
+    public async Task WingetIsNeverStartedWithAnInvalidIdentifier()
     {
-        var notepad = Path.Combine(Environment.SystemDirectory, "notepad.exe");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Winget.UninstallAsync("--all", CancellationToken.None));
 
-        Assert.Equal((notepad, "/S"), Uninstaller.Split($"\"{notepad}\" /S"));
-        Assert.Null(Uninstaller.Split(@"""C:\N'existe pas\uninstall.exe"" /S"));
-        Assert.Null(Uninstaller.Split("uninstall.exe /S"));
-        Assert.Null(Uninstaller.Split(""));
-    }
-
-    [Fact]
-    public void NetworkProgramsAreNeverLaunched()
-    {
-        // Le même fichier, existant, désigné comme sur le réseau ou par un chemin de périphérique.
-        var drive = Environment.SystemDirectory[0];
-        var rest = Environment.SystemDirectory[3..];
-
-        Assert.Null(Uninstaller.Split($@"""\\?\{drive}:\{rest}\notepad.exe"" /S"));
-        Assert.Null(Uninstaller.Split($@"""\\.\{drive}:\{rest}\notepad.exe"" /S"));
-        Assert.Null(Uninstaller.Split($@"{drive}:\{rest}\rundll32.exe \\serveur\partage\outil.dll,Entree"));
-    }
-
-    [Fact]
-    public void TheUninstallCommandIsReadAgainFromTheRegistry()
-    {
-        const string Uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
-        using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(Uninstall)!;
-        var (key, name, command) = root.GetSubKeyNames()
-            .Select(k =>
-            {
-                using var program = root.OpenSubKey(k);
-                return (Key: k, Name: (program?.GetValue("DisplayName") as string)?.Trim(), Command: program?.GetValue("UninstallString") as string);
-            })
-            .FirstOrDefault(p => p.Name is { Length: > 0 } && p.Command is { Length: > 0 });
-        if (key is not null)
-        {
-            Assert.Equal(command, Uninstaller.Command("machine", key, name!));
-            Assert.Throws<InvalidOperationException>(() => Uninstaller.Command("machine", key, name + " modifié"));
-        }
-
-        Assert.Throws<InvalidOperationException>(() => Uninstaller.Command("S-1-5-21-1-2-3-1001", "Jeu", "Jeu"));
-        Assert.Null(Uninstaller.Command("machine", @"..\Run", "Jeu"));
-        Assert.Null(Uninstaller.Command("machine", "", "Jeu"));
+        var arguments = Winget.UninstallArguments("Gyan.FFmpeg_Source");
+        Assert.Equal(["uninstall", "--product-code", "Gyan.FFmpeg_Source"], arguments.Take(3));
+        Assert.DoesNotContain("--silent", arguments);
+        Assert.DoesNotContain("--force", arguments);
     }
 }

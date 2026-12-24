@@ -267,6 +267,47 @@
   <!-- Avec les flèches, Avalonia ne pose pas « :focus-visible » : sans ce style, on ne verrait plus la ligne en cours. -->
   <Style Selector="ListBox.files > ListBoxItem:focus /template/ Border#Focus"><Setter Property="Opacity" Value="1" /></Style>
 
+  <!--
+    Applications installées : une ligne par application, et sous elle le volet de sa désinstallation. La dernière
+    utilisation a sa colonne ; dans une page étroite, elle passe sous l'éditeur.
+  -->
+  <Style Selector="Border.approw">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusTile}" />
+    <Setter Property="Padding" Value="11,9" />
+  </Style>
+  <Style Selector="Border.approw:pointerover"><Setter Property="Background" Value="{DynamicResource TileBackground}" /></Style>
+  <Style Selector="Border.approw.active">
+    <Setter Property="Background" Value="{DynamicResource TileBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderHover}" />
+    <Setter Property="Margin" Value="0,4" />
+  </Style>
+  <Style Selector="Border.approw.leaving"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="Border.appicon">
+    <Setter Property="Width" Value="42" />
+    <Setter Property="Height" Value="42" />
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="Background" Value="{DynamicResource AppIconBackground}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.appicon.letter"><Setter Property="Background" Value="{DynamicResource AccentSoft}" /></Style>
+  <Style Selector="Border.appicon TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.appusage"><Setter Property="Width" Value="176" /></Style>
+  <Style Selector="TextBlock.appusageline"><Setter Property="IsVisible" Value="False" /></Style>
+  <ContainerQuery Name="page" Query="max-width:760">
+    <Style Selector="TextBlock.appusage"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector="TextBlock.appusageline"><Setter Property="IsVisible" Value="True" /></Style>
+  </ContainerQuery>
+
   <!-- Étapes d'un parcours : celle en cours est pleine, celles qui sont faites portent une coche. -->
   <Style Selector="Border.step">
     <Setter Property="Width" Value="24" />

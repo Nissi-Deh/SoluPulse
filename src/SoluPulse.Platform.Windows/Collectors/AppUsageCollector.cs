@@ -70,27 +70,22 @@ public sealed class AppUsageCollector(TimeProvider timeProvider) : ICollector
     /// <summary>Les applications à montrer, avec le compte qui les a installées pour lui seul.</summary>
     internal static IReadOnlyList<(string? UserSid, AppUsage App)> Installed(IEnumerable<InstalledPrograms.Program> programs, IReadOnlyDictionary<string, DateTimeOffset> lastRuns, DateTimeOffset now) => programs
         .Where(p => !Excluded.Any(e => p.Name.Contains(e, StringComparison.OrdinalIgnoreCase)))
-        .Select(p => (p.UserSid, App: Describe(p, lastRuns, now)!))
-        .Where(a => a.App is not null)
+        .Select(p => (p.UserSid, App: Describe(p, lastRuns, now)))
         .DistinctBy(a => (a.UserSid, a.App.Name))
         .OrderByDescending(a => a.App.Unused)
         .ThenByDescending(a => a.App.SizeMb ?? 0)
         .ToList();
 
-    internal static AppUsage? Describe(InstalledPrograms.Program program, IReadOnlyDictionary<string, DateTimeOffset> lastRuns, DateTimeOffset now)
+    internal static AppUsage Describe(InstalledPrograms.Program program, IReadOnlyDictionary<string, DateTimeOffset> lastRuns, DateTimeOffset now)
     {
+        // Sans exécutable connu, on ne sait pas dire si le programme sert : il est listé, jamais proposé comme inutilisé.
         var executables = Executables(program).ToList();
-        if (executables.Count == 0)
-        {
-            // Sans exécutable connu, on ne sait pas dire si le programme sert : il n'est pas listé.
-            return null;
-        }
 
         DateTimeOffset? lastUsed = executables
             .Select(e => lastRuns.TryGetValue(e, out var at) ? at : (DateTimeOffset?)null)
             .Max();
         var installedLongAgo = program.InstallDate is { } date && now - new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) > NewInstall;
-        var unused = lastUsed is { } last ? now - last > UnusedAfter : installedLongAgo;
+        var unused = lastUsed is { } last ? now - last > UnusedAfter : installedLongAgo && executables.Count > 0;
         return new AppUsage(
             program.Name,
             program.Publisher,

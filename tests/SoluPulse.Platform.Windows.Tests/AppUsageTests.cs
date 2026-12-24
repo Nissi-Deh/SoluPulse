@@ -39,6 +39,12 @@ public sealed class AppUsageTests
     }
 
     [Fact]
-    public void WithoutAKnownProgramFileNothingIsConcluded() =>
-        Assert.Null(AppUsageCollector.Describe(Program(@"C:\Jeu\unins000.exe"), new Dictionary<string, DateTimeOffset>(), Now));
+    public void WithoutAKnownProgramFileNothingIsConcluded()
+    {
+        // Installé depuis longtemps : il est listé, mais jamais dit inutilisé.
+        var usage = AppUsageCollector.Describe(Program(@"C:\Jeu\unins000.exe", new DateOnly(2020, 1, 1)), new Dictionary<string, DateTimeOffset>(), Now);
+
+        Assert.False(usage.Unused);
+        Assert.Null(usage.LastUsed);
+    }
 }

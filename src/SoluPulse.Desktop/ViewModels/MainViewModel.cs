@@ -87,7 +87,7 @@ public sealed partial class MainViewModel : ObservableObject
         DeviceTests = new DeviceTestsViewModel(client);
         ExternalDisks = new ExternalDisksViewModel(client, this);
         Recovery = new RecoveryViewModel(client.Api, () => Navigate(Settings!));
-        Apps = new AppsViewModel(client);
+        Apps = new AppsViewModel(client.Api);
         Settings = new SettingsViewModel(client, this);
         Navigation =
         [

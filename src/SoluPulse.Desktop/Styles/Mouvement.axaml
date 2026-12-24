@@ -68,6 +68,14 @@
         </Transitions>
       </Setter>
     </Style>
+    <Style Selector="^ Border.approw">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.14" />
+          <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+        </Transitions>
+      </Setter>
+    </Style>
     <Style Selector="^ Border.step">
       <Setter Property="Transitions">
         <Transitions>
