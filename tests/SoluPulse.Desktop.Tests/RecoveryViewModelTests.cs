@@ -13,7 +13,10 @@ public sealed class RecoveryViewModelTests
     private readonly FakeService _service = new();
     private int _updates;
 
-    private RecoveryViewModel Page() => new(_service, () => _updates++);
+    /// <summary>Un support branché à part : « E: » n'existe pas sur tous les PC, et peut y être le disque des essais.</summary>
+    private static RecoveryDestination Source(string letter) => new(@"\Device\SupportDEssai", 0, false, "", 0);
+
+    private RecoveryViewModel Page() => new(_service, () => _updates++) { ReadSource = Source };
 
     private async Task<RecoveryViewModel> ResultsAsync()
     {
@@ -225,7 +228,7 @@ public sealed class RecoveryViewModelTests
     [InlineData(true)]
     public async Task FinishedResultsAreKeptUntilThePageOrTheApplicationIsLeft(bool shutdown)
     {
-        var page = new RecoveryViewModel(_service, () => { }) { KeepEvery = TimeSpan.FromMilliseconds(20) };
+        var page = new RecoveryViewModel(_service, () => { }) { ReadSource = Source, KeepEvery = TimeSpan.FromMilliseconds(20) };
         await page.RefreshAsync();
         await page.QuickScanCommand.ExecuteAsync(null);
         await WaitAsync(() => _service.Kepts >= 3);
@@ -249,7 +252,7 @@ public sealed class RecoveryViewModelTests
     [Fact]
     public async Task ResultsLostByTheServiceAreAnnounced()
     {
-        var page = new RecoveryViewModel(_service, () => { }) { KeepEvery = TimeSpan.FromMilliseconds(20) };
+        var page = new RecoveryViewModel(_service, () => { }) { ReadSource = Source, KeepEvery = TimeSpan.FromMilliseconds(20) };
         await page.RefreshAsync();
         await page.QuickScanCommand.ExecuteAsync(null);
 
@@ -414,7 +417,7 @@ public sealed class RecoveryViewModelTests
         var folder = Directory.CreateTempSubdirectory("solupulse-partage-");
         try
         {
-            var page = new RecoveryViewModel(_service, () => { }) { ReadDestination = _ => new RecoveryDestination(@"\Device\Mup", 0, true, "NTFS", long.MaxValue) };
+            var page = new RecoveryViewModel(_service, () => { }) { ReadSource = Source, ReadDestination = _ => new RecoveryDestination(@"\Device\Mup", 0, true, "NTFS", long.MaxValue) };
             _service.Volumes[1].Letter = Path.GetPathRoot(folder.FullName)![..2];
             await page.RefreshAsync();
             await page.QuickScanCommand.ExecuteAsync(null);

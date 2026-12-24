@@ -82,7 +82,8 @@ public sealed class RecoveryVirtualDiskTests
         {
             _path = path;
             var used = DriveInfo.GetDrives().Select(d => d.Name[0]).ToHashSet();
-            Letter = $"{"ZYXWVUTSRQPONMLKJIHG".First(c => !used.Contains(c))}:";
+            // Du début de l'alphabet : LocalPathsTests compte sur une lettre libre prise à la fin.
+            Letter = $"{"GHIJKLMNOPQRSTUVWXYZ".First(c => !used.Contains(c))}:";
             try
             {
                 Run(

@@ -293,7 +293,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
         await RunScanAsync(
             async () =>
             {
-                _sourceAtStart = RecoveryDestination.ReadSource(source.Letter);
+                _sourceAtStart = ReadSource(source.Letter);
                 return await api.StartRecoveryScanAsync(
                     new RecoveryScanRequest { Letter = source.Letter, Fingerprint = source.Fingerprint, Deep = deep },
                     deadline: DateTime.UtcNow.AddMinutes(2));
@@ -333,7 +333,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
         Deep = info.Deep;
         ScanTitle = TitleOf(info.Letter, info.Deep);
         _sourceLetter = info.Letter;
-        _sourceAtStart = RecoveryDestination.ReadSource(info.Letter);
+        _sourceAtStart = ReadSource(info.Letter);
         Stage = RecoveryStage.Searching;
         await RunScanAsync(() => Task.FromResult(info), generation);
         if (IsPicking && Message.Length == 0)
@@ -842,6 +842,8 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     /// <summary>Lu dans Windows ; remplacé par les essais.</summary>
     internal Func<string, RecoveryDestination> ReadDestination { get; init; } = RecoveryDestination.Read;
 
+    internal Func<string, RecoveryDestination> ReadSource { get; init; } = RecoveryDestination.ReadSource;
+
     private async Task CopyToAsync(string parent, bool shareAccepted)
     {
         if (_copy is { IsCompleted: false })
@@ -917,7 +919,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     /// <returns>Un dossier vide si le partage doit d'abord être confirmé par l'utilisateur.</returns>
     private (RecoveryDestination Destination, string Folder) PrepareDestination(string parent, long needed, bool shareAccepted)
     {
-        var sources = new[] { RecoveryDestination.ReadSource(_sourceLetter), _sourceAtStart }.OfType<RecoveryDestination>().ToList();
+        var sources = new[] { ReadSource(_sourceLetter), _sourceAtStart }.OfType<RecoveryDestination>().ToList();
         var chosen = ReadDestination(parent);
         if (chosen.Refusal(sources, needed) is { } refusal)
         {
