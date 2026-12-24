@@ -94,7 +94,11 @@ public sealed class PipeEndToEndTests
         var platform = host.Services.GetRequiredService<FakeRecoveryPlatform>();
         platform.Data = new byte[3_000_000];
         new Random(7).NextBytes(platform.Data);
-        host.Services.GetRequiredService<FakeScanner>().Results = [new Platform.Windows.Recovery.DeletedFile("", "a.mp4", 2_500_001, null, Platform.Windows.Recovery.RecoveryChance.Bonne, [new(1000, 2_500_001)])];
+        host.Services.GetRequiredService<FakeScanner>().Results =
+        [
+            new Platform.Windows.Recovery.DeletedFile("", "a.mp4", 2_500_001, null, Platform.Windows.Recovery.RecoveryChance.Bonne, [new(1000, 2_500_001)]),
+            new Platform.Windows.Recovery.DeletedFile("", "b.docx", 5000, null, Platform.Windows.Recovery.RecoveryChance.Perdu, []),
+        ];
 
         var volume = Assert.Single((await host.Client.ListRecoveryVolumesAsync(new Empty(), Options)).Volumes);
         var scan = await host.Client.StartRecoveryScanAsync(new RecoveryScanRequest { Letter = volume.Letter, Fingerprint = volume.Fingerprint }, Options);
@@ -115,11 +119,14 @@ public sealed class PipeEndToEndTests
 
         Assert.True(content.ToArray().AsSpan().SequenceEqual(platform.Data.AsSpan(1000, 2_500_001)));
 
-        async Task<StatusCode> ReadStatusAsync()
+        async Task<StatusCode> ReadStatusAsync(int index = 0)
         {
-            using var call = host.Client.ReadDeletedFile(new DeletedFileRequest { Id = scan.Id }, Options);
+            using var call = host.Client.ReadDeletedFile(new DeletedFileRequest { Id = scan.Id, Index = index }, Options);
             return (await Assert.ThrowsAsync<RpcException>(() => call.ResponseStream.MoveNext(CancellationToken.None))).StatusCode;
         }
+
+        // Un seul fichier est en cause : l'application passe au suivant au lieu d'arrêter la copie.
+        Assert.Equal(StatusCode.DataLoss, await ReadStatusAsync(1));
 
         authenticator.Caller = Callers.OtherAdmin;
         Assert.Equal(StatusCode.NotFound, await ReadStatusAsync());

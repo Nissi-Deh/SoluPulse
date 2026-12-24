@@ -207,6 +207,98 @@ public sealed class RecoveryViewModelTests
         Assert.Equal(["garde"], _service.Closed);
     }
 
+    [Theory]
+    [InlineData(true, "Recherche approfondie sur E:")]
+    [InlineData(false, "Recherche rapide sur E:")]
+    public async Task AResumedSearchKeepsItsName(bool deep, string title)
+    {
+        _service.Kept = new RecoveryScanInfo { Id = "garde", Letter = "E:", State = RecoveryScanState.Terminee, Found = 1200, Deep = deep };
+        var page = Page();
+        await page.RefreshAsync();
+
+        Assert.Equal(title, page.ScanTitle);
+        Assert.Equal(deep, page.Deep);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FinishedResultsAreKeptUntilThePageOrTheApplicationIsLeft(bool shutdown)
+    {
+        var page = new RecoveryViewModel(_service, () => { }) { KeepEvery = TimeSpan.FromMilliseconds(20) };
+        await page.RefreshAsync();
+        await page.QuickScanCommand.ExecuteAsync(null);
+        await WaitAsync(() => _service.Kepts >= 3);
+
+        if (shutdown)
+        {
+            page.Shutdown();
+        }
+        else
+        {
+            page.Leave();
+        }
+
+        await Task.Delay(100); // Une demande déjà partie peut encore être comptée.
+        var kept = _service.Kepts;
+        await Task.Delay(300);
+        Assert.Equal(kept, _service.Kepts);
+        Assert.Equal(["s1"], _service.Closed);
+    }
+
+    [Fact]
+    public async Task ResultsLostByTheServiceAreAnnounced()
+    {
+        var page = new RecoveryViewModel(_service, () => { }) { KeepEvery = TimeSpan.FromMilliseconds(20) };
+        await page.RefreshAsync();
+        await page.QuickScanCommand.ExecuteAsync(null);
+
+        _service.KeepFailure = StatusCode.Unavailable; // Passager : rien ne change.
+        var kept = _service.Kepts;
+        await WaitAsync(() => _service.Kepts >= kept + 3);
+        Assert.Equal(RecoveryStage.Pick, page.Stage);
+
+        _service.KeepFailure = StatusCode.NotFound;
+        await WaitAsync(() => page.Error is not null);
+        Assert.Equal(RecoveryStage.Choose, page.Stage);
+        Assert.Contains("Relancez la recherche", page.Error, StringComparison.Ordinal);
+    }
+
+    private static async Task WaitAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.True(done());
+    }
+
+    [Fact]
+    public async Task AFileWithoutContentDoesNotStopTheCopy()
+    {
+        var folder = Directory.CreateTempSubdirectory("solupulse-perte-");
+        try
+        {
+            var page = await ResultsAsync();
+            page.Toggle(page.Rows![0]);
+            page.Toggle(page.Rows[1]);
+            page.PickFolder = () => Task.FromResult<string?>(folder.FullName);
+            _service.LostIndex = 0;
+            await page.CopyCommand.ExecuteAsync(null);
+
+            Assert.Equal(RecoveryStage.Done, page.Stage);
+            Assert.Equal("Le contenu de ce fichier n'est plus récupérable.", Assert.Single(page.Problems).Reason);
+            Assert.Single(folder.EnumerateFiles("fichier 1", SearchOption.AllDirectories));
+            Assert.Empty(folder.EnumerateFiles("fichier 0*", SearchOption.AllDirectories));
+            Assert.True(page.HasTicks); // Le raté reste coché.
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task AFailedSearchKeptByTheServiceIsForgotten()
     {
@@ -360,6 +452,14 @@ public sealed class RecoveryViewModelTests
 
         public List<string> Closed { get; } = [];
 
+        /// <summary>Demandes de l'état d'une recherche connue.</summary>
+        public int Kepts { get; private set; }
+
+        public StatusCode? KeepFailure { get; set; }
+
+        /// <summary>Fichier dont le contenu est perdu.</summary>
+        public int? LostIndex { get; set; }
+
         public List<int> Limits { get; } = [];
 
         public override AsyncUnaryCall<RecoveryVolumeList> ListRecoveryVolumesAsync(Empty request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default) =>
@@ -368,13 +468,19 @@ public sealed class RecoveryViewModelTests
         public override AsyncUnaryCall<RecoveryScanInfo> StartRecoveryScanAsync(RecoveryScanRequest request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default) =>
             Reply(new RecoveryScanInfo { Id = $"s{++_scans}", Letter = request.Letter, State = State, Percent = 100, Found = Total, Message = ScanMessage });
 
-        public override AsyncUnaryCall<RecoveryScanInfo> GetRecoveryScanAsync(RecoveryScanId request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default) =>
-            request.Id.Length > 0
-                ? Reply(new RecoveryScanInfo { Id = request.Id, State = State, Found = Total })
-                : Reply(Kept ?? new RecoveryScanInfo(), Kept is null ? StatusCode.NotFound : null);
+        public override AsyncUnaryCall<RecoveryScanInfo> GetRecoveryScanAsync(RecoveryScanId request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
+        {
+            if (request.Id.Length == 0)
+            {
+                return Reply(Kept ?? new RecoveryScanInfo(), Kept is null ? StatusCode.NotFound : null);
+            }
+
+            Kepts++;
+            return Reply(new RecoveryScanInfo { Id = request.Id, State = State, Found = Total }, KeepFailure);
+        }
 
         public override AsyncServerStreamingCall<DeletedFileChunk> ReadDeletedFile(DeletedFileRequest request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default) =>
-            new(new Content(this), Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => [], () => { });
+            new(new Content(this, request.Index == LostIndex), Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => [], () => { });
 
         public override AsyncUnaryCall<Empty> CloseRecoveryScanAsync(RecoveryScanId request, Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
         {
@@ -401,7 +507,7 @@ public sealed class RecoveryViewModelTests
             return Reply(list, ListFailure);
         }
 
-        private sealed class Content(FakeService service) : IAsyncStreamReader<DeletedFileChunk>
+        private sealed class Content(FakeService service, bool lost) : IAsyncStreamReader<DeletedFileChunk>
         {
             private bool _sent;
 
@@ -410,6 +516,11 @@ public sealed class RecoveryViewModelTests
             public async Task<bool> MoveNext(CancellationToken cancellationToken)
             {
                 service.Reading.TrySetResult();
+                if (lost)
+                {
+                    throw new RpcException(new Status(StatusCode.DataLoss, "Le contenu de ce fichier n'est plus récupérable."));
+                }
+
                 if (service.Hold is { } hold)
                 {
                     await hold.Task;

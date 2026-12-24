@@ -172,6 +172,14 @@ public sealed class FileRecoveryServiceTests : IDisposable
     }
 
     /// <summary>L'empreinte est comparée après l'ouverture : avant, un échange de support entre les deux passerait inaperçu.</summary>
+    private async Task SweepAsync(int minutes)
+    {
+        for (var i = 0; i < minutes; i++)
+        {
+            await _service.SweepAsync();
+        }
+    }
+
     [Fact]
     public async Task ASupportSwappedDuringTheOpeningIsRefused()
     {
@@ -259,17 +267,28 @@ public sealed class FileRecoveryServiceTests : IDisposable
     {
         var info = await ScannedAsync(Resident("a.jpg"));
 
-        _time.Advance(FileRecoveryService.Expiry - TimeSpan.FromMinutes(1));
-        await _service.SweepAsync();
+        await SweepAsync(FileRecoveryService.ExpiryMinutes);
         Assert.Equal(1, _service.Get(info.Id, Callers.Admin).Found);
 
-        _time.Advance(FileRecoveryService.Expiry - TimeSpan.FromMinutes(1));
-        await _service.SweepAsync();
+        // Cette demande a remis le compte à zéro.
+        await SweepAsync(FileRecoveryService.ExpiryMinutes);
         Assert.Equal(1, _service.Get(info.Id, Callers.Admin).Found);
 
-        _time.Advance(FileRecoveryService.Expiry);
-        await _service.SweepAsync();
+        await SweepAsync(FileRecoveryService.ExpiryMinutes + 1);
         Assert.Throws<RecoveryNotFoundException>(() => _service.Get(info.Id, Callers.Admin));
+    }
+
+    [Fact]
+    public async Task ANightOfSleepDoesNotForgetTheResults()
+    {
+        var info = await ScannedAsync(Resident("a.jpg"));
+        await SweepAsync(5);
+
+        // PC en veille : l'horloge avance, mais la minuterie ne passe qu'une fois au réveil.
+        _time.Advance(TimeSpan.FromHours(9));
+        await SweepAsync(1);
+
+        Assert.Equal(1, _service.Get(info.Id, Callers.Admin).Found);
     }
 
     [Fact]
@@ -277,9 +296,7 @@ public sealed class FileRecoveryServiceTests : IDisposable
     {
         _quick.Gate.Reset();
         await StartAsync();
-        _time.Advance(FileRecoveryService.Expiry * 3);
-
-        await _service.SweepAsync();
+        await SweepAsync(FileRecoveryService.ExpiryMinutes * 3);
 
         _quick.Gate.Set();
         Assert.Equal(RecoveryScanState.Terminee, (await FinishedAsync()).State);
@@ -353,9 +370,7 @@ public sealed class FileRecoveryServiceTests : IDisposable
         await _service.SweepAsync();
         Assert.Equal(["Lancé", "Commencé"], _entries.Select(e => e.Result));
 
-        _time.Advance(TimeSpan.FromMinutes(2));
-        await _service.SweepAsync();
-        await _service.SweepAsync();
+        await SweepAsync(2);
 
         Assert.Equal(["Lancé", "Commencé", "Terminé"], _entries.Select(e => e.Result));
         Assert.StartsWith("2 fichier(s)", _entries[^1].Details, StringComparison.Ordinal);
@@ -467,7 +482,18 @@ public sealed class FileRecoveryServiceTests : IDisposable
     {
         var info = await ScannedAsync(new DeletedFile("", "chiffré.docx", 5000, null, Chance.Perdu, []));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ReadAsync(info.Id, 0));
+        await Assert.ThrowsAsync<RecoveryContentException>(() => ReadAsync(info.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheKindOfSearchIsKept(bool deep)
+    {
+        var info = await _service.StartAsync(new RecoveryScanRequest { Letter = FakeRecoveryPlatform.Letter, Fingerprint = "A", Deep = deep }, Callers.Admin, default);
+
+        Assert.Equal(deep, info.Deep);
+        Assert.Equal(deep, _service.Get("", Callers.Admin).Deep);
     }
 
     [Theory]

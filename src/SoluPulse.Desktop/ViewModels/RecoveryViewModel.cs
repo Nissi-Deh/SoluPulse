@@ -38,8 +38,12 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     /// <summary>Le service peut redémarrer ou tarder : la recherche n'est abandonnée qu'après autant d'échecs de suite.</summary>
     private const int PollFailures = 10;
 
+    /// <summary>Le service oublie des résultats que personne ne demande pendant 30 minutes.</summary>
+    internal TimeSpan KeepEvery { get; init; } = TimeSpan.FromMinutes(10);
+
     private readonly RecoverySelection _selection = new();
     private string _scanId = "";
+    private CancellationTokenSource? _keeping;
     private string? _requestedLetter;
     private RecoveryDestination? _sourceAtStart;
     private string _sourceLetter = "";
@@ -265,7 +269,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
         _selection.Clear();
         Deep = deep;
         ScanPercent = 0;
-        ScanTitle = deep ? $"Recherche approfondie sur {source.Letter}" : $"Recherche rapide sur {source.Letter}";
+        ScanTitle = TitleOf(source.Letter, deep);
         ScanText = "Aucun fichier trouvé pour l'instant";
         _sourceLetter = source.Letter;
         Stage = RecoveryStage.Searching;
@@ -280,6 +284,8 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
             },
             generation);
     }
+
+    private static string TitleOf(string letter, bool deep) => deep ? $"Recherche approfondie sur {letter}" : $"Recherche rapide sur {letter}";
 
     /// <summary>L'application s'est arrêtée brusquement pendant une recherche : le service l'a gardée, on la reprend au lieu de la refaire.</summary>
     private async Task ResumeAsync()
@@ -308,8 +314,8 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
 
         generation = ++_generation;
         SelectedSource = Sources.FirstOrDefault(s => s.Letter == info.Letter) ?? SelectedSource;
-        Deep = false; // Le service ne dit pas laquelle c'était.
-        ScanTitle = $"Recherche sur {info.Letter}";
+        Deep = info.Deep;
+        ScanTitle = TitleOf(info.Letter, info.Deep);
         _sourceLetter = info.Letter;
         _sourceAtStart = RecoveryDestination.ReadSource(info.Letter);
         Stage = RecoveryStage.Searching;
@@ -384,6 +390,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
                 if (generation == _generation && Rows is not null)
                 {
                     Stage = RecoveryStage.Pick;
+                    _ = KeepAsync();
                 }
 
                 break;
@@ -395,6 +402,66 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
                 await AbandonAsync();
                 Error = info.Message.Length > 0 ? info.Message : "La recherche a échoué. Vérifiez que le support est bien branché, puis recommencez.";
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Une recherche finie la nuit est encore là le matin : tant que la page est ouverte, une petite demande dit au
+    /// service de garder les résultats. S'arrête avec <see cref="CloseScanAsync"/>, par où passe toute fermeture.
+    /// </summary>
+    private async Task KeepAsync()
+    {
+        _keeping?.Cancel();
+        using var keeping = new CancellationTokenSource();
+        _keeping = keeping;
+        var id = _scanId;
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(KeepEvery, keeping.Token);
+                if (_leftDuringCopy)
+                {
+                    continue; // Page quittée : la copie en cours suffit à garder les résultats dont elle a besoin.
+                }
+
+                try
+                {
+                    await api.GetRecoveryScanAsync(new RecoveryScanId { Id = id }, deadline: DateTime.UtcNow.AddSeconds(20), cancellationToken: keeping.Token);
+                }
+                catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound && !keeping.IsCancellationRequested)
+                {
+                    if (IsPicking)
+                    {
+                        await FailRowsAsync(ex);
+                        return;
+                    }
+
+                    if (IsDone)
+                    {
+                        _scanId = "";
+                        CanPickMore = false; // Le bilan de la copie reste affiché.
+                        return;
+                    }
+
+                    // Copie en cours : elle dit elle-même ce qui l'arrête.
+                }
+                catch (RpcException) when (!keeping.IsCancellationRequested)
+                {
+                    // Service occupé ou en train de redémarrer : nouvel essai au prochain tour.
+                }
+            }
+        }
+        catch (Exception ex) when (keeping.IsCancellationRequested && ex is OperationCanceledException or RpcException or ObjectDisposedException)
+        {
+            // La recherche est fermée.
+        }
+        finally
+        {
+            if (_keeping == keeping)
+            {
+                _keeping = null;
+            }
         }
     }
 
@@ -588,7 +655,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
         return await api.ListDeletedFilesAsync(page, deadline: DateTime.UtcNow.AddSeconds(30));
     }
 
-    /// <summary>Le service a oublié la recherche (30 minutes sans demande, redémarrage) : il faut la refaire. Sinon, un simple message.</summary>
+    /// <summary>Le service a oublié la recherche (redémarrage, recherche d'un autre compte) : il faut la refaire. Sinon, un simple message.</summary>
     private async Task FailRowsAsync(Exception ex)
     {
         if (ex is RpcException { StatusCode: StatusCode.NotFound } && IsPicking)
@@ -597,7 +664,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
             _selection.Clear();
             Rows = null;
             await AbandonAsync();
-            Error = "Ces résultats ne sont plus disponibles. SoluPulse les oublie après 30 minutes sans activité, ou si son service redémarre. Relancez la recherche.";
+            Error = "Ces résultats ne sont plus disponibles : le service de SoluPulse a redémarré, ou une autre recherche les a remplacés. Relancez la recherche.";
         }
         else
         {
@@ -1002,6 +1069,7 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
 
     private Task CloseScanAsync()
     {
+        _keeping?.Cancel();
         var id = _scanId;
         _scanId = "";
         return id.Length > 0 ? _closing = CloseAsync(id) : _closing;

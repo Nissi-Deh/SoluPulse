@@ -145,7 +145,7 @@
               </StackPanel>
               <TextBlock Text="{Binding ScanText}" TextWrapping="Wrap" FontWeight="SemiBold" />
               <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Deep}" Text="Cette recherche est longue. Laissez le PC allumé et le support branché." />
-              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Restez sur cette page : en ouvrir une autre arrête la recherche. Vous pouvez fermer la fenêtre, la recherche continue. Une fois finie, ses résultats sont gardés 30 minutes." />
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Restez sur cette page : en ouvrir une autre arrête la recherche. Vous pouvez fermer la fenêtre, la recherche continue. Une fois finie, ses résultats sont gardés tant que vous restez sur cette page et que vous ne quittez pas SoluPulse." />
             </StackPanel>
           </Border>
 

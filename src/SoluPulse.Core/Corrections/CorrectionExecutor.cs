@@ -140,9 +140,9 @@ public sealed class CorrectionExecutor(
         var repair = false;
         try
         {
-            if (DiskActivity.IsRepair(action.Descriptor) && disks is not null && !(repair = disks.TryBeginRepair()))
+            if (DiskActivity.IsRepair(action.Descriptor) && disks is not null && !(repair = disks.TryBeginRepair(out var refusal)))
             {
-                throw new CorrectionRejectedException("Un test est en cours sur un disque branché. Attendez sa fin ou arrêtez-le, puis réessayez.");
+                throw new CorrectionRejectedException(refusal);
             }
 
             // Les paramètres sont revalidés : l'état du PC a pu changer depuis l'affichage de la fiche.
@@ -308,9 +308,9 @@ public sealed class CorrectionExecutor(
             }
 
             var action = catalog.Get(record.ActionId);
-            if (DiskActivity.IsRepair(action.Descriptor) && disks is not null && !(repair = disks.TryBeginRepair()))
+            if (DiskActivity.IsRepair(action.Descriptor) && disks is not null && !(repair = disks.TryBeginRepair(out var refusal)))
             {
-                throw new CorrectionRejectedException("Un test est en cours sur un disque branché. Attendez sa fin ou arrêtez-le, puis réessayez.");
+                throw new CorrectionRejectedException(refusal);
             }
 
             _current = new CorrectionProgress(caller.UserSid, executionId.ToString("N"), "Retour à l'état précédent", null);

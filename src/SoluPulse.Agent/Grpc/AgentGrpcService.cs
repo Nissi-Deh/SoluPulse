@@ -647,6 +647,10 @@ internal sealed class AgentGrpcService(
         {
             throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
         }
+        catch (RecoveryContentException ex)
+        {
+            throw new RpcException(new Status(StatusCode.DataLoss, ex.Message));
+        }
         catch (InvalidOperationException ex)
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition, ex.Message));

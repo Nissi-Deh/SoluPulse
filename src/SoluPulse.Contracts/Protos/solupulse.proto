@@ -603,6 +603,7 @@ message RecoveryScanInfo {
   double percent = 4;         // 0 à 100
   int32 found = 5;
   string message = 6;         // échec, ou limite atteinte
+  bool deep = 7;              // recherche approfondie, pour la nommer quand elle est reprise
 }
 
 enum RecoveryChance {

@@ -10,7 +10,7 @@ Ce document dit ce que SoluPulse lit sur votre PC, pourquoi, à quelle fréquenc
 
 ## Ce que SoluPulse ne relève jamais
 
-- le contenu de vos documents, photos, vidéos et courriels ;
+- le contenu de vos documents, photos, vidéos et courriels, sauf pour la [récupération de fichiers supprimés](#fichiers-supprimés), que vous lancez vous-même ;
 - vos mots de passe, vos cookies et l'historique de vos navigateurs ;
 - vos frappes au clavier et des images de votre écran ;
 - les sites que vos programmes contactent ;
@@ -121,6 +121,20 @@ Si le disque contient un Windows qui ne démarre plus et que vous lancez son dia
 
 Les tests d'écriture créent leurs propres fichiers dans l'espace libre, puis les suppriment. Le journal garde le type de test, le modèle et la lettre du disque, la date et le compte qui l'a lancé.
 
+## Fichiers supprimés
+
+La page **Fichiers supprimés** ne fait rien sans votre demande, et seul un administrateur peut s'en servir.
+
+**Ce qui est lu.** La recherche rapide lit la liste des fichiers du support choisi, y compris les traces d'une corbeille vidée, et de courts extraits pour estimer les chances. La recherche approfondie lit tout le support, y compris l'espace libre. Le support est ouvert en lecture seule : rien n'y est écrit. Les résultats montrent le nom, le dossier, la taille et la date des fichiers effacés par **tous les comptes** qui ont utilisé ce support. S'il appartient à quelqu'un d'autre, demandez-lui son accord.
+
+**Ce qui est gardé en mémoire.** La liste des fichiers trouvés (200 000 au plus) reste dans la mémoire du service et n'est jamais enregistrée sur le disque par SoluPulse. Seul le compte qui a lancé la recherche peut la voir. Elle est oubliée quand vous changez de page, quand vous quittez SoluPulse, quand le service s'arrête, ou après 30 minutes sans demande de l'application. Tant que la page reste ouverte, même fenêtre fermée, l'application fait une petite demande toutes les 10 minutes pour garder les résultats. Le temps de veille du PC n'est en principe pas compté.
+
+**Ce qui est copié.** Seuls les fichiers cochés sont copiés, dans le dossier que vous choisissez sur un autre support. Ces copies sont à vous : SoluPulse ne les supprime pas.
+
+**Ce qui est écrit au journal.** Pour une recherche : son type, la lettre et le modèle du support, la date et le compte. Pour une copie : son début, puis le nombre de fichiers lus. **Aucun nom de fichier** n'est écrit, ni dans ce journal, ni dans les journaux techniques.
+
+Les limites de cette fonction (SSD, fichiers en morceaux, compressés ou chiffrés) sont décrites dans [fonctionnalites.md](fonctionnalites.md#4-application-de-bureau).
+
 ## Alertes et notifications
 
 Une **alerte** garde la règle déclenchée, l'élément concerné (la lettre ou le modèle d'un disque, par exemple), la gravité, les dates et la valeur mesurée. Elle ne contient pas de nom de compte. Si vous l'ignorez ou si elle passe en observation, SoluPulse garde cette décision, ses dates et le nombre d'incidents à ce moment. La **liste des programmes gourmands**, ouverte depuis une alerte, est lue sur le moment et n'est pas enregistrée. Le détail affiché à côté vient du dernier relevé, qui peut contenir un chemin avec un nom de compte.
@@ -133,7 +147,7 @@ Une **notification** affiche le titre et la première phrase de l'alerte. Elle p
 | --- | --- | --- |
 | Pour chaque correction : action, choix faits, **compte Windows** qui l'a validée, dates, résultat | Savoir qui a changé quoi | 2 ans |
 | De quoi annuler : ancien réglage, noms des dossiers renommés ou des fichiers mis à l'écart | Bouton **Annuler** | 2 ans |
-| Tests de disque, captures du système, mises à jour de SoluPulse, changement du mode du processeur, mode simplifié, demandes refusées, alerte ignorée ou remise dans la liste (avec le **compte Windows** qui l'a demandé) | Même raison | 2 ans |
+| Tests de disque, recherches et copies de fichiers supprimés (sans aucun nom de fichier), captures du système, mises à jour de SoluPulse, changement du mode du processeur, mode simplifié, demandes refusées, alerte ignorée ou remise dans la liste (avec le **compte Windows** qui l'a demandé) | Même raison | 2 ans |
 
 Certains choix sont plus parlants que d'autres : déplacer un dossier garde son ancien et son nouveau chemin, avec le nom du compte ; réinstaller un pilote garde l'identifiant du périphérique, qui contient parfois son numéro de série.
 

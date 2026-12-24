@@ -352,6 +352,24 @@ public sealed class CorrectionExecutorTests : IDisposable
     }
 
     [Fact]
+    public async Task ARepairRefusedDuringASearchForDeletedFilesSaysSo()
+    {
+        var repair = new RecordingAction(RecordingAction.Describe("ACT-EXT-TEST"));
+        var disks = new DiskActivity();
+        using var executor = new CorrectionExecutor(new ActionCatalog([repair]), _journal, _audit, _restorePoints, _verifier, _time, disks);
+        Assert.True(disks.TryBeginRecovery());
+        var card = await executor.PrepareAsync("ACT-EXT-TEST", null, NoParameters, Alice, default);
+
+        var refusal = await Assert.ThrowsAsync<CorrectionRejectedException>(() => executor.ExecuteAsync(card.Token, Alice, default));
+
+        Assert.Contains("fichiers supprimés est en cours", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(0, repair.Executions);
+        disks.EndRecovery();
+        Assert.True(disks.TryBeginRepair());
+        Assert.False(disks.TryBeginRecovery());
+    }
+
+    [Fact]
     public async Task RefusingACardDestroysItsToken()
     {
         var card = await _executor.PrepareAsync("ACT-LOW", null, NoParameters, Alice, default);
