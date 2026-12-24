@@ -2317,6 +2317,7 @@
  "{0} points · min {1} · max {2} · dernière {3}": "{0} points · min {1} · max {2} · latest {3}",
  "Vitesse des ventilateurs": "Fan speed",
  "à l'arrêt": "stopped",
+ "Un ventilateur peut s'arrêter tant que le PC reste frais (processeur à {0} °C). Il doit repartir quand la température monte.": "A fan can stop while the PC stays cool (processor at {0} °C). It should start again when the temperature rises.",
  "Ce PC ne communique pas la vitesse de ses ventilateurs à Windows. Surveillez plutôt la température du processeur : elle monte si un ventilateur s'encrasse ou tombe en panne.": "This PC does not report its fan speed to Windows. Watch the processor temperature instead: it rises if a fan clogs up or fails.",
  "Fichiers supprimés": "Deleted files",
  "Les retrouver et les copier": "Find them and copy them",

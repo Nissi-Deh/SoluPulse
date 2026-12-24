@@ -134,6 +134,20 @@ public sealed class ToolsTests
         Assert.Equal("Ventilateur du processeur : vitesse", MetricLabels.Describe("ventilateur.hp_cpu_fan.tours_min"));
     }
 
+    [Fact]
+    public void StoppedFanIsExplainedOnlyWhenThePcIsCool()
+    {
+        const string fan = "ventilateur.hp_cpu_fan.tours_min", graphicsFan = "ventilateur_gpu.hp_gpu_fan.tours_min", cpu = "cpu.temperature_c";
+        const string expected = "Un ventilateur peut s'arrêter tant que le PC reste frais (processeur à 55 °C). Il doit repartir quand la température monte.";
+
+        Assert.Equal(expected, ComponentCards.StoppedFanHint(Metrics((fan, 0), (cpu, 55))));
+        Assert.Equal(expected, ComponentCards.StoppedFanHint(Metrics((fan, 2100), (graphicsFan, 0), (cpu, 55))));
+        Assert.Empty(ComponentCards.StoppedFanHint(Metrics((fan, 2100), (cpu, 55))));
+        Assert.Empty(ComponentCards.StoppedFanHint(Metrics((fan, 0), (cpu, 70))));
+        Assert.Empty(ComponentCards.StoppedFanHint(Metrics((graphicsFan, 0), (cpu, 55), ("gpu.quadro_t2000.temperature_c", 80))));
+        Assert.Empty(ComponentCards.StoppedFanHint(Metrics((fan, 0))));
+    }
+
     private static MetricValues Metrics(params (string Name, double Value)[] values)
     {
         var list = new MetricList();

@@ -14,13 +14,14 @@ public sealed class HpSensorsTests
         Assert.Equal(new HpSensors.Reading("CPU Fan", fan, expected), HpSensors.Parse(" CPU Fan ", unit, modifier, raw));
 
     [Theory]
+    [InlineData("CPU Fan", 19, null)] // Valeur absente : ce n'est pas un ventilateur à l'arrêt.
     [InlineData("CPU Fan", 19, 65535u)]
     [InlineData("CPU Temperature", 2, 0u)]
     [InlineData("CPU Temperature", 2, 255u)]
     [InlineData("Tension", 5, 12u)]
     [InlineData("", 19, 3000u)]
     [InlineData(null, 19, 3000u)]
-    public void ImpossibleOrUnknownReadingsAreIgnored(string? name, ushort unit, uint raw) =>
+    public void ImpossibleOrUnknownReadingsAreIgnored(string? name, ushort unit, uint? raw) =>
         Assert.Null(HpSensors.Parse(name, unit, 0, raw));
 
     /// <summary>La règle « processeur chaud et ventilateur lent » suit ventilateur.*.tours_min.</summary>

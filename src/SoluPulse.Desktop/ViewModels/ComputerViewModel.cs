@@ -63,7 +63,7 @@ public sealed class ComponentCard(Geometry icon, string title, string? subtitle 
 
     public bool HasHint => Hint.Length > 0;
 
-    public IBrush HintBrush { get; } = new SolidColorBrush(Palette.Attention);
+    public IBrush HintBrush { get; set; } = new SolidColorBrush(Palette.Attention);
 }
 
 public sealed class SensorGroup(string title, IReadOnlyList<DetailRow> rows)
@@ -382,6 +382,11 @@ internal static class ComponentCards
         return card;
     }
 
+    // Sur un ZBook 15 G6, les ventilateurs repartent vers 65 °C : au-dessus de 70 °C, un arrêt n'est plus normal.
+    private const double CoolBelow = 70;
+
+    private static readonly string[] FanFamilies = ["ventilateur", "ventilateur_gpu", "ventilateur_boitier"];
+
     /// <summary>
     /// Les ventilateurs, visibles sans ouvrir la liste des capteurs. Si le PC ne donne pas leur vitesse, la fiche
     /// le dit : une fiche absente laisserait croire à un oubli.
@@ -402,6 +407,8 @@ internal static class ComponentCards
 
         if (fans.Count > 0)
         {
+            card.Hint = StoppedFanHint(metrics);
+            card.HintBrush = new SolidColorBrush(Palette.Information);
             return card;
         }
 
@@ -409,9 +416,24 @@ internal static class ComponentCards
         return card;
     }
 
+    /// <summary>
+    /// Rassure quand un ventilateur est arrêté sur un PC frais. Rien n'est dit si une température est élevée ou
+    /// si celle du processeur est inconnue : l'arrêt peut alors venir d'une panne.
+    /// </summary>
+    internal static string StoppedFanHint(MetricValues metrics)
+    {
+        var stopped = FanFamilies
+            .SelectMany(family => metrics.Subjects($"{family}.").Select(fan => metrics[$"{family}.{fan}.tours_min"]))
+            .Any(speed => speed < 1);
+        var graphicsHot = metrics.Subjects("gpu.").Any(g => metrics[$"gpu.{g}.temperature_c"] >= CoolBelow);
+        return stopped && !graphicsHot && metrics["cpu.temperature_c"] is { } processor && processor < CoolBelow
+            ? $"Un ventilateur peut s'arrêter tant que le PC reste frais (processeur à {Number(processor)} °C). Il doit repartir quand la température monte."
+            : "";
+    }
+
     internal static IEnumerable<(string Name, string Speed)> Fans(JsonElement sensors, MetricValues metrics)
     {
-        foreach (var family in new[] { "ventilateur", "ventilateur_gpu", "ventilateur_boitier" })
+        foreach (var family in FanFamilies)
         {
             foreach (var fan in metrics.Subjects($"{family}.").Order(StringComparer.Ordinal))
             {

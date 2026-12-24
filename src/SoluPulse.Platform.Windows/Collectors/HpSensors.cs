@@ -27,7 +27,7 @@ internal static class HpSensors
         try
         {
             return Wmi.Query(Scope, Query, TimeSpan.FromSeconds(10))
-                .Select(s => Parse(Wmi.Get<string>(s, "Name"), Wmi.Get<ushort>(s, "BaseUnits"), Wmi.Get<int>(s, "UnitModifier"), Wmi.Get<uint>(s, "CurrentReading")))
+                .Select(s => Parse(Wmi.Get<string>(s, "Name"), Wmi.Get<ushort>(s, "BaseUnits"), Wmi.Get<int>(s, "UnitModifier"), s["CurrentReading"] is null ? null : Wmi.Get<uint>(s, "CurrentReading")))
                 .OfType<Reading>()
                 .ToList();
         }
@@ -37,15 +37,15 @@ internal static class HpSensors
         }
     }
 
-    /// <summary>Une valeur impossible est écartée plutôt qu'affichée ; un ventilateur à 0 est à l'arrêt, c'est une mesure.</summary>
-    internal static Reading? Parse(string? name, ushort unit, int modifier, uint raw)
+    /// <summary>Une valeur impossible est écartée plutôt qu'affichée ; un ventilateur à 0 est à l'arrêt, c'est une mesure ; une valeur absente n'en est pas une.</summary>
+    internal static Reading? Parse(string? name, ushort unit, int modifier, uint? raw)
     {
-        var value = raw * Math.Pow(10, modifier);
-        if (string.IsNullOrWhiteSpace(name))
+        if (string.IsNullOrWhiteSpace(name) || raw is not { } reading)
         {
             return null;
         }
 
+        var value = reading * Math.Pow(10, modifier);
         return unit switch
         {
             RevolutionsPerMinute when value <= 20_000 => new Reading(name.Trim(), true, Math.Round(value)),

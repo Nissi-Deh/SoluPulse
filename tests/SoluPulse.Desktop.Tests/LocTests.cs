@@ -67,6 +67,7 @@ public sealed class LocTests
     [InlineData("2 alertes (critique)", "2 alerts (critical)")]
     [InlineData("Commencé il y a 3 min · durée habituelle : environ 4 min", "Started 3 min ago · usual duration: about 4 min")]
     [InlineData("Avancement : environ 40 %", "Progress: about 40 %")]
+    [InlineData("Un ventilateur peut s'arrêter tant que le PC reste frais (processeur à 55 °C). Il doit repartir quand la température monte.", "A fan can stop while the PC stays cool (processor at 55 °C). It should start again when the temperature rises.")]
     [InlineData("2 fichiers cochés sur 12", "2 files ticked out of 12")]
     [InlineData("Corbeille vidée : 12 fichiers, 3 Go libérés. 3 fichiers n'ont pas pu être supprimés.", "Recycle Bin emptied: 12 files, 3 GB freed. 3 files could not be deleted.")]
     [InlineData("Démarrage BIOS (MBR) : fichiers recréés sur la partition réservée au système.", "BIOS (MBR) boot: files recreated on the System Reserved partition.")]
