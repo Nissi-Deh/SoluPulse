@@ -34,7 +34,7 @@ public static class SpeedTest
             using var response = await http.GetAsync($"{Server}/__down?bytes=0", HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             pings.Add(watch.Elapsed.TotalMilliseconds);
-            progress.Report(new("Mesure du temps de réponse…", 2 * (i + 1)));
+            progress.Report(new("Mesure du temps de réponse…", 2.0 * (i + 1)));
         }
 
         const string downloading = "Mesure du débit descendant…";

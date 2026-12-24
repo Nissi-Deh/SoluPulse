@@ -936,7 +936,7 @@ internal sealed class SteadyProgress(IProgress<double> progress)
     public void Report(double value)
     {
         value = Math.Clamp(value, 0, 1);
-        if (value >= _last + 0.002 || (value == 1 && _last < 1))
+        if (value >= _last + 0.002 || (value >= 1 && _last < 1))
         {
             _last = value;
             progress.Report(value);

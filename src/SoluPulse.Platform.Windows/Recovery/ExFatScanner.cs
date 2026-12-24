@@ -434,7 +434,7 @@ internal sealed class ExFatWalk : CardWalk
             return null;
         }
 
-        time = time.AddMilliseconds(Math.Min(set[21], (byte)199) * 10);
+        time = time.AddMilliseconds(Math.Min(set[21], (byte)199) * 10.0);
         // Décalage signé sur 7 bits, en quarts d'heure ; le bit de poids fort dit s'il est renseigné.
         var quarters = (sbyte)(set[23] << 1) >> 1;
         return (set[23] & 0x80) != 0 && Math.Abs(quarters) <= 14 * 4
