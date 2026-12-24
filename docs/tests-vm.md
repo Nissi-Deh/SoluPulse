@@ -62,7 +62,7 @@ Le premier script arrête de force le service pour vérifier sa reprise (I3) : n
 | I6 | Client autre que `SoluPulse.Desktop.exe` installé (copie de l'exe ailleurs) | Appel refusé (PermissionDenied) |
 | I7 | Analyse Microsoft Defender du MSI et du dossier installé | Aucune détection (ENF-SEC-07) |
 | I8 | Désinstallation | Service supprimé, fichiers du programme supprimés, PC sans erreur |
-| I9 | Mise à jour (installer 1.0.1 par-dessus 1.0.0) | Historique conservé, service redémarré |
+| I9 | Mise à jour (installer la 2.0 par-dessus une 1.0) | Historique conservé, service redémarré |
 | I10 | PawnIO absent avant installation | PawnIO installé, température CPU et ventilateurs visibles, aucun « capteur indisponible » pour eux |
 | I11 | PawnIO déjà installé (par LibreHardwareMonitor ou FanControl) | PawnIO non réinstallé ; désinstaller SoluPulse laisse PawnIO en place |
 | I12 | Échec forcé de PawnIO (fichier corrompu) | SoluPulse s'installe quand même, capteurs signalés absents |
@@ -75,36 +75,43 @@ Pour chaque action : provoquer la condition, appliquer depuis la fiche, vérifie
 | Action | Provoquer | Vérifier l'effet | Annulation |
 | --- | --- | --- | --- |
 | ACT-CLEAN-TEMP | Fichiers datés de 2 jours dans `%TEMP%` et `C:\Windows\Temp` | Fichiers anciens supprimés, fichiers récents et verrouillés conservés | Non annulable : la fiche l'indique |
-| ACT-CLEAN-WU-CACHE | Mises à jour téléchargées | `SoftwareDistribution\Download` vide, service wuauserv relancé | — |
-| ACT-CLEAN-DO-CACHE | Cache d'optimisation de la distribution | Cache vidé, DoSvc relancé | — |
-| ACT-CLEAN-RECYCLE-BIN | Fichiers dans la corbeille de deux utilisateurs | Seule la corbeille de l'utilisateur qui valide est vidée | — |
+| ACT-CLEAN-WU-CACHE | Mises à jour téléchargées | `SoftwareDistribution\Download` vide, service wuauserv relancé | Sans objet |
+| ACT-CLEAN-DO-CACHE | Cache d'optimisation de la distribution | Cache vidé, DoSvc relancé | Sans objet |
+| ACT-CLEAN-RECYCLE-BIN | Fichiers dans la corbeille de deux utilisateurs | Seule la corbeille de l'utilisateur qui valide est vidée | Sans objet |
 | ACT-STARTUP-DISABLE | Programme ajouté à `Run` (machine et utilisateur) | Désactivé dans le Gestionnaire des tâches, absent au démarrage suivant | Réactivé |
 | ACT-POWER-BALANCED | Plan « Économie d'énergie » actif sur secteur | Plan « Utilisation normale » actif | Plan d'origine restauré |
-| ACT-DRIVE-OPTIMIZE | — | `defrag C: /O` terminé sans erreur (TRIM sur disque virtuel SSD) | — |
-| ACT-SYS-SFC | Fichier système corrompu (copie altérée sur VM jetable) | Point de restauration créé, SFC termine, fichier réparé | — |
-| ACT-SYS-DISM | — | DISM termine avec Internet ; message clair sans Internet | — |
-| ACT-SYS-CHKDSK | — | Vérification au redémarrage suivant | — |
+| ACT-DRIVE-OPTIMIZE | Sans objet | `defrag C: /O` terminé sans erreur (TRIM sur disque virtuel SSD) | Sans objet |
+| ACT-SYS-SFC | Fichier système corrompu (copie altérée sur VM jetable) | Point de restauration créé, SFC termine, fichier réparé | Sans objet |
+| ACT-SYS-DISM | Sans objet | DISM termine avec Internet ; message clair sans Internet | Sans objet |
+| ACT-SYS-CHKDSK | Sans objet | Vérification au redémarrage suivant | Sans objet |
 | ACT-SYS-SERVICE-START | Service automatique arrêté (ex. `Spooler`) | Service démarré | Service arrêté |
 | ACT-SYS-WU-RESET | Windows Update bloqué | Dossiers renommés `*.solupulse-<date>`, recherche de mises à jour OK | Dossiers d'origine remis en place |
-| ACT-NET-FLUSH-DNS | — | `ipconfig /displaydns` vide | — |
-| ACT-NET-RENEW-IP | — | Nouvelle adresse DHCP, connexion rétablie | — |
-| ACT-NET-RESET-WINSOCK | LSP tiers installé | Réinitialisé après redémarrage | — |
-| ACT-NET-RESET-TCPIP | IP fixe configurée | Fiche avertit que l'IP fixe sera effacée ; réseau OK après redémarrage | — |
+| ACT-NET-FLUSH-DNS | Sans objet | `ipconfig /displaydns` vide | Sans objet |
+| ACT-NET-RENEW-IP | Sans objet | Nouvelle adresse DHCP, connexion rétablie | Sans objet |
+| ACT-NET-RESET-WINSOCK | LSP tiers installé | Réinitialisé après redémarrage | Sans objet |
+| ACT-NET-RESET-TCPIP | IP fixe configurée | Fiche avertit que l'IP fixe sera effacée ; réseau OK après redémarrage | Sans objet |
 | ACT-NET-SET-DNS | DNS automatique, puis DNS fixe | Serveurs du fournisseur choisi appliqués | Réglage d'origine (automatique ou fixe) restauré |
-| ACT-NET-RESTART-ADAPTER | — | Carte désactivée puis réactivée, réseau rétabli | — |
+| ACT-NET-RESTART-ADAPTER | Sans objet | Carte désactivée puis réactivée, réseau rétabli | Sans objet |
 | ACT-SEC-FIREWALL-ON | `Set-NetFirewallProfile -Profile Private -Enabled False` | Pare-feu actif sur les trois profils (`Get-NetFirewallProfile`) | Seul le profil privé est de nouveau coupé |
-| ACT-SEC-DEFENDER-UPDATE | — | `Get-MpComputerStatus` : `AntivirusSignatureLastUpdated` à la date du jour | — |
-| ACT-SEC-DEFENDER-SCAN | — | `Get-MpComputerStatus` : `QuickScanEndTime` à l'heure du test | — |
+| ACT-SEC-DEFENDER-UPDATE | Sans objet | `Get-MpComputerStatus` : `AntivirusSignatureLastUpdated` à la date du jour | Sans objet |
+| ACT-SEC-DEFENDER-SCAN | Sans objet | `Get-MpComputerStatus` : `QuickScanEndTime` à l'heure du test | Sans objet |
 | ACT-POWER-FASTSTARTUP-OFF | Démarrage rapide actif (`HiberbootEnabled` = 1) | Valeur à 0, l'arrêt suivant relance complètement Windows (événement Kernel-Boot 27 de type 0) | Valeur 1 remise |
 | ACT-DISK-MOVE-FOLDER | Second disque NTFS ; 2 Go de fichiers dans Téléchargements, dont un ouvert dans un programme | Fichiers dans `E:\<profil>\Downloads`, droits de l'utilisateur, l'Explorateur ouvre le nouvel emplacement après fermeture de session ; le fichier ouvert reste à l'ancien emplacement, sans doublon | Fichiers et emplacement d'origine remis ; refus clair si C: n'a pas la place |
-| ACT-DISK-MOVE-FOLDER (OneDrive) | Documents synchronisé par OneDrive | Dossier absent des choix, refus si forcé | — |
+| ACT-DISK-MOVE-FOLDER (OneDrive) | Documents synchronisé par OneDrive | Dossier absent des choix, refus si forcé | Sans objet |
 | ACT-DISK-LARGE-FILES | Trois fichiers de 200 Mo dans Téléchargements | Seuls les fichiers cochés sont supprimés ; un identifiant inventé est refusé | Non annulable : la fiche l'indique |
-| ACT-CLEAN-DEV-CACHES | Caches pip et npm remplis (`pip download`, `npm cache add`) | Caches vidés, `.nuget\packages` intact | — |
-| ACT-CLEAN-UPDATE-LEFTOVERS | Dossier `%LOCALAPPDATA%\test-updater\pending` avec un fichier | Dossier vidé ; lancé seul en moins de 20 min quand le disque système est presque plein | — |
-| ACT-CLEAN-COMPONENTS | VM ayant reçu des mises à jour cumulatives | DISM termine, espace libéré affiché | — |
+| ACT-CLEAN-DEV-CACHES | Caches pip et npm remplis (`pip download`, `npm cache add`) | Caches vidés, `.nuget\packages` intact | Sans objet |
+| ACT-CLEAN-UPDATE-LEFTOVERS | Dossier `%LOCALAPPDATA%\test-updater\pending` avec un fichier | Dossier vidé ; lancé seul en moins de 20 min quand le disque système est presque plein | Sans objet |
+| ACT-CLEAN-COMPONENTS | VM ayant reçu des mises à jour cumulatives | DISM termine, espace libéré affiché | Sans objet |
 | ACT-POWER-HIBERNATE-OFF | Veille prolongée active | `hiberfil.sys` supprimé, gain affiché | `powercfg /a` : veille prolongée de nouveau disponible |
-| Corrections automatiques | Disque système sous 10 % ; paramètre activé puis désactivé | Activé : temporaires, installeurs et cache de distribution supprimés une seule fois par 24 h, « Lancée automatiquement » au journal. Désactivé : rien ne se lance | — |
-| Recommandations ACT-HW-GUIDE-*, ACT-SEC-GUIDE-* et ACT-DISK-GUIDE-DOCKER | — | Aucune modification du système, entrée au journal ; le guide Docker n'apparaît que si Docker Desktop est installé | — |
+| Corrections automatiques | Disque système sous 10 % ; paramètre activé puis désactivé | Activé : temporaires, installeurs et cache de distribution supprimés une seule fois par 24 h, « Lancée automatiquement » au journal. Désactivé : rien ne se lance | Sans objet |
+| ACT-SYS-RESTORE-ON | Protection du système coupée sur C: | Page « Revenir en arrière » : protection active, bouton « Capturer maintenant » visible | Non annulable : la couper effacerait les captures |
+| ACT-SYS-WINRE-ON | `reagentc /disable` | `reagentc /info` : état « Enabled » ; alerte SYS-WINRE-001 fermée | `reagentc /info` : de nouveau « Disabled » |
+| ACT-SEC-RDP-OFF | Bureau à distance activé (Paramètres > Système > Bureau à distance) | Le réglage est coupé ; alerte SEC-RDP-001 fermée | Le Bureau à distance est de nouveau activé |
+| ACT-SEC-USB-CLEAN | Clé USB avec un dossier caché « Cours », un raccourci « Cours.lnk » vers `wscript.exe x.vbs` et un `x.vbs` caché | Alerte SEC-USB-001 en moins d'une minute ; après correction, raccourci et script dans `C:\ProgramData\SoluPulse\Quarantaine`, dossier « Cours » visible | Raccourci et script de retour sur la clé, dossier de nouveau caché |
+| Rançongiciel (SEC-RANSOM-001) | Script qui renomme 60 fichiers de test de Documents en `.locked` en moins d'une minute | Alerte critique en moins de 2 minutes, retombée une heure plus tard | Sans objet |
+| Captures du système | Protection active ; un point créé il y a moins de 24 h | « Capturer maintenant » ajoute bien un point (limite de 24 h levée puis remise) ; un second clic dans les 5 min est refusé ; « Revenir à cet état » ouvre `rstrui` ; capture hebdomadaire créée 10 min après le démarrage si le dernier point a plus de 7 jours ; entrées « Capture » dans l'audit | Restaurer via `rstrui` : le logiciel installé après la capture a disparu |
+| Alertes ignorées et en observation | Une alerte critique et une alerte « attention » ouvertes ; un compte standard et un compte administrateur | Compte standard : « Ignorer » refusé. Administrateur : l'alerte sort du score et de la liste, entrée « Alerte » dans l'audit, toujours ignorée après un redémarrage du service ; la critique revient après 7 jours (avancer l'horloge de la VM) | « Remettre dans la liste » : l'alerte compte de nouveau |
+| Recommandations ACT-HW-GUIDE-*, ACT-SEC-GUIDE-* et ACT-DISK-GUIDE-DOCKER | Sans objet | Aucune modification du système, entrée au journal ; le guide Docker n'apparaît que si Docker Desktop est installé | Sans objet |
 
 ## Robustesse
 

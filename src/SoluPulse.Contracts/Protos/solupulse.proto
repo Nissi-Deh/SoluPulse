@@ -14,6 +14,10 @@ service AgentService {
   rpc GetStatus (google.protobuf.Empty) returns (StatusReply);
   rpc ListAlerts (ListAlertsRequest) returns (AlertList);
   rpc GetAlert (AlertRequest) returns (AlertInfo);
+  // « C'est fait, vérifie » : refait les mesures de l'alerte et dit si le problème a disparu.
+  rpc CheckAlert (AlertRequest) returns (AlertCheckReply);
+  // Ignorer une alerte, ou la remettre dans la liste. Demande un administrateur (et le code en mode simplifié).
+  rpc SetAlertIgnored (AlertIgnoreRequest) returns (AlertInfo);
 
   // Diagnostic complet à la demande (EF-DIA-08).
   rpc RunDiagnostic (google.protobuf.Empty) returns (StatusReply);
@@ -23,6 +27,8 @@ service AgentService {
   rpc GetActionChoices (ChoicesRequest) returns (ChoicesReply);
   rpc PrepareCorrection (PrepareRequest) returns (CorrectionCard);
   rpc ConfirmCorrection (TokenRequest) returns (CorrectionReply);
+  // Avancement de la correction de l'appelant et du diagnostic complet, demandé toutes les secondes pendant l'attente.
+  rpc GetWorkProgress (WorkProgressRequest) returns (WorkProgressReply);
   rpc CancelCorrection (TokenRequest) returns (google.protobuf.Empty);
   rpc UndoCorrection (UndoRequest) returns (CorrectionReply);
   rpc ListExecutions (ListRequest) returns (ExecutionList);
@@ -37,6 +43,47 @@ service AgentService {
   // Paramètres (EF-IHM-06).
   rpc GetSettings (google.protobuf.Empty) returns (SettingsReply);
   rpc UpdateSettings (SettingsUpdate) returns (SettingsReply);
+  // Mode simplifié : les corrections à risque et les réglages avancés demandent le code du technicien.
+  rpc SetSimpleMode (SimpleModeRequest) returns (SettingsReply);
+
+  // Résumé « votre PC cette semaine » ; l'application l'affiche une fois en notification.
+  rpc GetWeeklySummary (google.protobuf.Empty) returns (WeeklySummaryReply);
+
+  // Résultat d'un test de débit lancé depuis l'application, gardé dans l'historique.
+  rpc RecordSpeedTest (SpeedTestResult) returns (google.protobuf.Empty);
+
+  // Relit les applications installées et leur dernière utilisation (après une désinstallation).
+  rpc RefreshApplications (google.protobuf.Empty) returns (google.protobuf.Empty);
+
+  // Nouvelle version de SoluPulse et listes de détection ; installation seulement si l'installeur est signé.
+  rpc GetUpdateInfo (google.protobuf.Empty) returns (UpdateInfo);
+  rpc CheckUpdates (google.protobuf.Empty) returns (UpdateInfo);
+  rpc InstallUpdate (google.protobuf.Empty) returns (UpdateInfo);
+
+  // Mode du processeur (frais, équilibré, jeu, réglages d'origine), modifiable à tout moment.
+  rpc GetProcessorMode (google.protobuf.Empty) returns (ProcessorModeReply);
+  rpc SetProcessorMode (ProcessorModeRequest) returns (ProcessorModeReply);
+
+  // Disques branchés (externes, clés, cartes, disque retiré d'un autre PC) : santé, tests, Windows à réparer.
+  rpc ListExternalDisks (google.protobuf.Empty) returns (ExternalDiskList);
+  rpc AnalyzeOfflineWindows (OfflineWindowsRequest) returns (OfflineWindowsReport);
+  rpc StartDiskTest (DiskTestRequest) returns (DiskTestList);
+  rpc CancelDiskTest (DiskTestRequest) returns (DiskTestList);
+  rpc ListDiskTests (google.protobuf.Empty) returns (DiskTestList);
+
+  // Fichiers supprimés : le support est seulement lu. L'application reçoit le contenu et l'écrit elle-même, avec les
+  // droits de l'utilisateur, sur un autre volume : le service n'écrit jamais rien.
+  rpc ListRecoveryVolumes (google.protobuf.Empty) returns (RecoveryVolumeList);
+  rpc StartRecoveryScan (RecoveryScanRequest) returns (RecoveryScanInfo);
+  rpc GetRecoveryScan (RecoveryScanId) returns (RecoveryScanInfo);
+  rpc ListDeletedFiles (DeletedFilesRequest) returns (DeletedFileList);
+  rpc ReadDeletedFile (DeletedFileRequest) returns (stream DeletedFileChunk);
+  // Arrête la recherche si elle tourne, et oublie ses résultats.
+  rpc CloseRecoveryScan (RecoveryScanId) returns (google.protobuf.Empty);
+
+  // Captures du système : points de restauration Windows.
+  rpc ListSnapshots (google.protobuf.Empty) returns (SnapshotList);
+  rpc CreateSnapshot (google.protobuf.Empty) returns (SnapshotReply);
 
   // Intégrité du journal d'audit (ENF-SEC-06).
   rpc VerifyAudit (google.protobuf.Empty) returns (AuditReply);
@@ -70,6 +117,11 @@ message StatusReply {
   bool diagnostic_running = 7;
   repeated string rule_errors = 8;
   string agent_version = 9;
+  // Détail des alertes qui comptent, pour expliquer le score ; active_alerts compte aussi les simples conseils.
+  int32 critical_alerts = 10;
+  int32 attention_alerts = 11;
+  // Alertes ouvertes mises de côté : ignorées ou en observation.
+  int32 set_aside_alerts = 12;
 }
 
 message ActionInfo {
@@ -91,6 +143,8 @@ message ActionInfo {
   repeated string multi_choice_parameters = 14;
   // Le point de restauration doit réussir pour que l'action soit appliquée.
   bool restore_point_mandatory = 15;
+  // Mode simplifié : seul un technicien, avec son code, peut lancer cette correction.
+  bool technician_only = 16;
 }
 
 message AlertInfo {
@@ -109,6 +163,10 @@ message AlertInfo {
   optional double trigger_value = 13;
   string metric = 14;
   repeated ActionInfo corrections = 15;
+  string treatment = 16;      // vide, ignoree, observation
+  google.protobuf.Timestamp treatment_until = 17;
+  repeated string shortcuts = 18;
+  string handler = 19;        // solupulse, vous, technicien
 }
 
 message ListAlertsRequest {
@@ -122,6 +180,18 @@ message AlertList {
 
 message AlertRequest {
   string id = 1;
+}
+
+message AlertCheckReply {
+  // resolue, disparue (composant retiré), observation, compteur (d'anciens incidents comptent encore), persistante, indeterminee
+  string result = 1;
+  AlertInfo alert = 2;
+}
+
+message AlertIgnoreRequest {
+  string id = 1;
+  bool ignored = 2;
+  string technician_code = 3;
 }
 
 message ActionList {
@@ -147,6 +217,8 @@ message PrepareRequest {
   string action_id = 1;
   string alert_id = 2;
   map<string, string> parameters = 3;
+  // Exigé en mode simplifié pour les corrections à risque moyen ou élevé.
+  string technician_code = 4;
 }
 
 // La fiche affichée avant validation (EF-COR-02). Le jeton n'est valable qu'une fois,
@@ -171,8 +243,26 @@ message CorrectionReply {
   bool requires_reboot = 5;
 }
 
+message WorkProgressRequest {
+  // Jeton de la correction suivie ; vide pour ne suivre que le diagnostic.
+  string token = 1;
+}
+
+message WorkProgressReply {
+  // Étape de la correction suivie ; vide si elle n'est pas en cours.
+  string step = 1;
+  // Absent tant que l'outil Windows ne donne pas de pourcentage.
+  optional double correction_percent = 2;
+  // Une autre correction ou une annulation est en cours : la correction suivie attend sa fin.
+  bool waiting = 3;
+  // Absent hors d'un diagnostic complet.
+  optional double diagnostic_percent = 4;
+}
+
 message UndoRequest {
   string execution_id = 1;
+  // Exigé en mode simplifié pour une correction réservée au technicien.
+  string technician_code = 2;
 }
 
 message ListRequest {
@@ -256,6 +346,12 @@ message SettingsReply {
   string language = 5;
   repeated RuleThreshold thresholds = 6;
   bool automatic_corrections = 7;
+  bool weekly_snapshots = 8;
+  bool simple_mode = 9;
+  // L'appelant est administrateur : sinon, il ne peut régler que les notifications.
+  bool administrator = 10;
+  // Consulter GitHub une fois par jour : nouvelle version et listes de détection.
+  bool automatic_update_checks = 11;
 }
 
 message SettingsUpdate {
@@ -266,16 +362,290 @@ message SettingsUpdate {
   map<string, double> threshold_overrides = 5;
   repeated string reset_thresholds = 6;
   optional bool automatic_corrections = 7;
+  optional bool weekly_snapshots = 8;
+  // Exigé en mode simplifié pour tout autre réglage que les notifications et les captures.
+  string technician_code = 9;
+  optional bool automatic_update_checks = 10;
+}
+
+message UpdateInfo {
+  bool available = 1;
+  string version = 2;
+  string page_url = 3;
+  // Un installeur MSI et sa fiche signée sont publiés : SoluPulse peut tenter de l'installer après vérification.
+  bool can_install = 4;
+  string message = 5;
+  string lists = 6;
+  string current_version = 7;
+  // Faux tant que les versions publiées n'ont pas pu être consultées.
+  bool checked = 8;
+}
+
+message SpeedTestResult {
+  double download_mbps = 1;
+  double upload_mbps = 2;
+  double latency_ms = 3;
+}
+
+message WeeklySummaryReply {
+  bool available = 1;
+  google.protobuf.Timestamp created_at = 2;
+  string title = 3;
+  string text = 4;
+}
+
+message SimpleModeRequest {
+  bool enabled = 1;
+  // Le nouveau code pour activer le mode, le code actuel pour le désactiver.
+  string technician_code = 2;
+}
+
+message ProcessorModeInfo {
+  string id = 1;
+  string label = 2;
+  string description = 3;
+}
+
+message ProcessorModeReply {
+  bool supported = 1;
+  string mode = 2;              // frais, equilibre, jeu, origine, personnalise
+  repeated ProcessorModeInfo modes = 3;
+  string message = 4;
+}
+
+message ProcessorModeRequest {
+  string mode = 1;
+}
+
+message DetailRow {
+  string label = 1;
+  string value = 2;
+}
+
+message ExternalVolumeInfo {
+  string letter = 1;          // « E: », vide pour une partition sans lettre
+  string label = 2;
+  string file_system = 3;
+  string kind = 4;            // Données, Windows, Démarrage (EFI), Récupération…
+  uint64 size = 5;
+  uint64 free = 6;
+  bool locked = 7;            // chiffré par BitLocker et verrouillé
+  bool needs_repair = 8;      // système de fichiers marqué à réparer
+  string windows_version = 9; // vide si le volume ne contient pas Windows
+}
+
+message ExternalDiskInfo {
+  int32 number = 1;
+  string model = 2;
+  string serial = 3;
+  uint64 size = 4;
+  string bus = 5;
+  string media = 6;
+  bool external = 7;
+  bool offline = 8;
+  DiskCondition health = 9;
+  string health_summary = 10;
+  repeated string findings = 11;
+  repeated DetailRow details = 12;
+  repeated ExternalVolumeInfo volumes = 13;
+  // Empreinte du disque : Windows redonne le même numéro à un autre disque branché ensuite.
+  string fingerprint = 14;
+}
+
+message ExternalDiskList {
+  repeated ExternalDiskInfo disks = 1;
+}
+
+message OfflineWindowsRequest {
+  string letter = 1;
+}
+
+message OfflineFindingInfo {
+  string severity = 1;        // information, attention, critique
+  string title = 2;
+  string text = 3;
+  string action_id = 4;
+}
+
+message OfflineWindowsReport {
+  string letter = 1;
+  string version = 2;
+  repeated OfflineFindingInfo findings = 3;
+  repeated DetailRow details = 4;
+  repeated DetailRow crashes = 5;
+}
+
+enum DiskTestKind {
+  DISK_TEST_KIND_UNSPECIFIED = 0;
+  DISK_TEST_KIND_SURFACE_RAPIDE = 1;
+  DISK_TEST_KIND_SURFACE_COMPLETE = 2;
+  DISK_TEST_KIND_FICHIERS = 3;
+  DISK_TEST_KIND_ECRITURE = 4;
+  DISK_TEST_KIND_CAPACITE = 5;
+}
+
+enum DiskTestState {
+  DISK_TEST_STATE_UNSPECIFIED = 0;
+  DISK_TEST_STATE_EN_COURS = 1;
+  DISK_TEST_STATE_TERMINEE = 2;
+  DISK_TEST_STATE_ECHOUEE = 3;
+  DISK_TEST_STATE_ANNULEE = 4;
+}
+
+enum DiskCondition {
+  DISK_CONDITION_INCONNU = 0;
+  DISK_CONDITION_BON = 1;
+  DISK_CONDITION_ATTENTION = 2;
+  DISK_CONDITION_MAUVAIS = 3;
+}
+
+message DiskTestRequest {
+  int32 disk = 1;
+  DiskTestKind kind = 2;
+  string volume = 3;          // « E: » pour les tests d'un volume
+  string fingerprint = 4;     // celle du disque affiché ; le test est refusé si ce n'est plus lui
+}
+
+message DiskTestInfo {
+  int32 disk = 1;
+  DiskTestKind kind = 2;
+  string volume = 3;
+  DiskTestState state = 4;
+  double progress = 5;        // 0 à 1
+  string result = 6;
+  DiskCondition verdict = 7;
+  google.protobuf.Timestamp started_at = 8;
+  string fingerprint = 9;
+}
+
+message DiskTestList {
+  repeated DiskTestInfo tests = 1;
+}
+
+message SnapshotInfo {
+  uint32 sequence = 1;
+  string description = 2;
+  google.protobuf.Timestamp created_at = 3;
+  string origin = 4;          // manuelle, hebdomadaire, correction, windows
+}
+
+message SnapshotList {
+  string protection = 1;      // active, desactivee, bloquee
+  repeated SnapshotInfo snapshots = 2;
+  bool weekly_enabled = 3;
+}
+
+message SnapshotReply {
+  bool success = 1;
+  string message = 2;
+  SnapshotList list = 3;
 }
 
 message AuditReply {
   bool intact = 1;
   int64 entries = 2;
   int64 first_broken = 3;
+  // Empreintes de contrôle retrouvées dans le journal d'événements de Windows.
+  int64 anchors = 4;
+  // Empreintes que la base ne reconnaît pas : base remplacée ou modifiée, ou écriture d'un autre programme.
+  int64 unrecognized = 5;
 }
 
 message AgentEvent {
-  string kind = 1;      // alerte_ouverte, alerte_resolue, etat
+  string kind = 1;      // alerte_ouverte, alerte_revenue, alerte_resolue, etat, resume
   AlertInfo alert = 2;
   StatusReply status = 3;
+}
+
+message RecoveryVolume {
+  string letter = 1;          // « E: »
+  string label = 2;
+  string file_system = 3;     // NTFS, FAT32, exFAT… ; vide si le support n'est plus lisible par Windows
+  uint64 size = 4;
+  string disk = 5;            // modèle du disque
+  bool external = 6;
+  // SSD : Windows efface vraiment les fichiers supprimés peu après (TRIM), la récupération est rarement possible.
+  bool ssd = 7;
+  bool system = 8;            // volume de Windows : l'utiliser efface peu à peu ce qui est supprimé
+  bool locked = 9;            // BitLocker verrouillé
+  // Identité du volume : une autre clé branchée entre-temps peut reprendre la même lettre.
+  string fingerprint = 10;
+}
+
+message RecoveryVolumeList {
+  repeated RecoveryVolume volumes = 1;
+}
+
+message RecoveryScanRequest {
+  string letter = 1;
+  string fingerprint = 2;
+  // Lit tout le support à la recherche de photos, vidéos et documents reconnus à leur contenu : support formaté ou
+  // abîmé. Long, et les noms d'origine sont perdus.
+  bool deep = 3;
+}
+
+message RecoveryScanId {
+  string id = 1;              // vide : la recherche de ce compte, pour une application rouverte entre-temps
+}
+
+enum RecoveryScanState {
+  RECOVERY_SCAN_STATE_UNSPECIFIED = 0;
+  RECOVERY_SCAN_STATE_EN_COURS = 1;
+  RECOVERY_SCAN_STATE_TERMINEE = 2;
+  RECOVERY_SCAN_STATE_ECHOUEE = 3;
+  RECOVERY_SCAN_STATE_ANNULEE = 4;
+}
+
+message RecoveryScanInfo {
+  string id = 1;
+  string letter = 2;
+  RecoveryScanState state = 3;
+  double percent = 4;         // 0 à 100
+  int32 found = 5;
+  string message = 6;         // échec, ou limite atteinte
+  bool deep = 7;              // recherche approfondie, pour la nommer quand elle est reprise
+  // Le système de fichiers du support est illisible : rien ne distingue les fichiers supprimés de ceux encore présents.
+  bool may_include_existing = 8;
+}
+
+enum RecoveryChance {
+  RECOVERY_CHANCE_UNSPECIFIED = 0;
+  RECOVERY_CHANCE_BONNE = 1;      // emplacement toujours libre
+  RECOVERY_CHANCE_PARTIELLE = 2;  // une partie a été réutilisée ou l'emplacement est incertain
+  RECOVERY_CHANCE_PERDU = 3;      // contenu réécrit ou effacé par le SSD
+}
+
+message DeletedFilesRequest {
+  string id = 1;
+  string search = 2;          // partie du nom ou du dossier
+  string category = 3;        // photos, videos, musique, documents, autres ; vide = tout
+  int32 offset = 4;
+  int32 limit = 5;            // 500 au plus
+  bool include_lost = 6;
+}
+
+message DeletedFileInfo {
+  int32 index = 1;
+  string name = 2;
+  string folder = 3;          // dossier d'origine, « E:\Photos », vide s'il est inconnu
+  uint64 size = 4;
+  google.protobuf.Timestamp modified_at = 5;
+  string category = 6;
+  RecoveryChance chance = 7;
+}
+
+message DeletedFileList {
+  repeated DeletedFileInfo files = 1;
+  int32 total = 2;            // nombre de fichiers qui répondent au filtre
+}
+
+message DeletedFileRequest {
+  string id = 1;
+  int32 index = 2;
+}
+
+message DeletedFileChunk {
+  bytes data = 1;             // 256 Ko au plus
+  // Des secteurs illisibles ont été remplacés par des zéros dans ce morceau.
+  bool damaged = 2;
 }

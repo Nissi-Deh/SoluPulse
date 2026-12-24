@@ -48,10 +48,15 @@ public static class AuditChain
     }
 
     /// <summary>Renvoie le numéro de la première entrée altérée, ou <c>null</c> si la chaîne est intacte.</summary>
-    public static long? FindFirstBrokenEntry(IEnumerable<(long Sequence, string PayloadJson, string PreviousHash, string Hash)> entries)
+    /// <param name="startHash">Empreinte d'où part la chaîne : celle de la dernière entrée purgée, s'il y en a une.</param>
+    /// <param name="startSequence">Numéro attendu de la première entrée, ou <c>null</c> s'il est inconnu.</param>
+    public static long? FindFirstBrokenEntry(
+        IEnumerable<(long Sequence, string PayloadJson, string PreviousHash, string Hash)> entries,
+        string startHash = GenesisHash,
+        long? startSequence = null)
     {
-        var expectedPrevious = GenesisHash;
-        long? expectedSequence = null;
+        var expectedPrevious = startHash;
+        var expectedSequence = startSequence;
         foreach (var (sequence, payload, previous, hash) in entries)
         {
             if (expectedSequence is not null && sequence != expectedSequence)

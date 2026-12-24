@@ -10,7 +10,7 @@ using Alert = SoluPulse.Core.Alert;
 namespace SoluPulse.Agent.Monitoring;
 
 /// <summary>Conversion du modèle métier vers les messages du contrat gRPC.</summary>
-public sealed class AlertMapper(ActionCatalog catalog)
+public sealed class AlertMapper(ActionCatalog catalog, TechnicianLock technician)
 {
     public static string DomainKey(HealthDomain domain) => domain switch
     {
@@ -51,6 +51,13 @@ public sealed class AlertMapper(ActionCatalog catalog)
         _ => "eleve",
     };
 
+    private static string HandlerKey(RuleHandler handler) => handler switch
+    {
+        RuleHandler.SoluPulse => "solupulse",
+        RuleHandler.Technicien => "technicien",
+        _ => "vous",
+    };
+
     public static Timestamp Time(DateTimeOffset value) => Timestamp.FromDateTimeOffset(value);
 
     public ActionInfo Action(ActionDescriptor descriptor)
@@ -69,6 +76,7 @@ public sealed class AlertMapper(ActionCatalog catalog)
             RestorePoint = descriptor.RequiresRestorePoint,
             RestorePointMandatory = descriptor.RestorePointMandatory,
             Automatic = descriptor.Automatic,
+            TechnicianOnly = technician.IsTechnicianOnly(descriptor),
         };
         info.Steps.AddRange(descriptor.Steps);
         info.ParameterNames.AddRange(descriptor.ParameterNames ?? []);
@@ -76,7 +84,7 @@ public sealed class AlertMapper(ActionCatalog catalog)
         return info;
     }
 
-    public AlertInfo Alert(Alert alert, Rule? rule)
+    public AlertInfo Alert(Alert alert, Rule? rule, AlertHandling? handling = null)
     {
         var info = new AlertInfo
         {
@@ -106,17 +114,34 @@ public sealed class AlertMapper(ActionCatalog catalog)
         if (rule is not null)
         {
             info.Corrections.AddRange(rule.Corrections.Where(IsUseful).Select(id => Action(catalog.Get(id).Descriptor)));
+            info.Shortcuts.AddRange(rule.Shortcuts);
+            info.Handler = HandlerKey(rule.Handler
+                ?? (info.Corrections.Any(c => !c.Guide) || rule.Shortcuts.Any(RuleShortcuts.InSoluPulse.Contains) ? RuleHandler.SoluPulse : RuleHandler.Vous));
+        }
+
+        if (handling is not null && alert.State == AlertState.Active)
+        {
+            info.Treatment = handling.Treatment == AlertTreatment.Ignoree ? "ignoree" : "observation";
+            if (handling.Until is { } until)
+            {
+                info.TreatmentUntil = Time(until);
+            }
         }
 
         return info;
     }
 
-    public StatusReply Status(HealthReport report, IReadOnlyList<Alert> active, IReadOnlyList<SensorIssue> issues, AgentState state)
+    /// <param name="active">Les alertes qui comptent.</param>
+    /// <param name="setAside">Nombre d'alertes ouvertes ignorées ou en observation.</param>
+    public StatusReply Status(HealthReport report, IReadOnlyList<Alert> active, int setAside, IReadOnlyList<SensorIssue> issues, AgentState state)
     {
         var reply = new StatusReply
         {
             GlobalScore = report.Global.Value,
             ActiveAlerts = active.Count,
+            CriticalAlerts = active.Count(a => a.Severity == Severity.Critique),
+            AttentionAlerts = active.Count(a => a.Severity == Severity.Attention),
+            SetAsideAlerts = setAside,
             WorstSeverity = SeverityKey(active.Count == 0 ? null : active.Max(a => a.Severity)),
             DiagnosticRunning = state.DiagnosticRunning,
             AgentVersion = typeof(AlertMapper).Assembly.GetName().Version?.ToString(3) ?? "",

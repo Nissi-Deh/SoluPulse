@@ -69,8 +69,10 @@ regles:
       duree_min: 30m
     cause_probable: Pilote manquant, incompatible ou périphérique défaillant
     explication_simple: >
-      Un périphérique de votre PC ne fonctionne pas correctement. Le détail est visible dans l'inventaire.
-    explication_technique: Au moins un Win32_PnPEntity avec ConfigManagerErrorCode différent de 0.
+      Un périphérique de votre PC ne fonctionne pas correctement, souvent faute de pilote.
+      L'inventaire indique lequel, pourquoi, et le fabricant chez qui trouver le pilote.
+    explication_technique: Au moins un Win32_PnPEntity avec ConfigManagerErrorCode différent de 0 (hors 22, désactivé, et 45, débranché).
+    corrections: [ACT-SYS-DEVICE-RESCAN, ACT-SYS-DRIVER-INSTALL, ACT-SYS-GUIDE-DRIVER]
 
   - id: SYS-SVC-001
     domaine: systeme
@@ -103,6 +105,7 @@ regles:
       réinitialiser Windows Update.
     explication_technique: Recherche Windows Update « IsInstalled=0 and IsHidden=0 » non vide depuis 7 jours.
     corrections: [ACT-SYS-WU-RESET, ACT-CLEAN-WU-CACHE]
+    raccourcis: [windows-update]
 
   - id: SYS-REBOOT-001
     domaine: systeme
@@ -117,6 +120,7 @@ regles:
     explication_simple: >
       Windows attend un redémarrage pour finir d'installer des mises à jour. Redémarrez quand vous pouvez.
     explication_technique: Clé RebootRequired de Windows Update ou PendingFileRenameOperations présente.
+    raccourcis: [redemarrer]
 
   - id: SYS-UPTIME-001
     domaine: systeme
@@ -135,6 +139,7 @@ regles:
       Temps écoulé depuis le dernier démarrage du noyau supérieur à 14 jours. Un arrêt avec
       démarrage rapide (HiberbootEnabled) met le noyau en veille prolongée au lieu de l'arrêter.
     corrections: [ACT-POWER-FASTSTARTUP-OFF]
+    raccourcis: [redemarrer]
 
   - id: SYS-STARTUP-001
     domaine: systeme
@@ -179,8 +184,9 @@ regles:
     cause_probable: Un programme utilise tout le processeur
     explication_simple: >
       Le processeur travaille à fond depuis un quart d'heure. Le PC peut être lent.
-      La liste des programmes les plus gourmands est dans l'inventaire.
+      Le bouton ci-dessous montre les programmes les plus gourmands et permet de les fermer.
     explication_technique: Utilisation CPU moyenne au-dessus de 90 % pendant 15 minutes.
+    raccourcis: [programmes]
 
   - id: SYS-POWER-001
     domaine: systeme

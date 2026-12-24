@@ -1,17 +1,20 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              x:Class="SoluPulse.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
   <DockPanel>
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="12" Margin="0,16,0,0">
-      <Button Classes="primary" Content="Enregistrer" Command="{Binding SaveCommand}" />
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="12" Margin="8,14,28,18">
+      <Button Classes="primary" Content="Enregistrer" Classes.busy="{Binding SaveCommand.IsRunning}" Command="{Binding SaveCommand}" />
+      <c:WorkProgress Width="220" Active="{Binding SaveCommand.IsRunning}" Expected="5" />
       <TextBlock Text="{Binding Message}" VerticalAlignment="Center" />
       <TextBlock Classes="error" Text="{Binding Error}" VerticalAlignment="Center" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel>
     <ScrollViewer>
-      <StackPanel Spacing="16">
+      <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
         <TextBlock Classes="h1" Text="Paramètres" />
+        <TextBlock Classes="lead" Margin="0,-8,0,4" Text="Quand vous prévenir, ce que SoluPulse peut faire seul, la langue et les mises à jour. Cliquez sur « Enregistrer » pour garder vos choix." />
 
         <Border Classes="card">
           <StackPanel Spacing="12">
@@ -21,6 +24,41 @@
               <TextBlock Text="Me prévenir à partir du niveau" VerticalAlignment="Center" />
               <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding MinSeverity}" MinWidth="160" />
             </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="h2" Text="Mode simplifié (PC d'un proche)" />
+            <TextBlock TextWrapping="Wrap" Text="{Binding SimpleModeText}" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBox Text="{Binding TechnicianCode}" PasswordChar="•" Watermark="Code du technicien" Width="200" />
+              <TextBox Text="{Binding TechnicianCodeConfirm}" PasswordChar="•" Watermark="Répéter le code" Width="200" IsVisible="{Binding !SimpleMode}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="Activer le mode simplifié" Command="{Binding ToggleSimpleModeCommand}" IsVisible="{Binding !SimpleMode}" />
+              <Button Content="Désactiver le mode simplifié" Command="{Binding ToggleSimpleModeCommand}" IsVisible="{Binding SimpleMode}" />
+            </StackPanel>
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding SimpleMode}" Text="Pour modifier les réglages ci-dessous, saisissez le code du technicien avant de cliquer sur « Enregistrer »." />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="h2" Text="Mode du processeur" />
+            <TextBlock TextWrapping="Wrap" Text="Choisissez comment le processeur utilise son turbo : moins de chaleur et de bruit, ou le maximum de vitesse pour jouer." />
+            <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding ApplyingMode}" Expected="5" />
+            <ListBox AutoScrollToSelectedItem="False" ItemsSource="{Binding ProcessorModes}" SelectedItem="{Binding ProcessorMode}" IsVisible="{Binding ProcessorModeSupported}" IsEnabled="{Binding !Busy}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ProcessorModeItem">
+                  <StackPanel Spacing="2" Margin="0,4">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" FontSize="12" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ProcessorModeText}" />
           </StackPanel>
         </Border>
 
@@ -40,8 +78,29 @@
               <NumericUpDown Value="{Binding RetentionDays}" Minimum="7" Maximum="365" Increment="1" FormatString="0" Width="130" />
               <TextBlock Text="jours (ensuite, moyennes par heure)" VerticalAlignment="Center" Classes="muted" />
             </StackPanel>
-            <ToggleSwitch IsChecked="{Binding InternetProbes}" OnContent="Tester la connexion Internet (quelques pings, aucune donnée envoyée)" OffContent="Tests de connexion Internet désactivés" />
-            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Langue : français. L'anglais arrivera dans une prochaine version." />
+            <ToggleSwitch IsChecked="{Binding InternetProbes}" OnContent="Tester la connexion Internet (quelques pings vers deux serveurs, qui voient votre adresse IP)" OffContent="Tests de connexion Internet désactivés" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Langue / Language" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="160" />
+            </StackPanel>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LanguageMessage}" IsVisible="{Binding LanguageMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="h2" Text="Mises à jour de SoluPulse" />
+            <TextBlock Text="{Binding UpdateText}" TextWrapping="Wrap" />
+            <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding CheckUpdatesCommand.IsRunning}" Expected="5" />
+            <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding InstallUpdateCommand.IsRunning}" Since="{Binding BusySince}" Expected="120" />
+            <TextBlock Text="{Binding ListsText}" Classes="muted" TextWrapping="Wrap" />
+            <ToggleSwitch IsChecked="{Binding AutomaticUpdateChecks}" OnContent="Vérifier une fois par jour" OffContent="Vérifier seulement quand je le demande" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="Vérifier maintenant" Command="{Binding CheckUpdatesCommand}" IsEnabled="{Binding !Busy}" />
+              <Button Classes="primary" Content="Installer la mise à jour" Command="{Binding InstallUpdateCommand}" IsVisible="{Binding CanInstallUpdate}" IsEnabled="{Binding !Busy}" />
+              <Button Content="Ouvrir la page de la version" Command="{Binding OpenUpdatePageCommand}" IsVisible="{Binding UpdateAvailable}" />
+            </StackPanel>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="SoluPulse cherche sur GitHub une nouvelle version et de nouvelles listes de détection (firmwares dangereux, logiciels à faille connue, fins de support). GitHub voit l'adresse IP du PC et la version de SoluPulse, rien d'autre. Sans cette vérification, les listes ne sont plus mises à jour. SoluPulse n'installe lui-même qu'une version signée, et seulement si vous le demandez." />
           </StackPanel>
         </Border>
 
@@ -49,6 +108,7 @@
           <!-- Mentions légales appropriées (GPL-3.0, article 0). -->
           <StackPanel Spacing="8">
             <TextBlock Classes="h2" Text="À propos de SoluPulse" />
+            <Button Content="Revoir la visite guidée" Command="{Binding StartTourCommand}" />
             <TextBlock Text="{Binding Version}" />
             <TextBlock TextWrapping="Wrap" Text="© 2026 Solutech. SoluPulse est un logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la licence GNU GPL version 3 ou ultérieure." />
             <TextBlock TextWrapping="Wrap" Text="SoluPulse est fourni SANS AUCUNE GARANTIE, dans les limites permises par la loi." />
@@ -60,9 +120,8 @@
           </StackPanel>
         </Border>
 
-        <Border Classes="card">
+        <Expander Header="Pour les techniciens : seuils d'alerte" HorizontalAlignment="Stretch">
           <StackPanel Spacing="10">
-            <TextBlock Classes="h2" Text="Seuils d'alerte" />
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="Laissez vide pour garder le seuil recommandé." />
             <ItemsControl ItemsSource="{Binding Thresholds}">
               <ItemsControl.ItemTemplate>
@@ -78,7 +137,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </Border>
+        </Expander>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

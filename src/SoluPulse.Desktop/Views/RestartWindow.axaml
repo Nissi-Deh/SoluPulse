@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+        xmlns:v="using:SoluPulse.Desktop.Views"
+        xmlns:s="using:SoluPulse.Desktop.Services"
+        xmlns:ui="using:SoluPulse.Desktop.Controls"
+        x:Class="SoluPulse.Desktop.Views.RestartWindow"
+        x:DataType="vm:RestartViewModel"
+        Title="SoluPulse : redémarrer le PC"
+        Icon="avares://SoluPulse.Desktop/Assets/solupulse.ico"
+        Width="560" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource PageBackground}">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="28,16">
+      <Button HorizontalAlignment="Right" Content="Fermer cette fenêtre" Command="{Binding CloseCommand}" IsCancel="True" />
+    </Border>
+    <StackPanel Spacing="14" Margin="28,24,28,26">
+      <TextBlock Classes="h2" FontSize="25" Text="Redémarrer le PC" />
+      <TextBlock TextWrapping="Wrap" LineHeight="21" Text="Quand voulez-vous redémarrer ?" />
+      <ui:Notice State="{x:Static s:Palette.AttentionBrush}"
+                 Text="Enregistrez vos fichiers. Si vous choisissez plus tard, Windows fermera tout à l'heure prévue, sans vous redemander." />
+      <WrapPanel ItemSpacing="10" LineSpacing="10">
+        <Button Classes="primary" Content="Maintenant" Command="{Binding NowCommand}" IsEnabled="{Binding !Busy}" />
+        <Button Content="Dans une heure" Command="{Binding InOneHourCommand}" IsEnabled="{Binding !Busy}" />
+        <Button Content="Ce soir à 22 h" Command="{Binding EveningCommand}" IsEnabled="{Binding !Busy}" IsVisible="{Binding EveningPossible}" />
+      </WrapPanel>
+      <ui:Notice Text="{Binding Message}" State="{x:Static s:Palette.InformationBrush}" />
+      <ui:Notice Text="{Binding Error}" />
+      <Button Content="Annuler un redémarrage prévu" Command="{Binding CancelCommand}" IsEnabled="{Binding !Busy}" />
+    </StackPanel>
+  </DockPanel>
+</Window>

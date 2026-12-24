@@ -1,4 +1,5 @@
 using SoluPulse.Core.Corrections;
+using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Platform.Windows.Actions;
 
@@ -47,19 +48,9 @@ public abstract class ServiceCacheCleanupAction(string serviceName, string folde
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var wasRunning = await Services.StopAsync(serviceName, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var (count, bytes, _) = await Task.Run(() => Files.Delete([folder]), cancellationToken).ConfigureAwait(false);
-            return ActionOutcome.Ok($"{count} fichiers supprimés, {Files.Size(bytes)} libérés.");
-        }
-        finally
-        {
-            if (wasRunning)
-            {
-                await Services.StartAsync(serviceName, CancellationToken.None).ConfigureAwait(false);
-            }
-        }
+        var (count, bytes) = (0, 0L);
+        var warning = await Services.WhileStoppedAsync([serviceName], () => (count, bytes, _) = Files.Delete([folder]), cancellationToken).ConfigureAwait(false);
+        return ActionOutcome.Ok($"{count} fichiers supprimés, {Files.Size(bytes)} libérés.{warning}");
     }
 }
 
@@ -93,7 +84,7 @@ public sealed class EmptyRecycleBinAction : SystemActionBase
         "Vider la corbeille",
         "Supprime définitivement les fichiers de votre corbeille. Ils ne pourront pas être récupérés.",
         ["Supprimer le contenu de votre corbeille sur chaque disque"],
-        RiskLevel.Faible, Reversible: false, RequiresReboot: false, TimeSpan.FromMinutes(1));
+        RiskLevel.Faible, Reversible: false, RequiresReboot: false, TimeSpan.FromMinutes(1), PersonalFiles: true);
 
     public override Task<ActionEstimate> EstimateAsync(ActionContext context, CancellationToken cancellationToken) => Task.Run(() =>
     {
@@ -109,7 +100,7 @@ public sealed class EmptyRecycleBinAction : SystemActionBase
 
     private static IEnumerable<string> Folders(string sid)
     {
-        if (!StartupInventory.IsUserSid(sid))
+        if (!UserProfiles.IsPerson(sid))
         {
             throw new ActionParameterException("Utilisateur inconnu.");
         }

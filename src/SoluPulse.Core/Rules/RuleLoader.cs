@@ -226,6 +226,24 @@ public static partial class RuleLoader
             Error($"Correction « {action} » absente du catalogue d'actions.");
         }
 
+        var shortcuts = dto.Raccourcis ?? [];
+        foreach (var shortcut in shortcuts.Where(s => !RuleShortcuts.Exists(s)))
+        {
+            Error($"Raccourci « {shortcut} » inconnu.");
+        }
+
+        RuleHandler? handler = null;
+        if (dto.Qui is not null && (handler = dto.Qui.Trim().ToLowerInvariant() switch
+            {
+                "solupulse" => RuleHandler.SoluPulse,
+                "vous" => RuleHandler.Vous,
+                "technicien" => RuleHandler.Technicien,
+                _ => null,
+            }) is null)
+        {
+            Error("Champ « qui » invalide (solupulse, vous ou technicien).");
+        }
+
         if (errors.Count > 0 || conditions.Count == 0)
         {
             return null;
@@ -244,7 +262,11 @@ public static partial class RuleLoader
             dto.ExplicationSimple!.Trim(),
             string.IsNullOrWhiteSpace(dto.ExplicationTechnique) ? null : dto.ExplicationTechnique.Trim(),
             corrections,
-            file);
+            file)
+        {
+            Shortcuts = shortcuts,
+            Handler = handler,
+        };
     }
 
     private static ComparisonOperator? ParseOperator(string? text) => text?.Trim() switch
@@ -302,6 +324,8 @@ public static partial class RuleLoader
         public string? ExplicationSimple { get; set; }
         public string? ExplicationTechnique { get; set; }
         public List<string>? Corrections { get; set; }
+        public List<string>? Raccourcis { get; set; }
+        public string? Qui { get; set; }
     }
 
     private sealed class ConditionGroupDto

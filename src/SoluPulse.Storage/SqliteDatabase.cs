@@ -93,6 +93,32 @@ public sealed class SqliteDatabase
             PRIMARY KEY (collector, sensor)
         );
         """,
+
+        // Journal d'audit : point de départ de la chaîne après une purge, et secret du sceau des empreintes.
+        """
+        CREATE TABLE audit_checkpoint (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            seq INTEGER NOT NULL,
+            hash TEXT NOT NULL
+        );
+        CREATE TABLE audit_key (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            key BLOB NOT NULL
+        );
+        """,
+
+        // Ce que l'utilisateur a décidé pour une alerte : ignorée, ou corrigée et en observation.
+        """
+        CREATE TABLE alert_handling (
+            rule_id TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            treatment INTEGER NOT NULL,
+            since INTEGER NOT NULL,
+            until INTEGER,
+            baseline_json TEXT NOT NULL,
+            PRIMARY KEY (rule_id, subject)
+        );
+        """,
     ];
 
     private readonly string _connectionString;

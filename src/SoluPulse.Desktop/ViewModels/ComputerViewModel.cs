@@ -34,6 +34,9 @@ public sealed class DetailRow(string label, string value, Color? state = null)
     public IBrush StateBrush { get; } = new SolidColorBrush(state ?? Palette.Unknown);
 }
 
+/// <summary>Bouton d'une fiche : ouvre une correction du catalogue, ou la page « Applications » sans <paramref name="ActionId"/>.</summary>
+public sealed record CardAction(string Label, string ActionId);
+
 public sealed class ComponentCard(Geometry icon, string title, string? subtitle = null)
 {
     public Geometry Icon { get; } = icon;
@@ -47,6 +50,10 @@ public sealed class ComponentCard(Geometry icon, string title, string? subtitle 
     public List<GaugeItem> Gauges { get; } = [];
 
     public List<DetailRow> Details { get; } = [];
+
+    public List<CardAction> Actions { get; } = [];
+
+    public bool HasActions => Actions.Count > 0;
 
     public string Hint { get; set; } = "";
 
@@ -67,7 +74,7 @@ public sealed class SensorGroup(string title, IReadOnlyList<DetailRow> rows)
 }
 
 /// <summary>« Mon PC » : chaque composant détecté, ses caractéristiques et ses mesures en direct.</summary>
-public sealed partial class ComputerViewModel(AgentClient client) : PageViewModel
+public sealed partial class ComputerViewModel(AgentClient client, MainViewModel main) : PageViewModel
 {
     public override string Title => "Mon PC";
 
@@ -107,8 +114,24 @@ public sealed partial class ComputerViewModel(AgentClient client) : PageViewMode
         Empty = Cards.Count == 0;
     });
 
+    /// <summary>Demandé par « Libérer de l'espace » : la vue amène la fiche de l'espace disque à l'écran, une fois.</summary>
+    public bool OpenOnDiskSpace { get; set; }
+
     [RelayCommand]
     private Task ReloadAsync() => RefreshAsync();
+
+    /// <summary>Rien n'est lancé ici : la fiche de correction explique et demande la validation.</summary>
+    [RelayCommand]
+    private async Task RunCardActionAsync(CardAction action)
+    {
+        if (action.ActionId.Length == 0)
+        {
+            main.Navigate(main.Apps);
+            return;
+        }
+
+        await RunAsync(() => main.OpenActionAsync(action.ActionId));
+    }
 }
 
 /// <summary>Dernières valeurs des métriques ; une valeur vieille de plus d'un jour est ignorée.</summary>
@@ -188,6 +211,8 @@ internal static class JsonRead
 /// <summary>Construit les fiches des composants à partir de l'inventaire et des dernières mesures.</summary>
 internal static class ComponentCards
 {
+    public const string DiskSpace = "Espace disque";
+
     public static IEnumerable<ComponentCard> Build(Snapshots snapshots, MetricValues metrics)
     {
         var hardware = snapshots["materiel"];
@@ -196,6 +221,7 @@ internal static class ComponentCards
             Computer(hardware, snapshots["windows"], metrics),
             Security(snapshots["securite"], metrics),
             Processor(hardware, metrics),
+            Cooling(snapshots["capteurs"], metrics),
             Memory(hardware, metrics),
         };
         cards.AddRange(Graphics(hardware, metrics));
@@ -356,6 +382,54 @@ internal static class ComponentCards
         return card;
     }
 
+    /// <summary>
+    /// Les ventilateurs, visibles sans ouvrir la liste des capteurs. Si le PC ne donne pas leur vitesse, la fiche
+    /// le dit : une fiche absente laisserait croire à un oubli.
+    /// </summary>
+    private static ComponentCard? Cooling(JsonElement sensors, MetricValues metrics)
+    {
+        var fans = Fans(sensors, metrics).ToList();
+        if (fans.Count == 0 && sensors.ValueKind != JsonValueKind.Array)
+        {
+            return null; // Les capteurs n'ont pas encore été lus.
+        }
+
+        var card = new ComponentCard(Icons.Fan, "Refroidissement", "Vitesse des ventilateurs");
+        foreach (var (name, speed) in fans)
+        {
+            card.Gauges.Add(new GaugeItem(name, speed, null, Palette.Information));
+        }
+
+        if (fans.Count > 0)
+        {
+            return card;
+        }
+
+        card.Hint = "Ce PC ne communique pas la vitesse de ses ventilateurs à Windows. Surveillez plutôt la température du processeur : elle monte si un ventilateur s'encrasse ou tombe en panne.";
+        return card;
+    }
+
+    internal static IEnumerable<(string Name, string Speed)> Fans(JsonElement sensors, MetricValues metrics)
+    {
+        foreach (var family in new[] { "ventilateur", "ventilateur_gpu", "ventilateur_boitier" })
+        {
+            foreach (var fan in metrics.Subjects($"{family}.").Order(StringComparer.Ordinal))
+            {
+                if (metrics[$"{family}.{fan}.tours_min"] is { } speed)
+                {
+                    yield return (MetricLabels.Fan(family, fan) ?? FanName(sensors, fan) ?? "Ventilateur", speed < 1 ? "à l'arrêt" : $"{Number(speed)} tr/min");
+                }
+            }
+        }
+    }
+
+    /// <summary>Nom donné par le capteur : la mesure ne garde que « composant + capteur » sous forme abrégée.</summary>
+    private static string? FanName(JsonElement sensors, string subject) => sensors.Items()
+        .SelectMany(c => c.Items("capteurs").Select(s => (Component: c.Str("composant"), Name: s.Str("nom"))))
+        .Where(s => Format.Segment($"{s.Component} {s.Name}") == subject)
+        .Select(s => s.Name)
+        .FirstOrDefault();
+
     private static ComponentCard? Memory(JsonElement hardware, MetricValues metrics)
     {
         var memory = hardware.Get("Memoire");
@@ -389,7 +463,7 @@ internal static class ComponentCards
                 module.Str("type"),
                 module.Num("frequenceMhz") is { } mhz and > 0 ? $"{Number(mhz)} MHz" : null,
                 module.Str("fabricant"),
-                module.Str("reference")) ?? "—"));
+                module.Str("reference")) ?? "non indiqué"));
         }
 
         if (slots is { } slotCount && slotCount > modules.Count && modules.Count > 0)
@@ -471,14 +545,47 @@ internal static class ComponentCards
                 card.Details.Add(new DetailRow("Prédiction SMART", "panne probable", Palette.Critique));
             }
 
-            Add(card, "Heures de fonctionnement", metrics[$"{prefix}.heures_fonctionnement"] is { } hours ? $"{Number(hours)} h" : null);
-            foreach (var (metric, label) in new[] { ("secteurs_realloues", "Secteurs réalloués"), ("secteurs_en_attente", "Secteurs en attente"), ("secteurs_irrecuperables", "Secteurs irrécupérables") })
+            if (metrics[$"{prefix}.avertissement_critique"] == 1)
             {
+                card.Details.Add(new DetailRow("Le SSD signale", "un état critique", Palette.Critique));
+            }
+
+            if (metrics[$"{prefix}.reserve_pct"] is { } spare)
+            {
+                card.Details.Add(new DetailRow("Réserve du SSD", $"{Number(spare)} %", spare >= 50 ? Palette.Ok : spare >= 20 ? Palette.Attention : Palette.Critique));
+            }
+
+            if (disk.Str("firmwareARisque") is { } firmwareRisk)
+            {
+                card.Details.Add(new DetailRow("Firmware", firmwareRisk, Palette.Critique));
+            }
+            else
+            {
+                Add(card, "Firmware", disk.Str("firmware"));
+            }
+
+            Add(card, "Heures de fonctionnement", metrics[$"{prefix}.heures_fonctionnement"] is { } hours ? $"{Number(hours)} h" : null);
+            foreach (var (metric, label) in new[]
+            {
+                ("secteurs_realloues", "Secteurs réalloués"), ("secteurs_en_attente", "Secteurs en attente"), ("secteurs_irrecuperables", "Secteurs irrécupérables"),
+                ("erreurs_non_corrigees", "Erreurs non corrigées"), ("erreurs_cable", "Erreurs de câble"), ("erreurs_media", "Erreurs de données"),
+            })
+            {
+                // Sur un SSD NVMe, les erreurs non corrigées sont déjà comptées dans les erreurs de données.
+                if (metric == "erreurs_non_corrigees" && metrics[$"{prefix}.erreurs_media"] is not null)
+                {
+                    continue;
+                }
+
                 if (metrics[$"{prefix}.{metric}"] is { } count)
                 {
-                    card.Details.Add(new DetailRow(label, Number(count), count < 1 ? Palette.Ok : Palette.Attention));
+                    var rising = metrics[$"{prefix}.{metric}_hausse_30j"] is >= 1;
+                    card.Details.Add(new DetailRow(label, rising ? $"{Number(count)} (en hausse)" : Number(count), count < 1 ? Palette.Ok : rising ? Palette.Critique : Palette.Attention));
                 }
             }
+
+            Add(card, "Arrêts non sécurisés", metrics[$"{prefix}.arrets_non_securises"] is { } unsafeShutdowns ? Number(unsafeShutdowns) : null);
+            Add(card, "Usure totale prévisible", Forecast(metrics[$"{prefix}.jours_avant_usure_totale"], 3650));
 
             yield return card;
         }
@@ -492,7 +599,16 @@ internal static class ComponentCards
             return null;
         }
 
-        var card = new ComponentCard(Icons.Volumes, "Espace disque", $"{list.Count} volume{(list.Count > 1 ? "s" : "")}");
+        var card = new ComponentCard(Icons.Volumes, DiskSpace, $"{list.Count} volume{(list.Count > 1 ? "s" : "")}")
+        {
+            Actions =
+            {
+                new("Supprimer les fichiers temporaires…", "ACT-CLEAN-TEMP"),
+                new("Vider la corbeille…", "ACT-CLEAN-RECYCLE-BIN"),
+                new("Trouver les gros fichiers…", "ACT-DISK-LARGE-FILES"),
+                new("Voir les applications inutilisées", ""),
+            },
+        };
         double? systemFreePercent = null;
         foreach (var volume in list)
         {
@@ -538,8 +654,20 @@ internal static class ComponentCards
 
         Add(card, "Capacité d'origine", metrics["batterie.capacite_origine_mwh"] is { } designed ? $"{Number(designed / 1000)} Wh" : null);
         Add(card, "Capacité actuelle", metrics["batterie.capacite_actuelle_mwh"] is { } full ? $"{Number(full / 1000)} Wh" : null);
+        Add(card, "Puissance de charge", metrics["batterie.puissance_charge_w"] is { } chargeWatts ? $"{Number(chargeWatts)} W" : null);
+        Add(card, "Consommation sur batterie", metrics["batterie.puissance_decharge_w"] is { } drainWatts ? $"{Number(drainWatts)} W" : null);
+        Add(card, "Remplacement prévisible", Forecast(metrics["batterie.jours_avant_remplacement"], 1825));
         return card;
     }
+
+    /// <summary>« vers mars 2028 », d'après la vitesse d'usure ; rien si l'usure est trop lente pour le dire.</summary>
+    internal static string? Forecast(double? days, double cap) => days switch
+    {
+        null => null,
+        <= 0 => "dès maintenant",
+        { } d when d >= cap => null,
+        { } d => $"vers {DateTime.Today.AddDays(d).ToString("MMMM yyyy", Format.French)}",
+    };
 
     private static ComponentCard Network(JsonElement hardware, MetricValues metrics)
     {
@@ -568,7 +696,7 @@ internal static class ComponentCards
         {
             var state = adapter.Str("etat");
             card.Details.Add(new DetailRow(adapter.Str("nom") ?? "Carte réseau",
-                Join(state, adapter.Num("vitesseMbps") is { } speed and > 0 ? $"{Number(speed)} Mbit/s" : null) ?? "—",
+                Join(state, adapter.Num("vitesseMbps") is { } speed and > 0 ? $"{Number(speed)} Mbit/s" : null) ?? "inconnu",
                 state == "connectée" ? Palette.Ok : Palette.Unknown));
         }
 
@@ -643,6 +771,8 @@ internal static class MetricLabels
         ["alimentation"] = "Alimentation",
         ["reseau"] = "Réseau",
         ["ventilateur"] = "Ventilateur",
+        ["ventilateur_gpu"] = "Ventilateur de la carte graphique",
+        ["ventilateur_boitier"] = "Ventilateur du boîtier",
         ["carte_mere"] = "Carte mère",
         ["securite"] = "Sécurité",
         ["systeme"] = "Système",
@@ -674,6 +804,15 @@ internal static class MetricLabels
         ["heures_fonctionnement"] = "heures de fonctionnement",
     };
 
+    /// <summary>Nom clair d'un ventilateur que sa famille ou le BIOS HP identifie, sinon null.</summary>
+    public static string? Fan(string family, string subject) => family switch
+    {
+        "ventilateur" when subject == "hp_cpu_fan" => "Ventilateur du processeur",
+        "ventilateur_gpu" => "Ventilateur de la carte graphique",
+        "ventilateur_boitier" => "Ventilateur du boîtier",
+        _ => null,
+    };
+
     public static string Describe(string metric)
     {
         var parts = metric.Split('.');
@@ -682,8 +821,13 @@ internal static class MetricLabels
             return metric;
         }
 
-        var component = Components.GetValueOrDefault(parts[0], parts[0].Replace('_', ' '));
-        var measure = Measures.GetValueOrDefault(parts[^1], parts[^1].Replace('_', ' '));
+        if (parts.Length == 3 && Fan(parts[0], parts[1]) is { } fan)
+        {
+            return $"{Loc.T(fan)} : {Loc.T(Measures.GetValueOrDefault(parts[2], parts[2]))}";
+        }
+
+        var component = Loc.T(Components.GetValueOrDefault(parts[0], parts[0].Replace('_', ' ')));
+        var measure = Loc.T(Measures.GetValueOrDefault(parts[^1], parts[^1].Replace('_', ' ')));
         var subject = string.Join(' ', parts[1..^1]).Replace('_', ' ');
         return subject.Length > 0 && subject != "systeme" ? $"{component} {subject} : {measure}" : $"{component} : {measure}";
     }

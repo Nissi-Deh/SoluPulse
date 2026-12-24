@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Textes français de la fenêtre d'installation (thème standard de WiX, en anglais sans ce fichier).
+  Pas de nom en .wxl : WiX le prendrait aussi pour les textes du MSI.
+-->
+<WixLocalization Culture="fr-fr" Language="1036" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="Caption" Value="Installation de [WixBundleName]" />
+  <String Id="Title" Value="[WixBundleName]" />
+  <String Id="CheckingForUpdatesLabel" Value="Recherche de mises à jour" />
+  <String Id="UpdateButton" Value="&amp;Mettre à jour vers la version [WixStdBAUpdateAvailable]" />
+  <String Id="InstallVersion" Value="Version [WixBundleVersion]" />
+  <String Id="ConfirmCancelMessage" Value="Voulez-vous vraiment annuler ?" />
+  <String Id="ExecuteUpgradeRelatedBundleMessage" Value="Version précédente" />
+  <String Id="HelpHeader" Value="Aide de l'installation" />
+  <String Id="HelpText" Value="/install | /repair | /uninstall | /layout [dossier] - installe, répare, désinstalle ou&#xA;   crée une copie locale complète dans le dossier. Sans option : installation.&#xA;&#xA;/passive | /quiet - affiche une fenêtre réduite sans question, ou n'affiche rien.&#xA;&#xA;/norestart - empêche le redémarrage. Sans cette option, une question est posée avant.&#xA;/log journal.txt - écrit le journal dans ce fichier. Sans cette option, il est créé dans %TEMP%." />
+  <String Id="HelpCloseButton" Value="&amp;Fermer" />
+  <String Id="InstallAcceptCheckbox" Value="J'&amp;accepte les conditions de la licence" />
+  <String Id="InstallOptionsButton" Value="&amp;Options" />
+  <String Id="InstallInstallButton" Value="&amp;Installer" />
+  <String Id="InstallCancelButton" Value="A&amp;nnuler" />
+  <String Id="OptionsHeader" Value="Options d'installation" />
+  <String Id="OptionsLocationLabel" Value="Dossier d'installation :" />
+  <String Id="OptionsBrowseButton" Value="&amp;Parcourir" />
+  <String Id="OptionsOkButton" Value="&amp;OK" />
+  <String Id="OptionsCancelButton" Value="A&amp;nnuler" />
+  <String Id="ProgressHeader" Value="Installation en cours" />
+  <String Id="ProgressLabel" Value="Étape :" />
+  <String Id="OverallProgressPackageText" Value="Préparation..." />
+  <String Id="ProgressCancelButton" Value="A&amp;nnuler" />
+  <String Id="ModifyHeader" Value="SoluPulse est déjà installé" />
+  <String Id="ModifyRepairButton" Value="&amp;Réparer" />
+  <String Id="ModifyUninstallButton" Value="&amp;Désinstaller" />
+  <String Id="ModifyCancelButton" Value="A&amp;nnuler" />
+  <String Id="SuccessHeader" Value="C'est terminé" />
+  <String Id="SuccessCacheHeader" Value="Fichiers préparés" />
+  <String Id="SuccessInstallHeader" Value="Installation terminée" />
+  <String Id="SuccessLayoutHeader" Value="Copie terminée" />
+  <String Id="SuccessModifyHeader" Value="Modification terminée" />
+  <String Id="SuccessRepairHeader" Value="Réparation terminée" />
+  <String Id="SuccessUninstallHeader" Value="Désinstallation terminée" />
+  <String Id="SuccessUnsafeUninstallHeader" Value="Désinstallation terminée" />
+  <String Id="SuccessLaunchButton" Value="&amp;Ouvrir" />
+  <String Id="SuccessRestartText" Value="Redémarrez le PC avant d'utiliser SoluPulse." />
+  <String Id="SuccessUninstallRestartText" Value="Redémarrez le PC pour terminer la désinstallation." />
+  <String Id="SuccessRestartButton" Value="&amp;Redémarrer" />
+  <String Id="SuccessCloseButton" Value="&amp;Fermer" />
+  <String Id="FailureHeader" Value="L'opération a échoué" />
+  <String Id="FailureCacheHeader" Value="La préparation des fichiers a échoué" />
+  <String Id="FailureInstallHeader" Value="L'installation a échoué" />
+  <String Id="FailureLayoutHeader" Value="La copie a échoué" />
+  <String Id="FailureModifyHeader" Value="La modification a échoué" />
+  <String Id="FailureRepairHeader" Value="La réparation a échoué" />
+  <String Id="FailureUninstallHeader" Value="La désinstallation a échoué" />
+  <String Id="FailureUnsafeUninstallHeader" Value="La désinstallation a échoué" />
+  <String Id="FailureHyperlinkLogText" Value="Un problème a arrêté l'opération. Corrigez-le, puis réessayez. Les détails sont dans le &lt;a href=&quot;#&quot;&gt;journal&lt;/a&gt;." />
+  <String Id="FailureRestartText" Value="Redémarrez le PC pour terminer le retour à l'état précédent." />
+  <String Id="FailureRestartButton" Value="&amp;Redémarrer" />
+  <String Id="FailureCloseButton" Value="&amp;Fermer" />
+  <String Id="FilesInUseTitle" Value="Fichiers en cours d'utilisation" />
+  <String Id="FilesInUseLabel" Value="Ces applications utilisent des fichiers à mettre à jour :" />
+  <String Id="FilesInUseNetfxCloseRadioButton" Value="Fermer les &amp;applications." />
+  <String Id="FilesInUseCloseRadioButton" Value="Fermer les &amp;applications, puis essayer de les rouvrir." />
+  <String Id="FilesInUseDontCloseRadioButton" Value="&amp;Ne pas les fermer. Il faudra redémarrer le PC." />
+  <String Id="FilesInUseRetryButton" Value="&amp;Réessayer" />
+  <String Id="FilesInUseIgnoreButton" Value="&amp;Ignorer" />
+  <String Id="FilesInUseExitButton" Value="&amp;Quitter" />
+</WixLocalization>

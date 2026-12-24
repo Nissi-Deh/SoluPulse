@@ -1,6 +1,8 @@
-# Intégration continue (cahier des charges §6.5) : compilation, tests et couverture,
+# Intégration continue : compilation, tests et couverture,
 # puis installeur MSI, signé si le certificat est configuré dans les secrets du dépôt.
 # Une étiquette v<version> publie en plus la version sur la page des versions GitHub.
+# Les actions sont désignées par l'empreinte de leur commit : une étiquette peut être déplacée, pas une
+# empreinte. Dependabot met à jour l'empreinte et le numéro de version en commentaire.
 name: CI
 
 on:
@@ -26,9 +28,9 @@ jobs:
     name: Compilation et tests
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -37,6 +39,11 @@ jobs:
 
       - name: Compilation
         run: dotnet build SoluPulse.sln -c Release --no-restore -warnaserror
+
+      # Un composant livré sans licence identifiable bloque ici ; le fichier d'avis est produit avec l'installeur.
+      - name: Licences des composants tiers
+        shell: pwsh
+        run: ./build/generer-avis-tiers.ps1 -Controle -Configuration Release
 
       - name: Tests et couverture
         run: >
@@ -49,11 +56,11 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          dotnet tool install --global dotnet-reportgenerator-globaltool
+          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.6.3
           reportgenerator -reports:"TestResults/**/coverage.cobertura.xml" -targetdir:TestResults/couverture -reporttypes:"MarkdownSummaryGithub;Html"
           Get-Content TestResults/couverture/SummaryGithub.md >> $env:GITHUB_STEP_SUMMARY
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: resultats-tests
@@ -68,9 +75,9 @@ jobs:
     env:
       HAS_SIGNING_CERT: ${{ secrets.SIGNING_CERT_PFX_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -91,17 +98,18 @@ jobs:
           Remove-Item $pfx
           "thumbprint=$($certificate.Thumbprint)" >> $env:GITHUB_OUTPUT
 
-      # Numéro de l'étiquette pour une publication (v1.2.0 → 1.2.0), sinon 1.0.<numéro d'exécution>.
+      # Numéro de l'étiquette pour une publication (v1.2.0 → 1.2.0), sinon 2.0.<numéro d'exécution>.
+      # Le script télécharge PawnIO et compare son empreinte et son éditeur à build/pawnio.json. Pour une
+      # étiquette, il échoue si PawnIO manque ; pour un simple commit, il produit alors le MSI seul.
       - name: Construction de l'installeur
         shell: pwsh
         env:
           SOLUPULSE_SIGN_THUMBPRINT: ${{ steps.certificate.outputs.thumbprint }}
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "1.0.${{ github.run_number }}" }
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "2.0.${{ github.run_number }}" }
           ./build/build-installer.ps1 -Version $version
 
-      # Le script télécharge l'installeur officiel de PawnIO et vérifie sa signature Authenticode.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
           name: installeur
@@ -117,8 +125,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: installer
     if: (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && vars.SIGNPATH_ORGANIZATION_ID != ''
+    # Le strict nécessaire pour SignPath : lire l'exécution et son artefact. Aucune écriture.
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - uses: signpath/github-action-submit-signing-request@v3
+      - uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -128,7 +140,7 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: signe
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installeur-signe
           path: signe
@@ -141,7 +153,8 @@ jobs:
     needs: [installer, signature]
     if: always() && github.ref_type == 'tag' && needs.installer.result == 'success' && (needs.signature.result == 'success' || needs.signature.result == 'skipped')
     permissions:
-      contents: write
+      actions: read # télécharger l'installeur de cette exécution
+      contents: write # créer la version
     steps:
       - name: Récupération de l'installeur
         env:
@@ -152,6 +165,12 @@ jobs:
           if [ "$SIGNED" = "true" ]; then name=installeur-signe; fi
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir dist
           ls -l dist
+          # La page de version annonce cet installeur : sans lui, rien n'est publié.
+          setup="dist/SoluPulse-Setup-${GITHUB_REF_NAME#v}.exe"
+          if [ ! -s "$setup" ]; then
+            echo "::error::Installeur complet absent : $setup"
+            exit 1
+          fi
 
       - name: Création de la version
         env:

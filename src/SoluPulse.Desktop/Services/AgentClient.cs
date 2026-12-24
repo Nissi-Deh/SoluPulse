@@ -84,13 +84,28 @@ public sealed class AgentClient : IDisposable
     /// <summary>Message lisible pour une erreur d'appel.</summary>
     public static string Describe(Exception ex) => ex switch
     {
+        _ when UntrustedServer(ex) is { } untrusted => untrusted.Message,
         RpcException { StatusCode: StatusCode.Unavailable or StatusCode.DeadlineExceeded } =>
             "Le service SoluPulse ne répond pas. Vérifiez qu'il est démarré.",
-        RpcException { StatusCode: StatusCode.PermissionDenied } =>
+        RpcException { StatusCode: StatusCode.PermissionDenied, Status.Detail: "" } =>
             "Le service SoluPulse a refusé l'accès à cette application.",
         RpcException rpc => rpc.Status.Detail,
         IOException or TimeoutException or HttpRequestException =>
             "Le service SoluPulse ne répond pas. Vérifiez qu'il est démarré.",
         _ => ex.Message,
     };
+
+    /// <summary>gRPC enveloppe l'erreur de connexion : elle se trouve plus bas dans la chaîne.</summary>
+    private static UntrustedServerException? UntrustedServer(Exception? ex)
+    {
+        for (; ex is not null; ex = (ex as RpcException)?.Status.DebugException ?? ex.InnerException)
+        {
+            if (ex is UntrustedServerException untrusted)
+            {
+                return untrusted;
+            }
+        }
+
+        return null;
+    }
 }

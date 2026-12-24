@@ -36,6 +36,15 @@ public sealed class ExecutionJournal(SqliteDatabase database) : IExecutionJourna
             }).ConfigureAwait(false);
     }
 
+    /// <summary>Retire les corrections terminées plus anciennes que la durée de conservation : elles nomment un compte Windows.</summary>
+    public async Task<int> PurgeAsync(DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        return await connection.ExecuteAsync(
+            "DELETE FROM executions WHERE started_at < @Before AND state <> @InProgress",
+            new { Before = SqliteDatabase.ToUnix(before), InProgress = (int)ExecutionState.EnCours }).ConfigureAwait(false);
+    }
+
     public async Task SaveBackupAsync(Guid executionId, string backup, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);

@@ -23,7 +23,7 @@ Toute contribution extérieure passe par une pull request relue avant fusion. Ch
 
 ## Confidentialité
 
-SoluPulse ne transmet aucune information à un autre système en réseau, sauf à la demande explicite de l'utilisateur. Les seules communications sortantes sont des tests de connexion (ping vers la box et vers deux serveurs publics, une résolution DNS) et la recherche de mises à jour par l'agent Windows Update, comme Windows le fait lui-même. Les tests de connexion se désactivent dans les paramètres. Aucune donnée personnelle ni aucune mesure ne quitte le PC : voir [données collectées](donnees-collectees.md).
+Aucune mesure relevée par SoluPulse ne quitte le PC. Les communications automatiques sont des tests de connexion (ping vers la box et vers deux serveurs publics, une résolution DNS), la lecture quotidienne sur GitHub des versions publiées et des listes de détection, et la recherche de mises à jour par Windows Update. Les deux premières se désactivent dans les paramètres. Les serveurs contactés voient l'adresse IP du PC. Les autres échanges (test de débit, winget, téléchargement d'une version) n'ont lieu qu'à la demande de l'utilisateur. Liste complète : [données collectées](donnees-collectees.md).
 
 ## Signaler un problème
 

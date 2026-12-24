@@ -31,13 +31,34 @@ public sealed class StorageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ADecisionOnAnAlertIsKeptThenForgotten()
+    {
+        var store = new AlertHandlingStore(_database);
+        var forever = new AlertHandling("R-1", "", AlertTreatment.Ignoree, T0, null, new Dictionary<string, double>());
+        var watched = new AlertHandling("R-2", "ssd_1", AlertTreatment.EnObservation, T0, T0.AddDays(7), new Dictionary<string, double> { ["evenements.x_7j"] = 3 });
+
+        await store.SaveAsync(forever);
+        await store.SaveAsync(watched);
+        await store.SaveAsync(watched with { Baseline = new Dictionary<string, double> { ["evenements.x_7j"] = 1 } });
+
+        var kept = (await store.ListAsync()).OrderBy(h => h.RuleId).ToList();
+        Assert.Equal(2, kept.Count);
+        Assert.Null(kept[0].Until);
+        Assert.Equal(T0.AddDays(7), kept[1].Until);
+        Assert.Equal(1, kept[1].Baseline["evenements.x_7j"]);
+
+        await store.DeleteAsync("R-1", "");
+        Assert.Equal("R-2", Assert.Single(await store.ListAsync()).RuleId);
+    }
+
+    [Fact]
     public async Task InitializationIsIdempotentAndUsesWal()
     {
         await _database.InitializeAsync();
 
         await using var connection = await _database.OpenAsync();
         Assert.Equal("wal", await connection.ExecuteScalarAsync<string>("PRAGMA journal_mode;"));
-        Assert.Equal(1L, await connection.ExecuteScalarAsync<long>("PRAGMA user_version;"));
+        Assert.Equal(3L, await connection.ExecuteScalarAsync<long>("PRAGMA user_version;"));
     }
 
     [Fact]
@@ -141,7 +162,7 @@ public sealed class StorageTests : IAsyncLifetime
             await audit.AppendAsync(new AuditEntry(T0.AddMinutes(i), "Execution", ActionIds.FlushDns, Guid.NewGuid(), null, "Utilisateur", "alice", T0, "Reussie", null), default);
         }
 
-        Assert.Null(await audit.VerifyAsync(default));
+        Assert.True((await audit.VerifyAsync(default)).Intact);
         Assert.Equal(3, (await audit.ReadAllAsync(default)).Count);
 
         await using (var connection = await _database.OpenAsync())
@@ -149,7 +170,164 @@ public sealed class StorageTests : IAsyncLifetime
             await connection.ExecuteAsync("UPDATE audit SET payload_json = replace(payload_json, 'Reussie', 'Echouee') WHERE seq = 2");
         }
 
-        Assert.Equal(2, await audit.VerifyAsync(default));
+        Assert.Equal(2, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    private sealed class MemoryAnchor : IAuditAnchor
+    {
+        public List<AuditCopy> Lines { get; } = [];
+
+        /// <summary>Date que Windows donnerait à la copie.</summary>
+        public DateTimeOffset Now { get; set; } = T0;
+
+        public void Write(string text) => Lines.Add(new AuditCopy(Now, text));
+
+        public IReadOnlyList<AuditCopy> Read() => Lines;
+    }
+
+    private static AuditEntry Entry(DateTimeOffset at) => new(at, "Execution", ActionIds.FlushDns, Guid.NewGuid(), null, "Utilisateur", "alice", at, "Reussie", null);
+
+    [Fact]
+    public async Task RemovingTheLastAuditEntriesIsDetected()
+    {
+        var anchor = new MemoryAnchor();
+        using var audit = new SqliteAuditLog(_database, anchor);
+        for (var i = 0; i < 4; i++)
+        {
+            await audit.AppendAsync(Entry(T0.AddMinutes(i)), default);
+        }
+
+        Assert.Equal(new AuditVerification(null, 4, 4), await audit.VerifyAsync(default));
+
+        await using (var connection = await _database.OpenAsync())
+        {
+            await connection.ExecuteAsync("DELETE FROM audit WHERE seq > 2");
+        }
+
+        Assert.Equal(3, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    [Fact]
+    public async Task RewritingTheWholeChainIsDetectedButForgedCopiesAreIgnored()
+    {
+        var anchor = new MemoryAnchor();
+        using var audit = new SqliteAuditLog(_database, anchor);
+        await audit.AppendAsync(Entry(T0), default);
+        await audit.AppendAsync(Entry(T0.AddMinutes(1)), default);
+
+        // N'importe quel programme peut écrire dans le journal Application : sans le secret, sa copie est comptée à part.
+        anchor.Write(AuditSeal.Format(2, new string('a', 64), new byte[32]));
+        Assert.Equal(new AuditVerification(null, 2, 2, Unrecognized: 1), await audit.VerifyAsync(default));
+
+        await using (var connection = await _database.OpenAsync())
+        {
+            var previous = await connection.ExecuteScalarAsync<string>("SELECT hash FROM audit WHERE seq = 1");
+            var payload = AuditChain.Serialize(Entry(T0.AddMinutes(1)) with { ValidatedBy = "bob" });
+            await connection.ExecuteAsync("UPDATE audit SET payload_json = @payload, hash = @hash WHERE seq = 2", new { payload, hash = AuditChain.ComputeHash(2, previous!, payload) });
+        }
+
+        Assert.Equal(2, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    [Fact]
+    public async Task OldAuditEntriesArePurgedAndTheChainStaysVerifiable()
+    {
+        var anchor = new MemoryAnchor();
+        using var audit = new SqliteAuditLog(_database, anchor, new FixedTime(T0));
+        await AppendOldEntriesAsync(audit, anchor);
+
+        Assert.Equal(2, await audit.PurgeAsync(T0.AddDays(-730), T0, default));
+        Assert.Equal(0, await audit.PurgeAsync(T0.AddDays(-730), T0, default));
+
+        var entries = await audit.ReadAllAsync(default);
+        Assert.Equal([3, 4], entries.Select(e => e.Sequence));
+        Assert.Equal("Purge du journal", entries[1].Entry.Kind);
+        Assert.Equal(new AuditVerification(null, 2, 2), await audit.VerifyAsync(default));
+
+        // Même après une purge, retirer la première entrée gardée se voit.
+        await using (var connection = await _database.OpenAsync())
+        {
+            await connection.ExecuteAsync("DELETE FROM audit WHERE seq = 3");
+        }
+
+        Assert.Equal(3, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    private static async Task AppendOldEntriesAsync(SqliteAuditLog audit, MemoryAnchor anchor)
+    {
+        foreach (var days in new[] { -800, -790, -10 })
+        {
+            anchor.Now = T0.AddDays(days);
+            await audit.AppendAsync(Entry(anchor.Now), default);
+        }
+
+        anchor.Now = T0;
+    }
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
+    public async Task AStartingPointWithoutItsPurgeIsNeverIntact()
+    {
+        using var audit = new SqliteAuditLog(_database);
+        for (var i = 0; i < 3; i++)
+        {
+            await audit.AppendAsync(Entry(T0.AddMinutes(i)), default);
+        }
+
+        await RemoveFirstTwoAsync();
+
+        Assert.Equal(2, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    [Fact]
+    public async Task APurgeCannotHideRecentEntries()
+    {
+        var anchor = new MemoryAnchor();
+        using var audit = new SqliteAuditLog(_database, anchor, new FixedTime(T0.AddDays(1)));
+        for (var i = 0; i < 3; i++)
+        {
+            await audit.AppendAsync(Entry(T0.AddMinutes(i)), default);
+        }
+
+        // Même avec sa trace, une purge ne peut pas porter sur des entrées de la veille.
+        Assert.Equal(2, await audit.PurgeAsync(T0.AddMinutes(2), T0, default));
+
+        Assert.Equal(1, (await audit.VerifyAsync(default)).FirstBroken);
+    }
+
+    [Fact]
+    public async Task ARegularPurgeStaysIntactLater()
+    {
+        var anchor = new MemoryAnchor();
+        using var audit = new SqliteAuditLog(_database, anchor, new FixedTime(T0));
+        await AppendOldEntriesAsync(audit, anchor);
+
+        Assert.Equal(2, await audit.PurgeAsync(T0 - SqliteAuditLog.Retention, T0, default));
+
+        Assert.Equal(new AuditVerification(null, 2, 2), await audit.VerifyAsync(default));
+    }
+
+    private async Task RemoveFirstTwoAsync()
+    {
+        await using var connection = await _database.OpenAsync();
+        await connection.ExecuteAsync("INSERT INTO audit_checkpoint (id, seq, hash) SELECT 1, seq, hash FROM audit WHERE seq = 2; DELETE FROM audit WHERE seq <= 2;");
+    }
+
+    [Fact]
+    public async Task OldExecutionsArePurgedExceptTheOneInProgress()
+    {
+        var journal = new ExecutionJournal(_database);
+        ExecutionRecord Record(DateTimeOffset at, ExecutionState state) => new(Guid.NewGuid(), ActionIds.FlushDns, null, ExecutionOrigin.Utilisateur, new Dictionary<string, string>(), new CallerIdentity("S-1-5-21-1", "alice"), at, at, null, state, null, null, VerificationResult.NonApplicable, null);
+        await journal.BeginAsync(Record(T0.AddDays(-800), ExecutionState.Reussie), default);
+        await journal.BeginAsync(Record(T0.AddDays(-800), ExecutionState.EnCours), default);
+        await journal.BeginAsync(Record(T0, ExecutionState.Reussie), default);
+
+        Assert.Equal(1, await journal.PurgeAsync(T0.AddDays(-730), default));
+        Assert.Equal(2, (await journal.ListRecentAsync(10, default)).Count);
     }
 
     [Fact]

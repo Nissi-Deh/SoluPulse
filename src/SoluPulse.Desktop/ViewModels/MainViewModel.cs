@@ -17,11 +17,28 @@ public abstract partial class PageViewModel : ObservableObject
     [ObservableProperty]
     private bool _busy;
 
+    /// <summary>Début du travail en cours, pour en estimer l'avancement.</summary>
+    [ObservableProperty]
+    private long _busySince;
+
+    private int _works;
+
     public abstract Task RefreshAsync();
+
+    /// <summary>L'utilisateur passe à une autre page.</summary>
+    public virtual void Leave()
+    {
+    }
 
     protected async Task RunAsync(Func<Task> work)
     {
-        Busy = true;
+        // Une relecture de la page pendant un long travail ne doit pas le faire passer pour fini.
+        if (_works++ == 0)
+        {
+            BusySince = Environment.TickCount64;
+            Busy = true;
+        }
+
         Error = null;
         try
         {
@@ -33,12 +50,19 @@ public abstract partial class PageViewModel : ObservableObject
         }
         finally
         {
-            Busy = false;
+            Busy = --_works > 0;
         }
     }
 }
 
-public sealed record NavigationItem(string Title, Avalonia.Media.Geometry Icon, PageViewModel Page);
+/// <summary>
+/// Une entrée du menu : ce qu'on y trouve (<paramref name="Title"/>), ce qu'on peut y faire (<paramref name="Help"/>),
+/// et le nom de sa famille sur la première entrée de chacune.
+/// </summary>
+public sealed record NavigationItem(string Title, string Help, Avalonia.Media.Geometry Icon, PageViewModel Page, string Group = "")
+{
+    public bool HasGroup => Group.Length > 0;
+}
 
 /// <summary>Fenêtre principale : navigation, connexion au service, notifications, ouverture des fiches.</summary>
 public sealed partial class MainViewModel : ObservableObject
@@ -53,23 +77,37 @@ public sealed partial class MainViewModel : ObservableObject
         _client = client;
         _notifications = notifications;
         Dashboard = new DashboardViewModel(client, this);
-        Computer = new ComputerViewModel(client);
+        Computer = new ComputerViewModel(client, this);
         Alerts = new AlertsViewModel(client, this);
         History = new HistoryViewModel(client);
         Journal = new JournalViewModel(client);
         Inventory = new InventoryViewModel(client);
+        Snapshots = new SnapshotsViewModel(client, this);
+        Network = new NetworkViewModel(client);
+        DeviceTests = new DeviceTestsViewModel(client);
+        ExternalDisks = new ExternalDisksViewModel(client, this);
+        Recovery = new RecoveryViewModel(client.Api, () => Navigate(Settings!));
+        Apps = new AppsViewModel(client.Api);
         Settings = new SettingsViewModel(client, this);
         Navigation =
         [
-            new("Tableau de bord", Icons.Dashboard, Dashboard),
-            new("Mon PC", Icons.Computer, Computer),
-            new("Alertes", Icons.Alert, Alerts),
-            new("Historique", Icons.History, History),
-            new("Journal des corrections", Icons.Journal, Journal),
-            new("Inventaire système", Icons.Inventory, Inventory),
-            new("Paramètres", Icons.Settings, Settings),
+            // Les règles citent les pages « Mon PC » et « Applications » : ces deux noms ne changent pas sans elles.
+            new("Accueil", "La santé de votre PC", Icons.Dashboard, Dashboard),
+            new("Problèmes à régler", "Alertes et corrections", Icons.Alert, Alerts),
+            new("Mon PC", "Composants et place libre", Icons.Computer, Computer),
+            new("Internet et Wi-Fi", "Tester, voir qui est connecté", Icons.Network, Network, "TESTER ET ENTRETENIR"),
+            new("Applications", "Mettre à jour, désinstaller", Icons.Apps, Apps),
+            new("Tester le matériel", "Écran, clavier, son, caméra", Icons.Tests, DeviceTests),
+            new("Disques et clés USB", "Tester, réparer un Windows", Icons.Disk, ExternalDisks),
+            new("Fichiers supprimés", "Les retrouver et les copier", Icons.Recovery, Recovery),
+            new("Corrections effectuées", "Journal : voir et annuler", Icons.Journal, Journal, "SUIVRE ET REVENIR EN ARRIÈRE"),
+            new("Revenir en arrière", "Remettre Windows comme avant", Icons.Snapshot, Snapshots),
+            new("Évolution des mesures", "Courbes jour après jour", Icons.History, History),
+            new("Détails de Windows", "Démarrage, services, pannes", Icons.Inventory, Inventory, "RÉGLAGES ET DÉTAILS"),
+            new("Paramètres", "Notifications, langue, seuils", Icons.Settings, Settings),
         ];
         _selectedNavigation = Navigation[0];
+        Tour = new TourViewModel(() => Navigate(Dashboard), () => RunDiagnosticCommand.ExecuteAsync(null), TourViewModel.DefaultMarker);
 
         // Valeurs en direct du tableau de bord : relues tant qu'il est affiché et que la fenêtre est ouverte.
         _liveTimer.Tick += (_, _) =>
@@ -86,6 +124,11 @@ public sealed partial class MainViewModel : ObservableObject
         notifications.Activated += (_, activation) => Dispatcher.UIThread.Post(() => _ = OpenAlertAsync(activation.AlertId, activation.Action == NotificationService.FixAction));
     }
 
+    public TourViewModel Tour { get; }
+
+    /// <summary>L'animation du logo joue une fois, à la première ouverture depuis le démarrage de l'application, et jamais devant une alerte.</summary>
+    public bool Intro { get; set; } = true;
+
     public DashboardViewModel Dashboard { get; }
 
     public ComputerViewModel Computer { get; }
@@ -98,6 +141,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     public InventoryViewModel Inventory { get; }
 
+    public SnapshotsViewModel Snapshots { get; }
+
+    public NetworkViewModel Network { get; }
+
+    public ExternalDisksViewModel ExternalDisks { get; }
+
+    public RecoveryViewModel Recovery { get; }
+
+    public DeviceTestsViewModel DeviceTests { get; }
+
+    public AppsViewModel Apps { get; }
+
     public SettingsViewModel Settings { get; }
 
     public IReadOnlyList<NavigationItem> Navigation { get; }
@@ -106,6 +161,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Ouvre la fiche de correction dans une fenêtre modale ; fourni par la vue.</summary>
     public Func<CorrectionViewModel, Task>? ShowCorrection { get; set; }
+
+    /// <summary>Ouvre une petite fenêtre (programmes gourmands, redémarrage) ; fourni par la vue.</summary>
+    public Func<AlertToolViewModel, Task>? ShowTool { get; set; }
 
     /// <summary>Ramène la fenêtre au premier plan ; fourni par l'application.</summary>
     public Action? BringToFront { get; set; }
@@ -126,16 +184,72 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Faux quand l'application tourne dans la zone de notification ; fourni par la fenêtre.</summary>
     public bool WindowVisible { get; set; } = true;
 
-    partial void OnSelectedNavigationChanged(NavigationItem value)
+    partial void OnSelectedNavigationChanged(NavigationItem? oldValue, NavigationItem newValue)
     {
+        oldValue?.Page.Leave();
         OnPropertyChanged(nameof(CurrentPage));
-        _ = value.Page.RefreshAsync();
+        _ = newValue.Page.RefreshAsync();
     }
 
     public void Navigate(PageViewModel page) => SelectedNavigation = Navigation.First(n => n.Page == page);
 
+    /// <summary>« Libérer de l'espace » : la page « Mon PC », ouverte sur la fiche de l'espace disque.</summary>
+    public void ShowDiskSpace()
+    {
+        Computer.OpenOnDiskSpace = true;
+        Navigate(Computer);
+    }
+
+    /// <summary>« Retrouver des fichiers supprimés » : la page, avec ce support déjà choisi.</summary>
+    /// <param name="letter">« E: »</param>
+    public void ShowRecovery(string letter)
+    {
+        Recovery.Open(letter);
+        Navigate(Recovery);
+    }
+
+    /// <summary>Ouvre la fiche d'une correction du catalogue, sans passer par une alerte.</summary>
+    public async Task OpenActionAsync(string actionId)
+    {
+        var actions = await _client.Api.ListActionsAsync(AgentClient.Empty);
+        if (actions.Actions.FirstOrDefault(a => a.Id == actionId) is not { } action)
+        {
+            throw new InvalidOperationException("Cette version du service ne connaît pas cette correction.");
+        }
+
+        await OpenCorrectionAsync(null, new ActionItem(action));
+    }
+
+    /// <summary>Le bouton d'une alerte : une page, une petite fenêtre ou un réglage de Windows.</summary>
+    public async Task OpenShortcutAsync(string key)
+    {
+        switch (key)
+        {
+            case "applications":
+                Navigate(Apps);
+                break;
+            case "espace":
+                ShowDiskSpace();
+                break;
+            case "internet":
+                Navigate(Network);
+                break;
+            case "programmes" when ShowTool is not null:
+                await ShowTool(new ProgramsViewModel());
+                break;
+            case "redemarrer" when ShowTool is not null:
+                await ShowTool(new RestartViewModel());
+                break;
+            default:
+                AlertShortcuts.OpenWindows(key);
+                break;
+        }
+    }
+
     public async Task OpenAlertAsync(string alertId, bool fix)
     {
+        Tour.Postpone();
+        Intro = false;
         BringToFront?.Invoke();
         Navigate(Alerts);
         var alert = await Alerts.SelectAsync(alertId);
@@ -149,14 +263,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public async Task OpenCorrectionAsync(AlertItem? alert, ActionItem action)
+    public async Task OpenCorrectionAsync(AlertItem? alert, ActionItem action, IReadOnlyDictionary<string, string>? presets = null)
     {
         if (ShowCorrection is null)
         {
             return;
         }
 
-        var correction = new CorrectionViewModel(_client, action.Info, alert?.Id);
+        var correction = new CorrectionViewModel(_client, action.Info, alert?.Id, presets);
         await ShowCorrection(correction);
         if (correction.Completed)
         {
@@ -172,6 +286,9 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public void ApplySettings(SettingsReply settings) => _settings = settings;
+
+    /// <summary>Mode simplifié (« PC d'un proche ») : explications techniques masquées, corrections à risque réservées au technicien.</summary>
+    public bool SimpleMode => _settings?.SimpleMode == true;
 
     private void OnConnectionChanged(bool connected)
     {
@@ -197,10 +314,10 @@ public sealed partial class MainViewModel : ObservableObject
                 }
 
                 break;
-            case "alerte_ouverte" when agentEvent.Alert is not null:
+            case "alerte_ouverte" or "alerte_revenue" when agentEvent.Alert is not null:
                 if (ShouldNotify(agentEvent.Alert))
                 {
-                    _notifications.ShowAlert(agentEvent.Alert);
+                    _notifications.ShowAlert(agentEvent.Alert, again: agentEvent.Kind == "alerte_revenue");
                 }
 
                 _ = Dashboard.RefreshAsync();
@@ -209,6 +326,9 @@ public sealed partial class MainViewModel : ObservableObject
             case "alerte_resolue":
                 _ = Dashboard.RefreshAsync();
                 _ = Alerts.RefreshAsync();
+                break;
+            case "resume":
+                _ = ShowWeeklySummaryAsync();
                 break;
         }
     }
@@ -224,11 +344,31 @@ public sealed partial class MainViewModel : ObservableObject
         return Rank(alert.Severity) >= Rank(_settings?.NotificationMinSeverity ?? "attention");
     }
 
+    private async Task ShowWeeklySummaryAsync()
+    {
+        try
+        {
+            if (_settings is not { NotificationsEnabled: false })
+            {
+                NotificationService.ShowSummary(await _client.Api.GetWeeklySummaryAsync(AgentClient.Empty));
+            }
+        }
+        catch (Exception ex) when (ex is Grpc.Core.RpcException or IOException)
+        {
+            // Le résumé sera proposé à la prochaine connexion.
+        }
+    }
+
     private async Task LoadSettingsAsync()
     {
         try
         {
             _settings = await _client.Api.GetSettingsAsync(AgentClient.Empty);
+            await ShowWeeklySummaryAsync();
+            if (_settings.NotificationsEnabled)
+            {
+                NotificationService.ShowUpdate(await _client.Api.GetUpdateInfoAsync(AgentClient.Empty));
+            }
         }
         catch (Exception ex) when (ex is Grpc.Core.RpcException or IOException)
         {

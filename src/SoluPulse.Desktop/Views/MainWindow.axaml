@@ -3,69 +3,111 @@
         xmlns:vm="using:SoluPulse.Desktop.ViewModels"
         xmlns:v="using:SoluPulse.Desktop.Views"
         xmlns:s="using:SoluPulse.Desktop.Services"
+        xmlns:c="using:SoluPulse.Desktop.Controls"
         x:Class="SoluPulse.Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="SoluPulse"
         Icon="avares://SoluPulse.Desktop/Assets/solupulse.ico"
         Width="1180" Height="760" MinWidth="860" MinHeight="580"
-        Background="{DynamicResource PageBackground}"
+        Background="{DynamicResource SidebarBackground}"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="36"
         WindowStartupLocation="CenterScreen">
   <Window.DataTemplates>
     <DataTemplate DataType="vm:DashboardViewModel"><v:DashboardView /></DataTemplate>
     <DataTemplate DataType="vm:ComputerViewModel"><v:ComputerView /></DataTemplate>
     <DataTemplate DataType="vm:AlertsViewModel"><v:AlertsView /></DataTemplate>
+    <DataTemplate DataType="vm:NetworkViewModel"><v:NetworkView /></DataTemplate>
+    <DataTemplate DataType="vm:DeviceTestsViewModel"><v:DeviceTestsView /></DataTemplate>
+    <DataTemplate DataType="vm:ExternalDisksViewModel"><v:ExternalDisksView /></DataTemplate>
+    <DataTemplate DataType="vm:RecoveryViewModel"><v:RecoveryView /></DataTemplate>
+    <DataTemplate DataType="vm:AppsViewModel"><v:AppsView /></DataTemplate>
     <DataTemplate DataType="vm:HistoryViewModel"><v:HistoryView /></DataTemplate>
     <DataTemplate DataType="vm:JournalViewModel"><v:JournalView /></DataTemplate>
     <DataTemplate DataType="vm:InventoryViewModel"><v:InventoryView /></DataTemplate>
+    <DataTemplate DataType="vm:SnapshotsViewModel"><v:SnapshotsView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView /></DataTemplate>
   </Window.DataTemplates>
 
-  <Grid ColumnDefinitions="248,*">
-    <Border Background="{DynamicResource SidebarBackground}" Padding="16,22">
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="6,0,0,28">
-          <Image Source="avares://SoluPulse.Desktop/Assets/solupulse.png" Width="40" Height="40" />
-          <StackPanel VerticalAlignment="Center" Spacing="0">
-            <TextBlock Text="SoluPulse" FontSize="21" FontWeight="SemiBold" Foreground="White" />
-            <TextBlock Text="Santé de votre PC" FontSize="12" Foreground="{DynamicResource SidebarText}" />
-          </StackPanel>
+  <!-- La coque sombre porte la navigation ; la page est une feuille claire posée dessus, à laquelle l'onglet choisi se soude. -->
+  <Grid ColumnDefinitions="264,*" Margin="{Binding $parent[Window].OffScreenMargin}">
+    <DockPanel Margin="14,20,0,16">
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="8,0,0,10">
+        <Image Source="avares://SoluPulse.Desktop/Assets/solupulse.png" Width="42" Height="42" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <StackPanel VerticalAlignment="Center" Spacing="1">
+          <TextBlock Classes="figure" Text="SoluPulse" FontSize="22" Foreground="White" />
+          <TextBlock Text="Santé de votre PC" FontSize="12" Foreground="{DynamicResource SidebarText}" />
         </StackPanel>
+      </StackPanel>
 
-        <StackPanel DockPanel.Dock="Bottom" Spacing="14">
-          <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,11"
-                  Command="{Binding RunDiagnosticCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <v:IconView Data="{x:Static s:Icons.Search}" />
-              <TextBlock Text="Diagnostic complet" />
-            </StackPanel>
-          </Button>
-          <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,0,0,0">
-            <Ellipse Width="8" Height="8" Fill="#34D399" IsVisible="{Binding Connected}" VerticalAlignment="Center" />
-            <Ellipse Width="8" Height="8" Fill="#F87171" IsVisible="{Binding Disconnected}" VerticalAlignment="Center" />
-            <TextBlock FontSize="12" Foreground="{DynamicResource SidebarText}" Text="Surveillance active" IsVisible="{Binding Connected}" />
-            <TextBlock FontSize="12" Foreground="{DynamicResource SidebarText}" Text="Service non joignable" IsVisible="{Binding Disconnected}" />
+      <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,8,14,0">
+        <Button Name="Diagnostic" Classes="onhero" HorizontalAlignment="Stretch" Padding="12,10" Command="{Binding RunDiagnosticCommand}">
+          <Classes.busy>
+            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+              <Binding Path="Dashboard.DiagnosticRunning" />
+              <Binding Path="RunDiagnosticCommand.IsRunning" />
+            </MultiBinding>
+          </Classes.busy>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <v:IconView Data="{x:Static s:Icons.Search}" />
+            <TextBlock Text="{Binding Dashboard.DiagnosticLabel}" />
           </StackPanel>
-        </StackPanel>
+        </Button>
+        <Grid ColumnDefinitions="54,*" Margin="8,0,0,0" Height="18">
+          <c:PulseTrace IsVisible="{Binding Connected}" Stroke="{DynamicResource Highlight}" Period="54" StrokeThickness="1.6" Margin="0,1,10,1" />
+          <c:PulseTrace IsVisible="{Binding Disconnected}" Stroke="#FFA79E" Flat="True" StrokeThickness="1.6" Margin="0,1,10,1" />
+          <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource SidebarText}" Text="Surveillance active" IsVisible="{Binding Connected}" />
+          <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" Foreground="#FFC9C3" Text="Service non joignable" IsVisible="{Binding Disconnected}" />
+        </Grid>
+      </StackPanel>
 
-        <ListBox Classes="nav" ItemsSource="{Binding Navigation}" SelectedItem="{Binding SelectedNavigation}" Background="Transparent">
+      <Panel Container.Name="navigation" Container.Sizing="Height">
+        <c:SlidingIndicator Target="{Binding #NavigationList}" Fill="{DynamicResource SidebarSelected}" VerticalAlignment="Top" />
+        <ListBox Name="NavigationList" Classes="nav" AutomationProperties.Name="Menu" ItemsSource="{Binding Navigation}" SelectedItem="{Binding SelectedNavigation}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Hidden">
+          <ListBox.DataTemplates>
+            <!-- Nombre d'alertes actives, à côté de « Problèmes à régler » seulement. -->
+            <DataTemplate DataType="vm:AlertsViewModel">
+              <Border Classes="count" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).Dashboard.HasAlerts}">
+                <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).Dashboard.ActiveAlerts.Count}" />
+              </Border>
+            </DataTemplate>
+            <DataTemplate DataType="vm:PageViewModel"><Panel /></DataTemplate>
+          </ListBox.DataTemplates>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:NavigationItem">
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <v:IconView Data="{Binding Icon}" Width="20" Height="20" />
-                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
-              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                <v:IconView Data="{Binding Icon}" Width="19" Height="19" />
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}" />
+                  <TextBlock Classes="navhelp" Text="{Binding Help}" />
+                </StackPanel>
+                <ContentControl Grid.Column="2" Content="{Binding Page}" Focusable="False" VerticalAlignment="Center" />
+              </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
+      </Panel>
+    </DockPanel>
+
+    <Border Grid.Column="1" Background="{DynamicResource PageBackground}" CornerRadius="{StaticResource RadiusSheet}">
+      <DockPanel Margin="0,40,0,0">
+        <Border DockPanel.Dock="Top" IsVisible="{Binding Disconnected}" Classes="appear" Background="{DynamicResource BannerBackground}"
+                CornerRadius="14" Padding="16,12" Margin="36,0,32,16">
+          <Grid ColumnDefinitions="Auto,*">
+            <v:IconView Data="{x:Static s:Icons.Alert}" Width="20" Height="20" Foreground="{DynamicResource BannerText}" />
+            <TextBlock Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource BannerText}" TextWrapping="Wrap"
+                       Text="Le service SoluPulse ne répond pas. La surveillance reprendra dès qu'il sera démarré ; aucune donnée n'est perdue." />
+          </Grid>
+        </Border>
+        <c:PageHost Container.Name="page" Container.Sizing="Width" Content="{Binding CurrentPage}" Margin="28,0,4,0" MaxWidth="1240"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
       </DockPanel>
     </Border>
 
-    <DockPanel Grid.Column="1">
-      <Border DockPanel.Dock="Top" IsVisible="{Binding Disconnected}" Background="{DynamicResource BannerBackground}" Padding="20,12">
-        <TextBlock Foreground="{DynamicResource BannerText}" TextWrapping="Wrap"
-                   Text="Le service SoluPulse ne répond pas. La surveillance reprendra dès qu'il sera démarré ; aucune donnée n'est perdue." />
-      </Border>
-      <ContentControl Content="{Binding CurrentPage}" Margin="32,28,24,16" />
-    </DockPanel>
+    <v:TourView Grid.ColumnSpan="2" DataContext="{Binding Tour}" IsVisible="{Binding Running}" />
+    <v:IntroView Name="Intro" Grid.ColumnSpan="2" />
+
+    <!-- Bande de titre : déplace la fenêtre, un double clic l'agrandit. -->
+    <Border Name="TitleStrip" Grid.ColumnSpan="2" Height="36" VerticalAlignment="Top" Background="Transparent" />
   </Grid>
 </Window>

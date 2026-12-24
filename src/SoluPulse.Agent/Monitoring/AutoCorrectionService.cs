@@ -11,7 +11,7 @@ namespace SoluPulse.Agent.Monitoring;
 /// point de restauration, audit et vérification, comme une correction validée.
 /// </summary>
 public sealed class AutoCorrectionService(
-    AlertStore alerts,
+    AlertCare care,
     AgentState state,
     CorrectionExecutor executor,
     ActionCatalog catalog,
@@ -65,7 +65,7 @@ public sealed class AutoCorrectionService(
             .ToHashSet(StringComparer.Ordinal);
 
         var ran = 0;
-        foreach (var alert in await alerts.ListActiveAsync(cancellationToken).ConfigureAwait(false))
+        foreach (var alert in await care.CountedAsync(cancellationToken).ConfigureAwait(false))
         {
             var rule = state.Engine.FindRule(alert.RuleId);
             foreach (var actionId in rule?.Corrections ?? [])

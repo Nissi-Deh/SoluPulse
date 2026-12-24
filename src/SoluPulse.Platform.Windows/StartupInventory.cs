@@ -42,6 +42,7 @@ public sealed record StartupEntry(string Id, string Name, string Command, Startu
 /// </summary>
 public static class StartupInventory
 {
+    private const int MaxFolderEntries = 500;
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string Run32Key = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
     private const string ProfileList = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
@@ -54,7 +55,7 @@ public static class StartupInventory
         ReadRun(entries, Registry.LocalMachine, Run32Key, StartupLocation.MachineRun32, null);
         ReadFolder(entries, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), StartupLocation.CommonStartupFolder, null);
 
-        foreach (var sid in Registry.Users.GetSubKeyNames().Where(IsUserSid))
+        foreach (var sid in Registry.Users.GetSubKeyNames().Where(Interop.UserProfiles.IsPerson))
         {
             ReadRun(entries, Registry.Users, $@"{sid}\{RunKey}", StartupLocation.UserRun, sid);
             if (ProfilePath(sid) is { } profile)
@@ -65,9 +66,6 @@ public static class StartupInventory
 
         return entries;
     }
-
-    public static bool IsUserSid(string sid) =>
-        sid.StartsWith("S-1-5-21-", StringComparison.Ordinal) && !sid.EndsWith("_Classes", StringComparison.Ordinal);
 
     public static string? ProfilePath(string sid)
     {
@@ -83,7 +81,7 @@ public static class StartupInventory
     {
         using var key = Registry.LocalMachine.OpenSubKey(ProfileList);
         return (key?.GetSubKeyNames() ?? [])
-            .Where(IsUserSid)
+            .Where(Interop.UserProfiles.IsPerson)
             .Select(sid => (Sid: sid, Path: ProfilePath(sid)))
             .Where(p => p.Path is not null && Directory.Exists(p.Path))
             .Select(p => (p.Sid, p.Path!))
@@ -117,12 +115,7 @@ public static class StartupInventory
     {
         try
         {
-            if (!Directory.Exists(folder))
-            {
-                return;
-            }
-
-            foreach (var file in Directory.EnumerateFiles(folder).Where(f => !f.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
+            foreach (var file in Interop.LocalPaths.List(folder, "*", MaxFolderEntries).Where(f => !f.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
             {
                 Add(entries, Path.GetFileName(file), file, location, sid);
             }

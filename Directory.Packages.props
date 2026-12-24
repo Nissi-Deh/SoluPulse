@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Cœur et stockage -->
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageVersion Include="Dapper" Version="2.1.89" />
     <!-- Service -->

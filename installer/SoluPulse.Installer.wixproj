@@ -7,7 +7,7 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <InstallerPlatform>x64</InstallerPlatform>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.0</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">2.0.0</ProductVersion>
     <OutputName>SoluPulse-$(ProductVersion)-x64</OutputName>
     <AgentDir Condition="'$(AgentDir)' == ''">..\artifacts\publish\Agent</AgentDir>
     <AppDir Condition="'$(AppDir)' == ''">..\artifacts\publish\App</AppDir>
@@ -21,6 +21,8 @@
   <PropertyGroup>
     <!-- L'installeur complet (bundle\) est un projet séparé : seul Package.wxs appartient au MSI. -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Sinon les textes de bundle\, y compris ceux de bundle\obj, rangent le MSI dans un sous-dossier « fr-FR ». -->
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Package.wxs" />

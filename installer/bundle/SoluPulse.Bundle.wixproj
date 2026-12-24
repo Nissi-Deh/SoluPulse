@@ -7,7 +7,7 @@
     <OutputType>Bundle</OutputType>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <InstallerPlatform>x64</InstallerPlatform>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.0</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">2.0.0</ProductVersion>
     <OutputName>SoluPulse-Setup-$(ProductVersion)</OutputName>
     <MsiPath Condition="'$(MsiPath)' == ''">..\..\artifacts\installer\SoluPulse-$(ProductVersion)-x64.msi</MsiPath>
     <PawnIOSetup Condition="'$(PawnIOSetup)' == ''">..\redist\PawnIO_setup.exe</PawnIOSetup>

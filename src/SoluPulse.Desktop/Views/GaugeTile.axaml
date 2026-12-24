@@ -1,14 +1,18 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
              x:Class="SoluPulse.Desktop.Views.GaugeTile"
              x:DataType="vm:GaugeItem">
-  <Border Classes="gauge" Width="196" Margin="0,0,12,12">
-    <StackPanel Spacing="6">
+  <Border Classes="gauge" MinWidth="176" Margin="0,0,12,12">
+    <StackPanel Spacing="8">
       <TextBlock Text="{Binding Label}" Classes="label" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
-      <TextBlock Text="{Binding Value}" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-      <ProgressBar Value="{Binding Percent}" Maximum="100" Foreground="{Binding Brush}" IsVisible="{Binding HasBar}" />
-      <Rectangle Height="6" RadiusX="3" RadiusY="3" Fill="{Binding Brush}" Width="28" HorizontalAlignment="Left" IsVisible="{Binding !HasBar}" />
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="figure" Text="{Binding Value}" FontSize="23" TextWrapping="Wrap" />
+        <c:StateGlyph Grid.Column="1" Margin="8,0,0,0" State="{Binding Brush}" OnlyProblems="True" Width="20" Height="20" />
+      </Grid>
+      <c:LevelBar Value="{Binding Percent}" State="{Binding Brush}" IsVisible="{Binding HasBar}" />
+      <Border Classes="rule" Margin="0,5,0,4" IsVisible="{Binding !HasBar}" />
     </StackPanel>
   </Border>
 </UserControl>

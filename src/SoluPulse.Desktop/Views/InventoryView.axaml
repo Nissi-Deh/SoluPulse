@@ -1,17 +1,27 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
              xmlns:vm="using:SoluPulse.Desktop.ViewModels"
              x:Class="SoluPulse.Desktop.Views.InventoryView"
              x:DataType="vm:InventoryViewModel">
   <DockPanel>
-    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,16">
-      <TextBlock Classes="h1" Text="Inventaire système" />
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Programmes, services, mises à jour et événements relevés par SoluPulse. Le matériel est détaillé sur la page « Mon PC ». Ces informations restent sur votre PC." />
-      <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="8,4,28,16">
+      <TextBlock Classes="h1" Text="Détails de Windows" />
+      <TextBlock Classes="lead"
+                 Text="Pour les techniciens et les curieux : programmes au démarrage, services en panne, mises à jour, écrans bleus. Il n'y a rien à faire ici ; ce qui demande une action est dans « Problèmes à régler »." />
+      <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding Busy}" Since="{Binding BusySince}" Expected="5" />
+      <c:Notice Text="{Binding Error}" />
+      <Border Classes="card" IsVisible="{Binding IsEmpty}">
+        <Grid ColumnDefinitions="Auto,*">
+          <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Inventory}" /></Border>
+          <TextBlock Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Text="Rien à afficher pour l'instant : le premier relevé se fait dans la minute qui suit le démarrage du service. Revenez sur cette page ensuite." />
+        </Grid>
+      </Border>
     </StackPanel>
     <ScrollViewer>
-      <ItemsControl ItemsSource="{Binding Items}">
+      <ItemsControl ItemsSource="{Binding Items}" Margin="{StaticResource PageInset}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:InventoryEntry">
             <Expander HorizontalAlignment="Stretch" Margin="0,0,0,8">

@@ -49,12 +49,10 @@ public sealed class DisableStartupProgramAction : SystemActionBase, IActionParam
     public override Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
         var entry = Find(context);
-        var (root, subKey, valueName) = entry.ApprovalKey(Registry.Users);
-        using var key = root.CreateSubKey(subKey, writable: true);
         var value = new byte[12];
         value[0] = 0x03;
         BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(value, 4);
-        key.SetValue(valueName, value, RegistryValueKind.Binary);
+        SetApproval(entry, value);
         return Task.FromResult(ActionOutcome.Ok($"« {entry.Name} » ne se lancera plus au démarrage."));
     }
 
@@ -63,18 +61,40 @@ public sealed class DisableStartupProgramAction : SystemActionBase, IActionParam
         var saved = JsonSerializer.Deserialize<Backup>(backup) ?? throw new InvalidDataException("Sauvegarde illisible.");
         var entry = StartupInventory.List().FirstOrDefault(e => e.Id == saved.EntryId)
             ?? throw new InvalidOperationException("Le programme n'existe plus au démarrage.");
+        SetApproval(entry, saved.PreviousValue is null ? null : Convert.FromBase64String(saved.PreviousValue));
+        return Task.FromResult(ActionOutcome.Ok($"« {entry.Name} » se lancera de nouveau au démarrage."));
+    }
+
+    /// <summary>Écrit l'état du programme ; dans le registre d'un utilisateur, avec ses droits et non ceux du service.</summary>
+    private static void SetApproval(StartupEntry entry, byte[]? value)
+    {
         var (root, subKey, valueName) = entry.ApprovalKey(Registry.Users);
-        using var key = root.CreateSubKey(subKey, writable: true);
-        if (saved.PreviousValue is null)
+        if (entry.UserSid is not { } sid)
         {
-            key.DeleteValue(valueName, throwOnMissingValue: false);
-        }
-        else
-        {
-            key.SetValue(valueName, Convert.FromBase64String(saved.PreviousValue), RegistryValueKind.Binary);
+            using var key = root.CreateSubKey(subKey, writable: true);
+            Set(key);
+            return;
         }
 
-        return Task.FromResult(ActionOutcome.Ok($"« {entry.Name} » se lancera de nouveau au démarrage."));
+        UserSession.Run(sid, () =>
+        {
+            using var key = UserHive.OpenWritable(sid, subKey[(sid.Length + 1)..])
+                ?? throw new ActionParameterException("Les réglages de ce compte ne sont pas accessibles : ouvrez une session avec ce compte, puis réessayez.");
+            Set(key);
+            return true;
+        });
+
+        void Set(RegistryKey key)
+        {
+            if (value is null)
+            {
+                key.DeleteValue(valueName, throwOnMissingValue: false);
+            }
+            else
+            {
+                key.SetValue(valueName, value, RegistryValueKind.Binary);
+            }
+        }
     }
 
     private static StartupEntry Find(ActionContext context)
@@ -153,7 +173,7 @@ public sealed class SystemFileCheckAction : SystemActionBase
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var result = await SystemTools.RunAsync("sfc.exe", ["/scannow"], TimeSpan.FromHours(2), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("sfc.exe", ["/scannow"], TimeSpan.FromHours(2), context.Progress, cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok("Vérification terminée : les fichiers de Windows sont intacts ou ont été réparés.")
             : ActionOutcome.Failed($"La vérification a signalé des fichiers non réparables (code {result.ExitCode}). Essayez la réparation DISM puis relancez SFC.");
@@ -171,7 +191,7 @@ public sealed class DismRestoreHealthAction : SystemActionBase
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var result = await SystemTools.RunAsync("dism.exe", ["/Online", "/Cleanup-Image", "/RestoreHealth", "/NoRestart"], TimeSpan.FromHours(2), cancellationToken).ConfigureAwait(false);
+        var result = await SystemTools.RunAsync("dism.exe", ["/Online", "/Cleanup-Image", "/RestoreHealth", "/NoRestart"], TimeSpan.FromHours(2), context.Progress, cancellationToken).ConfigureAwait(false);
         return result.Succeeded
             ? ActionOutcome.Ok("Image de Windows réparée.")
             : ActionOutcome.Failed($"La réparation a échoué (code {result.ExitCode}). Vérifiez la connexion Internet.");
@@ -288,65 +308,59 @@ public sealed class ResetWindowsUpdateAction : SystemActionBase
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
         var renames = JsonSerializer.Deserialize<List<Renamed>>(context.Backup ?? throw new InvalidOperationException("Sauvegarde manquante.")) ?? [];
-        var running = await StopAllAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var warning = await Services.WhileStoppedAsync(ServiceNames, () =>
         {
             foreach (var rename in renames.Where(r => Directory.Exists(r.Original)))
             {
                 Directory.Move(rename.Original, rename.Backup);
             }
-        }
-        finally
-        {
-            await StartAllAsync(running).ConfigureAwait(false);
-        }
-
-        return ActionOutcome.Ok("Windows Update a été réinitialisé. Relancez une recherche de mises à jour.");
+        }, cancellationToken).ConfigureAwait(false);
+        return ActionOutcome.Ok("Windows Update a été réinitialisé. Relancez une recherche de mises à jour." + warning);
     }
 
     public override async Task<ActionOutcome> UndoAsync(ActionContext context, string backup, CancellationToken cancellationToken)
     {
         var renames = JsonSerializer.Deserialize<List<Renamed>>(backup) ?? [];
-        var running = await StopAllAsync(cancellationToken).ConfigureAwait(false);
-        try
+        if (!renames.Any(r => Directory.Exists(r.Backup)))
+        {
+            return ActionOutcome.Ok("Les dossiers de Windows Update n'avaient pas été modifiés : rien à remettre en place.");
+        }
+
+        var warning = await Services.WhileStoppedAsync(ServiceNames, () =>
         {
             foreach (var rename in renames.Where(r => Directory.Exists(r.Backup)))
             {
-                if (Directory.Exists(rename.Original))
-                {
-                    Directory.Move(rename.Original, rename.Original + ".solupulse-annule");
-                }
-
-                Directory.Move(rename.Backup, rename.Original);
+                PutBack(rename.Original, rename.Backup);
             }
-        }
-        finally
-        {
-            await StartAllAsync(running).ConfigureAwait(false);
-        }
-
-        return ActionOutcome.Ok("Les dossiers d'origine de Windows Update ont été remis en place.");
+        }, cancellationToken).ConfigureAwait(false);
+        return ActionOutcome.Ok("Les dossiers d'origine de Windows Update ont été remis en place." + warning);
     }
 
-    private static async Task<List<string>> StopAllAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Remet l'ancien dossier à sa place. Celui que Windows a recréé entre-temps est mis de côté sous un nom
+    /// neuf à chaque fois, et revient si l'ancien ne peut pas être remis : le dossier ne manque jamais.
+    /// </summary>
+    internal static void PutBack(string original, string backup)
     {
-        var running = new List<string>();
-        foreach (var name in ServiceNames)
+        var aside = $"{original}.solupulse-annule-{Guid.NewGuid():N}";
+        var recreated = Directory.Exists(original);
+        if (recreated)
         {
-            if (await Services.StopAsync(name, cancellationToken).ConfigureAwait(false))
+            Directory.Move(original, aside);
+        }
+
+        try
+        {
+            Directory.Move(backup, original);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (recreated)
             {
-                running.Add(name);
+                Directory.Move(aside, original);
             }
-        }
 
-        return running;
-    }
-
-    private static async Task StartAllAsync(IEnumerable<string> names)
-    {
-        foreach (var name in names.Reverse())
-        {
-            await Services.StartAsync(name, CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
     }
 

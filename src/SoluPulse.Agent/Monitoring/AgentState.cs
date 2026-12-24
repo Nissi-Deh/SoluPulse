@@ -18,6 +18,21 @@ public sealed class AgentState
 
     public bool DiagnosticRunning { get; set; }
 
+    private int _diagnosticDone;
+    private int _diagnosticTotal;
+
+    /// <summary>Part des collecteurs terminés pendant un diagnostic complet, de 0 à 100.</summary>
+    public double DiagnosticPercent => Volatile.Read(ref _diagnosticTotal) is > 0 and var total ? Math.Min(100, 100d * Volatile.Read(ref _diagnosticDone) / total) : 0;
+
+    public void BeginDiagnostic(int collectors)
+    {
+        Volatile.Write(ref _diagnosticDone, 0);
+        Volatile.Write(ref _diagnosticTotal, collectors);
+        DiagnosticRunning = true;
+    }
+
+    public void CollectorDone() => Interlocked.Increment(ref _diagnosticDone);
+
     public bool Ready { get; set; }
 
     /// <summary>

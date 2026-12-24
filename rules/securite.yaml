@@ -17,6 +17,7 @@ regles:
       Aucun produit antivirus actif dans le Centre de sécurité Windows et protection en temps réel
       de Microsoft Defender coupée.
     corrections: [ACT-SEC-GUIDE-ANTIVIRUS]
+    raccourcis: [securite-windows]
 
   - id: SEC-AV-002
     domaine: securite
@@ -32,6 +33,7 @@ regles:
       Votre antivirus ne connaît pas les virus les plus récents. Une mise à jour suffit en général.
     explication_technique: Le Centre de sécurité Windows signale des définitions antivirus périmées.
     corrections: [ACT-SEC-DEFENDER-UPDATE, ACT-SEC-GUIDE-ANTIVIRUS]
+    raccourcis: [securite-windows]
 
   - id: SEC-AV-003
     domaine: securite
@@ -95,6 +97,7 @@ regles:
       Un programme malveillant peut donc agir sans que vous le voyiez.
     explication_technique: Valeur EnableLUA à 0 dans HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System.
     corrections: [ACT-SEC-GUIDE-UAC]
+    raccourcis: [controle-de-compte]
 
   - id: SEC-BOOT-001
     domaine: securite
@@ -125,3 +128,4 @@ regles:
       en retirant le disque.
     explication_technique: ProtectionStatus de Win32_EncryptableVolume à 0 pour le volume système.
     corrections: [ACT-SEC-GUIDE-ENCRYPTION]
+    raccourcis: [chiffrement]

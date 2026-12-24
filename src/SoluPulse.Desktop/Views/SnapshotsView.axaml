@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
+             xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+             x:Class="SoluPulse.Desktop.Views.SnapshotsView"
+             x:DataType="vm:SnapshotsViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="14" Margin="{StaticResource PageInset}">
+      <TextBlock Classes="h1" Text="Revenir en arrière" />
+      <TextBlock Classes="lead" Margin="0,-6,0,2"
+                 Text="Un problème après une installation ou une mise à jour ? Remettez Windows dans l'état d'une capture précédente : pilotes, logiciels et réglages. Vos documents, photos et fichiers personnels ne sont jamais touchés." />
+      <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding Loading}" Expected="5" />
+
+      <Border Classes="card" IsVisible="{Binding ProtectionOff}">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="h2" Text="La protection du système est désactivée" />
+          <TextBlock TextWrapping="Wrap" Text="Sans elle, Windows ne peut créer aucune capture. Activez-la pour pouvoir revenir en arrière en cas de problème." />
+          <Button Classes="primary" Content="Activer la protection du système…" Command="{Binding EnableProtectionCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding ProtectionBlocked}">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="h2" Text="Captures bloquées par votre entreprise" />
+          <TextBlock TextWrapping="Wrap" Text="Une stratégie de groupe interdit les points de restauration sur ce PC. Demandez à votre service informatique." />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding ProtectionActive}">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="Auto,*">
+            <Button Classes="primary" Classes.busy="{Binding CaptureCommand.IsRunning}" Command="{Binding CaptureCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <v:IconView Data="{x:Static s:Icons.Snapshot}" />
+                <TextBlock Text="Capturer maintenant" />
+              </StackPanel>
+            </Button>
+            <TextBlock Grid.Column="1" Margin="16,0,0,0" Text="Conseillé avant d'installer un logiciel, un pilote ou une grosse mise à jour." Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </Grid>
+          <c:WorkProgress Width="320" HorizontalAlignment="Left" Active="{Binding CaptureCommand.IsRunning}" Since="{Binding BusySince}" Expected="60" />
+          <ToggleSwitch IsChecked="{Binding WeeklyEnabled}" OnContent="Créer une capture chaque semaine" OffContent="Pas de capture automatique" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Windows garde les captures dans une petite part réservée du disque C: et supprime les plus anciennes quand elle est pleine." />
+        </StackPanel>
+      </Border>
+
+      <Expander Header="Si Windows ne démarre plus" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="8">
+          <TextBlock TextWrapping="Wrap" Text="Vos captures restent utilisables même quand Windows ne démarre plus : son outil de secours sait y revenir sans démarrer Windows. SoluPulse, lui, ne peut pas vous aider à ce moment-là." />
+          <TextBlock TextWrapping="Wrap" Text="1. Après 3 démarrages ratés, Windows ouvre seul « Réparation automatique ». Si l'écran de connexion s'affiche encore, maintenez Maj et cliquez sur Marche/Arrêt puis Redémarrer." />
+          <TextBlock TextWrapping="Wrap" Text="2. Choisissez Options avancées, Dépannage, Options avancées, puis Restauration du système." />
+          <TextBlock TextWrapping="Wrap" Text="3. Sélectionnez la capture voulue : c'est la même liste que ci-dessous." />
+          <TextBlock TextWrapping="Wrap" Classes="muted" Text="Si le disque est chiffré par BitLocker, l'outil de secours demande la clé de récupération de 48 chiffres : vérifiez dès maintenant qu'elle est dans votre compte Microsoft (aka.ms/myrecoverykey). Une capture ne sauvegarde pas vos documents, et disparaît si le disque tombe en panne." />
+          <Grid ColumnDefinitions="Auto,*">
+            <Button Content="Créer une clé USB de récupération…" Command="{Binding CreateRecoveryDriveCommand}" />
+            <TextBlock Grid.Column="1" Margin="16,0,0,0" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="Elle permet de réparer le PC même si l'outil de secours est abîmé. Clé de 16 Go, effacée." />
+          </Grid>
+        </StackPanel>
+      </Expander>
+
+      <c:Notice Text="{Binding Message}" State="{x:Static s:Palette.InformationBrush}" />
+      <Border Classes="card" IsVisible="{Binding RestoreHelp, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="h2" Text="Revenir à une capture" />
+          <TextBlock Text="{Binding RestoreHelp}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <c:Notice Text="{Binding Error}" />
+      <TextBlock Classes="muted" Text="Aucune capture pour le moment. Cliquez sur « Capturer maintenant » pour créer la première." TextWrapping="Wrap" IsVisible="{Binding IsEmpty}" />
+
+      <ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:SnapshotItem">
+            <Border Classes="card" Margin="0,0,0,10" Padding="20,16">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Snapshot}" /></Border>
+                <StackPanel Grid.Column="1" Spacing="3" Margin="16,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Date}" />
+                  <TextBlock Text="{Binding Origin}" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="2" Content="Revenir à cet état…" VerticalAlignment="Center" Margin="12,0,0,0"
+                        Command="{Binding $parent[UserControl].((vm:SnapshotsViewModel)DataContext).RestoreCommand}" CommandParameter="{Binding}" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

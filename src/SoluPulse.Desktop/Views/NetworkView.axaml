@@ -1,0 +1,112 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:SoluPulse.Desktop.Controls"
+             xmlns:v="using:SoluPulse.Desktop.Views"
+             xmlns:s="using:SoluPulse.Desktop.Services"
+             xmlns:vm="using:SoluPulse.Desktop.ViewModels"
+             x:Class="SoluPulse.Desktop.Views.NetworkView"
+             x:DataType="vm:NetworkViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="16" Margin="{StaticResource PageInset}">
+      <TextBlock Classes="h1" Text="Internet et Wi-Fi" />
+      <TextBlock Classes="lead" Margin="0,-8,0,4" Text="Mesurez votre connexion, améliorez votre Wi-Fi et voyez qui l'utilise." />
+      <c:Notice Text="{Binding Error}" />
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="14">
+            <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Speed}" /></Border>
+            <TextBlock Classes="h2" Text="Ma connexion est-elle rapide ?" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Classes="primary" Content="Tester ma connexion" Classes.busy="{Binding RunSpeedTestCommand.IsRunning}" Command="{Binding RunSpeedTestCommand}" IsEnabled="{Binding !Busy}" />
+            <c:WorkProgress Width="260" Active="{Binding RunSpeedTestCommand.IsRunning}" Value="{Binding SpeedPercent}" />
+          </StackPanel>
+          <TextBlock Classes="figure" FontSize="22" TextWrapping="Wrap" Text="{Binding SpeedResult}" IsVisible="{Binding SpeedResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Text="{Binding SpeedStatus}" Classes="muted" TextWrapping="Wrap" />
+          <v:TestFacts Text="Environ 20 secondes. Aucun de vos fichiers n'est lu ni envoyé ; le test utilise les serveurs de Cloudflare." />
+        </StackPanel>
+      </Border>
+      <Expander Header="Mes derniers tests de connexion" IsVisible="{Binding HasHistory}" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Gardez-les pour montrer à votre fournisseur d'accès le débit réellement obtenu." Classes="muted" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding SpeedHistory}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SpeedHistoryItem">
+                <Grid ColumnDefinitions="150,*,*,*" Margin="0,2">
+                  <TextBlock Text="{Binding Date}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Download, StringFormat='Réception {0}'}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Upload, StringFormat='Envoi {0}'}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Latency, StringFormat='Réponse {0}'}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Expander>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="14">
+            <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Network}" /></Border>
+            <TextBlock Classes="h2" Text="Mon Wi-Fi est-il gêné par les voisins ?" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Quand trop de box voisines utilisent le même canal, le Wi-Fi ralentit et coupe. SoluPulse les compte et vous dit quel canal choisir dans les réglages de votre box." />
+          <Button Content="Analyser mon Wi-Fi" Classes.busy="{Binding ScanWifiCommand.IsRunning}" Command="{Binding ScanWifiCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
+          <c:WorkProgress Width="300" HorizontalAlignment="Left" Active="{Binding ScanWifiCommand.IsRunning}" Expected="5" />
+          <v:TestFacts Text="Environ 5 secondes. Rien n'est modifié sur le PC ni sur la box." />
+          <TextBlock Text="{Binding WifiAdvice}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding WifiAdvice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <Button Content="Ouvrir les réglages de localisation" Command="{Binding OpenLocationSettingsCommand}" IsVisible="{Binding WifiNeedsLocation}" HorizontalAlignment="Left" />
+          <Expander Header="Pour les techniciens : réseaux par canal" IsVisible="{Binding Channels.Count}" HorizontalAlignment="Stretch">
+          <ItemsControl ItemsSource="{Binding Channels}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:WifiChannelItem">
+                <Grid ColumnDefinitions="180,110,*" Margin="0,2">
+                  <TextBlock Text="{Binding Channel}" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="1" Text="{Binding Networks, StringFormat='{}{0} réseau(x)'}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Names}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          </Expander>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="14">
+            <Border Classes="chip"><v:IconView Data="{x:Static s:Icons.Peripherals}" /></Border>
+            <TextBlock Classes="h2" Text="Qui est connecté à ma box ?" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Content="Rechercher les appareils" Classes.busy="{Binding ScanDevicesCommand.IsRunning}" Command="{Binding ScanDevicesCommand}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
+          <c:WorkProgress Width="300" HorizontalAlignment="Left" Active="{Binding ScanDevicesCommand.IsRunning}" Value="{Binding DevicesPercent}" />
+          <TextBlock Text="{Binding DevicesStatus}" Classes="muted" TextWrapping="Wrap" />
+          <v:TestFacts Text="Moins d'une minute. Rien n'est modifié sur les appareils trouvés." />
+          <ItemsControl ItemsSource="{Binding Devices}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:LanDeviceItem">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                  <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                      <Border Classes="badge" IsVisible="{Binding IsNew}">
+                        <TextBlock Text="Jamais vu" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsNew}" VerticalAlignment="Center">
+                    <TextBox Text="{Binding Label}" Watermark="Nom de l'appareil" Width="180" />
+                    <Button Content="Je le connais" Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).RememberCommand}" CommandParameter="{Binding}" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasNewDevices}" Text="Un appareil inconnu sur votre Wi-Fi ? Changez le mot de passe Wi-Fi dans les réglages de la box, puis reconnectez vos propres appareils." />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

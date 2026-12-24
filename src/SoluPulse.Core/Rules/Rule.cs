@@ -68,7 +68,7 @@ public sealed record RuleCondition(string Metric, ComparisonOperator Operator, d
 }
 
 /// <summary>Une règle de diagnostic chargée depuis un fichier YAML (EF-DIA-01, EF-DIA-02).</summary>
-public sealed record Rule(
+public sealed partial record Rule(
     string Id,
     int Version,
     HealthDomain Domain,
@@ -84,4 +84,38 @@ public sealed record Rule(
     string SourceFile)
 {
     public RuleCondition PrimaryCondition => Conditions[0];
+
+    /// <summary>Raccourcis proposés sur la fiche (<see cref="RuleShortcuts"/>).</summary>
+    public IReadOnlyList<string> Shortcuts { get; init; } = [];
+
+    /// <summary>Qui peut régler le problème ; <c>null</c> pour le déduire des corrections proposées.</summary>
+    public RuleHandler? Handler { get; init; }
+
+    /// <summary>
+    /// Période des compteurs de la règle (« ecrans_bleus_7j » : 7 jours), ou <c>null</c> si elle regarde l'état
+    /// présent. Une correction ne peut pas fermer l'alerte avant que les anciens incidents sortent de la période.
+    /// </summary>
+    public TimeSpan? CounterWindow
+    {
+        get
+        {
+            var windows = Conditions.Select(c => WindowOf(c.Metric)).ToList();
+            return windows.All(w => w is null) || (Mode == ConditionMode.AuMoinsUn && windows.Any(w => w is null)) ? null : windows.Max();
+        }
+    }
+
+    internal static TimeSpan? WindowOf(string metric)
+    {
+        var match = Window().Match(metric);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var amount = int.Parse(match.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+        return match.Groups[2].ValueSpan is "h" ? TimeSpan.FromHours(amount) : TimeSpan.FromDays(amount);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"_([0-9]{1,3})(h|j)\z")]
+    private static partial System.Text.RegularExpressions.Regex Window();
 }

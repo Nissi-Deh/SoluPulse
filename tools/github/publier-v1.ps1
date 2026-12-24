@@ -73,7 +73,7 @@ SoluPulse est open source (GPL-3.0) : la signature est gratuite avec SignPath Fo
     @{ Title = "Valider l'installeur complet avec PawnIO"; Labels = "v1,tests,securite"; Body = @"
 L'installeur ``SoluPulse-Setup.exe`` embarque l'installeur officiel de PawnIO, téléchargé par la CI avec vérification de signature.
 
-- [ ] Au premier passage de la CI, relever le signataire et l'empreinte SHA-256 affichés, puis fixer ``-PawnIOSigner`` dans ``build/build-installer.ps1``
+- [ ] Au premier passage de la CI, contrôler que la version, l'empreinte et le signataire de ``build/pawnio.json`` sont acceptés
 - [ ] Vérifier la clé de détection ``HKLM\SYSTEM\CurrentControlSet\Services\PawnIO`` (sinon PawnIO est réinstallé à chaque mise à jour, sans gravité)
 - [ ] Scénarios I10 à I13 de [docs/tests-vm.md]($docs/tests-vm.md)
 - [ ] Faire confirmer les conditions de redistribution (GPL-2.0 avec exception IOCTL ; licence et lien vers les sources fournis)

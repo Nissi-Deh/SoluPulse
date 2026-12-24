@@ -7,6 +7,9 @@ using SoluPulse.Platform.Windows.Interop;
 
 namespace SoluPulse.Platform.Windows.Actions;
 
+/// <summary>Lance un outil Windows ; remplacé dans les tests, qui ne touchent pas au réseau du PC.</summary>
+internal delegate Task<ToolResult> ToolRunner(string tool, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken);
+
 /// <summary>Action réseau sans paramètre : un appel d'outil Windows avec des arguments fixes.</summary>
 public abstract class FixedToolAction(string tool, string[] arguments, string success) : SystemActionBase
 {
@@ -57,10 +60,22 @@ public sealed class RenewIpAction : SystemActionBase
         ["Lancer « ipconfig /release »", "Lancer « ipconfig /renew »"],
         RiskLevel.Faible, Reversible: false, RequiresReboot: false, TimeSpan.FromSeconds(30));
 
-    public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
+    public override Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken) =>
+        RenewAsync(SystemTools.RunAsync, cancellationToken);
+
+    internal static async Task<ActionOutcome> RenewAsync(ToolRunner run, CancellationToken cancellationToken)
     {
-        await SystemTools.RunAsync("ipconfig.exe", ["/release"], TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
-        var renew = await SystemTools.RunAsync("ipconfig.exe", ["/renew"], TimeSpan.FromMinutes(2), cancellationToken).ConfigureAwait(false);
+        ToolResult renew;
+        try
+        {
+            await run("ipconfig.exe", ["/release"], TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Jamais annulé : sans lui, le PC resterait sans adresse.
+            renew = await run("ipconfig.exe", ["/renew"], TimeSpan.FromMinutes(2), CancellationToken.None).ConfigureAwait(false);
+        }
+
         return renew.Succeeded
             ? ActionOutcome.Ok("Nouvelle adresse IP obtenue.")
             : ActionOutcome.Failed("La box n'a pas répondu à la demande d'adresse. Vérifiez qu'elle est allumée.");
@@ -105,23 +120,30 @@ public sealed class RestartAdapterAction : SystemActionBase, IActionParameterCho
 
     public override async Task<ActionOutcome> ExecuteAsync(ActionContext context, CancellationToken cancellationToken)
     {
-        var adapter = Adapters.Find(context);
-        await SystemTools.RunAsync("netsh.exe", ["interface", "set", "interface", adapter.Name, "disabled"], TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
-        await Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None).ConfigureAwait(false);
+        return await RestartAsync(Adapters.Find(context).Name, SystemTools.RunAsync, TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+    }
 
-        // La réactivation est retentée et n'est jamais annulée : la carte ne doit pas rester coupée.
-        for (var attempt = 0; attempt < 3; attempt++)
+    internal static async Task<ActionOutcome> RestartAsync(string adapter, ToolRunner run, TimeSpan pause, CancellationToken cancellationToken)
+    {
+        var enabled = false;
+        try
         {
-            var enable = await SystemTools.RunAsync("netsh.exe", ["interface", "set", "interface", adapter.Name, "enabled"], TimeSpan.FromMinutes(1), CancellationToken.None).ConfigureAwait(false);
-            if (enable.Succeeded)
+            await run("netsh.exe", ["interface", "set", "interface", adapter, "disabled"], TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // La réactivation est retentée et n'est jamais annulée : la carte ne doit pas rester coupée, même si
+            // la désactivation a été interrompue en route.
+            for (var attempt = 0; attempt < 3 && !enabled; attempt++)
             {
-                return ActionOutcome.Ok($"La carte « {adapter.Name} » a été redémarrée.");
+                await Task.Delay(pause, CancellationToken.None).ConfigureAwait(false);
+                enabled = (await run("netsh.exe", ["interface", "set", "interface", adapter, "enabled"], TimeSpan.FromMinutes(1), CancellationToken.None).ConfigureAwait(false)).Succeeded;
             }
-
-            await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None).ConfigureAwait(false);
         }
 
-        return ActionOutcome.Failed($"La carte « {adapter.Name} » n'a pas pu être réactivée. Réactivez-la dans les paramètres réseau de Windows.");
+        return enabled
+            ? ActionOutcome.Ok($"La carte « {adapter} » a été redémarrée.")
+            : ActionOutcome.Failed($"La carte « {adapter} » n'a pas pu être réactivée. Réactivez-la dans les paramètres réseau de Windows.");
     }
 }
 
