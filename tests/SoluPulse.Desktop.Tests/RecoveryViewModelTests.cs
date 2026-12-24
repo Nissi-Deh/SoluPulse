@@ -16,7 +16,9 @@ public sealed class RecoveryViewModelTests
     /// <summary>Un support branché à part : « E: » n'existe pas sur tous les PC, et peut y être le disque des essais.</summary>
     private static RecoveryDestination Source(string letter) => new(@"\Device\SupportDEssai", 0, false, "", 0);
 
-    private RecoveryViewModel Page() => new(_service, () => _updates++) { ReadSource = Source };
+    private Func<string, RecoveryDestination> _readSource = Source;
+
+    private RecoveryViewModel Page() => new(_service, () => _updates++) { ReadSource = _readSource };
 
     private async Task<RecoveryViewModel> ResultsAsync()
     {
@@ -390,7 +392,8 @@ public sealed class RecoveryViewModelTests
     [Fact]
     public async Task CopyingToTheSameVolumeIsRefusedAndWritesNothing()
     {
-        // Le support examiné porte la lettre du disque des fichiers temporaires.
+        // Le support examiné porte la lettre du disque des fichiers temporaires, et Windows dit où il est vraiment.
+        _readSource = RecoveryDestination.ReadSource;
         var folder = Directory.CreateTempSubdirectory("solupulse-refus-");
         try
         {
