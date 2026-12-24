@@ -9,7 +9,7 @@ namespace SoluPulse.Platform.Windows.Recovery;
 /// </summary>
 public sealed class ExFatScanner : IDeletedFileScanner
 {
-    public bool Recognizes(IVolumeSource source) => ExFatVolume.Open(source) is not null;
+    public bool Recognizes(IVolumeSource source, CancellationToken cancellationToken) => ExFatVolume.Open(source) is not null;
 
     public void Scan(IVolumeSource source, Func<DeletedFile, bool> found, IProgress<double> progress, CancellationToken cancellationToken)
     {
@@ -28,6 +28,11 @@ internal sealed record ExFatVolume(long TableOffset, long TableBytes, bool Secon
 {
     /// <summary>Un bit par cluster : 128 Mo de mémoire au plus.</summary>
     private const long MaxClusters = 1L << 30;
+    private const long BitmapSearchBytes = 16L * 1024 * 1024;
+    private const int EntrySize = 32;
+
+    /// <summary>Taille de la table d'occupation, en octets.</summary>
+    public long BitmapBytes => (LastCluster + 6L) / 8;
 
     public static ExFatVolume? Open(IVolumeSource source)
     {
@@ -59,6 +64,70 @@ internal sealed record ExFatVolume(long TableOffset, long TableBytes, bool Secon
         var second = tables == 2 && (boot[106] & 1) != 0;
         return new ExFatVolume(tableOffset + (second ? tableBytes : 0), tableBytes, second, dataOffset, clusterSize, (uint)(clusters + 1), root);
     }
+
+    public ClusterTable OpenTable(IVolumeSource source) => new(source, TableOffset, TableBytes, 1);
+
+    /// <summary>Cluster suivant ; 0 quand la table est illisible.</summary>
+    public static uint Next(ClusterTable table, uint cluster)
+    {
+        Span<byte> raw = stackalloc byte[4];
+        return table.TryRead(cluster * 4L, raw) ? BinaryPrimitives.ReadUInt32LittleEndian(raw) : 0;
+    }
+
+    /// <summary>Table d'occupation, un bit par cluster ; plus courte que prévu si sa chaîne est coupée, <c>null</c> si elle est introuvable.</summary>
+    public ExtentMap? FindBitmap(IVolumeSource source, ClusterTable table, CancellationToken token)
+    {
+        if (FirstBitmapCluster(source, table, token) is not { } cluster)
+        {
+            return null;
+        }
+
+        var bitmap = new ExtentMap([], BitmapBytes);
+        for (; bitmap.Length < BitmapBytes && Contains(cluster); cluster = Next(table, cluster))
+        {
+            token.ThrowIfCancellationRequested();
+            bitmap.Append(new Extent(Offset(cluster), ClusterSize));
+        }
+
+        return bitmap;
+    }
+
+    /// <summary>Annoncé par une entrée de la racine.</summary>
+    private uint? FirstBitmapCluster(IVolumeSource source, ClusterTable table, CancellationToken token)
+    {
+        Span<byte> sector = stackalloc byte[RawRead.Sector];
+        var cluster = RootCluster;
+        for (long read = 0; read < BitmapSearchBytes && Contains(cluster); cluster = Next(table, cluster))
+        {
+            for (var at = 0; at < ClusterSize && read < BitmapSearchBytes; at += sector.Length, read += sector.Length)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!RawRead.Try(source, Offset(cluster) + at, sector))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < sector.Length; i += EntrySize)
+                {
+                    if (sector[i] == 0)
+                    {
+                        return null;
+                    }
+
+                    if (sector[i] == 0x81 && (sector[i + 1] & 1) != 0 == SecondTable)
+                    {
+                        return BinaryPrimitives.ReadUInt32LittleEndian(sector[(i + 20)..]);
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private bool Contains(uint cluster) => cluster >= 2 && cluster <= LastCluster;
+
+    private long Offset(uint cluster) => DataOffset + ((cluster - 2L) * ClusterSize);
 }
 
 internal sealed class ExFatWalk : CardWalk
@@ -66,7 +135,6 @@ internal sealed class ExFatWalk : CardWalk
     private const int EntrySize = 32;
     private const int NameChars = 15;
     private const long MaxDirectoryBytes = 256L * 1024 * 1024;
-    private const long BitmapSearchBytes = 16L * 1024 * 1024;
 
     /// <summary>Au-delà, la chaîne d'un fichier n'est plus crédible.</summary>
     private const int MaxChainExtents = 1_000_000;
@@ -80,7 +148,7 @@ internal sealed class ExFatWalk : CardWalk
     private long _steps;
 
     public ExFatWalk(IVolumeSource source, ExFatVolume volume, Func<DeletedFile, bool> found, SteadyProgress progress, CancellationToken token)
-        : base(source, new ClusterHeap(volume.DataOffset, volume.ClusterSize, volume.LastCluster), new ClusterTable(source, volume.TableOffset, volume.TableBytes, 1), found, progress, token)
+        : base(source, new ClusterHeap(volume.DataOffset, volume.ClusterSize, volume.LastCluster), volume.OpenTable(source), found, progress, token)
     {
         _volume = volume;
         _steps = (4L * volume.LastCluster) + 1_000_000;
@@ -90,39 +158,30 @@ internal sealed class ExFatWalk : CardWalk
 
     protected override void LoadMap()
     {
-        var needed = (Heap.Last + 6L) / 8;
-        if (FindBitmap() is not { } first)
+        if (_volume.FindBitmap(Source, Table, Token) is not { } bitmap)
         {
             Heap.Uncertain = true;
             return;
         }
 
+        Heap.Uncertain = bitmap.Length < _volume.BitmapBytes;
         var chunk = new byte[(int)Math.Min(64 * 1024, Heap.ClusterSize)];
-        long done = 0;
-        for (var cluster = first; done < needed; cluster = Entry(cluster))
+        for (long done = 0; done < bitmap.Length;)
         {
-            if (!Heap.Contains(cluster))
+            Token.ThrowIfCancellationRequested();
+            var part = chunk.AsSpan(0, (int)Math.Min(chunk.Length, bitmap.Length - done));
+            try
+            {
+                bitmap.TryRead(Source, done, part);
+                MarkUsed(part, done);
+            }
+            catch (IOException)
             {
                 Heap.Uncertain = true;
-                return;
             }
 
-            for (var at = 0; at < Heap.ClusterSize && done < needed; at += chunk.Length)
-            {
-                Token.ThrowIfCancellationRequested();
-                var part = chunk.AsSpan(0, (int)Math.Min(chunk.Length, needed - done));
-                if (RawRead.Try(Source, Heap.Offset(cluster) + at, part))
-                {
-                    MarkUsed(part, done);
-                }
-                else
-                {
-                    Heap.Uncertain = true;
-                }
-
-                done += part.Length;
-                Progress.Report(0.3 * done / needed);
-            }
+            done += part.Length;
+            Progress.Report(0.3 * done / bitmap.Length);
         }
     }
 
@@ -138,39 +197,6 @@ internal sealed class ExFatWalk : CardWalk
                 }
             }
         }
-    }
-
-    /// <summary>Premier cluster de la table d'occupation, annoncée par une entrée de la racine.</summary>
-    private uint? FindBitmap()
-    {
-        Span<byte> sector = stackalloc byte[RawRead.Sector];
-        var cluster = _volume.RootCluster;
-        for (long read = 0; read < BitmapSearchBytes && Heap.Contains(cluster); cluster = Entry(cluster))
-        {
-            for (var at = 0; at < Heap.ClusterSize && read < BitmapSearchBytes; at += sector.Length, read += sector.Length)
-            {
-                Token.ThrowIfCancellationRequested();
-                if (!RawRead.Try(Source, Heap.Offset(cluster) + at, sector))
-                {
-                    continue;
-                }
-
-                for (var i = 0; i < sector.Length; i += EntrySize)
-                {
-                    if (sector[i] == 0)
-                    {
-                        return null;
-                    }
-
-                    if (sector[i] == 0x81 && (sector[i + 1] & 1) != 0 == _volume.SecondTable)
-                    {
-                        return BinaryPrimitives.ReadUInt32LittleEndian(sector[(i + 20)..]);
-                    }
-                }
-            }
-        }
-
-        return null;
     }
 
     protected override void ReadDirectory(CardDirectory directory)
@@ -254,14 +280,14 @@ internal sealed class ExFatWalk : CardWalk
         {
             if (lost ? Heap.IsFree(cluster) : Heap.Contains(cluster))
             {
-                Enqueue(new CardDirectory(cluster, lost, directory.Folder.Child(name), contiguous, size));
+                Enqueue(directory.Folder, name, new CardDirectory(cluster, lost, CardFolder.Root, contiguous, size));
             }
 
             return;
         }
 
-        var (extents, chance) = Locate(cluster, size, contiguous);
-        Emit(directory, name, size, Timestamp(set), chance, extents is null ? null : Written(extents, (long)valid));
+        var (extents, chance, reused) = Locate(cluster, size, contiguous);
+        Emit(directory, name, size, Timestamp(set), chance, extents is null ? null : Written(extents, (long)valid), reused);
     }
 
     /// <summary>Somme calculée avant la suppression, donc avec le bit « en usage » de chaque entrée.</summary>
@@ -304,25 +330,28 @@ internal sealed class ExFatWalk : CardWalk
         return CardNames.Safe(name.ToString());
     }
 
-    private (List<Extent>? Extents, RecoveryChance Chance) Locate(uint first, long size, bool contiguous)
+    private (List<Extent>? Extents, RecoveryChance Chance, bool Reused) Locate(uint first, long size, bool contiguous)
     {
         if (!Heap.IsFree(first))
         {
-            return (null, RecoveryChance.Perdu);
+            return (null, RecoveryChance.Perdu, true);
         }
 
         var clusters = (size + Heap.ClusterSize - 1) / Heap.ClusterSize;
         if (contiguous || clusters == 1)
         {
-            return first + clusters - 1 > Heap.Last ? (null, RecoveryChance.Perdu)
-                : ([new Extent(Heap.Offset(first), size)], Heap.NextUsed(first) >= first + clusters ? RecoveryChance.Bonne : RecoveryChance.Partielle);
+            var reused = Heap.NextUsed(first) < first + clusters;
+            return first + clusters - 1 > Heap.Last ? (null, RecoveryChance.Perdu, true)
+                : ([new Extent(Heap.Offset(first), size)], reused ? RecoveryChance.Partielle : RecoveryChance.Bonne, reused);
         }
 
-        return Follow(first, size) is { } chain ? chain : (Heap.Suppose(first, size), RecoveryChance.Partielle);
+        return Follow(first, size) is { } chain
+            ? (chain.Extents, chain.Free ? RecoveryChance.Bonne : RecoveryChance.Partielle, !chain.Free)
+            : (Heap.Suppose(first, size), RecoveryChance.Partielle, false);
     }
 
     /// <summary>La chaîne restée dans la table, si elle a encore exactement la longueur du fichier.</summary>
-    private (List<Extent>? Extents, RecoveryChance Chance)? Follow(uint first, long size)
+    private (List<Extent> Extents, bool Free)? Follow(uint first, long size)
     {
         var extents = new List<Extent>();
         var free = true;
@@ -367,7 +396,7 @@ internal sealed class ExFatWalk : CardWalk
             cluster = Entry(cluster);
             if (size == 0)
             {
-                return cluster == uint.MaxValue ? (extents, free ? RecoveryChance.Bonne : RecoveryChance.Partielle) : null;
+                return cluster == uint.MaxValue ? (extents, free) : null;
             }
         }
     }
@@ -396,12 +425,7 @@ internal sealed class ExFatWalk : CardWalk
         return written;
     }
 
-    /// <summary>Cluster suivant ; 0 quand la table est illisible.</summary>
-    private uint Entry(uint cluster)
-    {
-        Span<byte> raw = stackalloc byte[4];
-        return Table.TryRead(cluster * 4L, raw) ? BinaryPrimitives.ReadUInt32LittleEndian(raw) : 0;
-    }
+    private uint Entry(uint cluster) => ExFatVolume.Next(Table, cluster);
 
     private static DateTimeOffset? Timestamp(ReadOnlySpan<byte> set)
     {

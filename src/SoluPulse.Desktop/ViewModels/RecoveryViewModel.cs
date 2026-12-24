@@ -1119,8 +1119,8 @@ public sealed partial class RecoveryViewModel(AgentService.AgentServiceClient ap
     // Fin de vie de la recherche côté service.
 
     /// <summary>
-    /// L'utilisateur passe à une autre page : la recherche est fermée, car une recherche en cours n'expire pas et
-    /// bloque les réparations de disque. Une copie va jusqu'au bout, elle lit encore les résultats.
+    /// L'utilisateur passe à une autre page : la recherche est fermée, car elle bloque les réparations
+    /// de disque tant qu'elle est en cours. Une copie va jusqu'au bout, elle lit encore les résultats.
     /// </summary>
     public override void Leave()
     {

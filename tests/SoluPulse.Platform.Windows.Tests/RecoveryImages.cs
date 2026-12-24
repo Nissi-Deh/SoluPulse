@@ -55,19 +55,28 @@ internal static class RecoveryRun
         Assert.Equal(progress.Values.Order(), progress.Values);
         foreach (var file in files)
         {
-            CheckIsSafe(file, volume.Length);
+            CheckIsSafe(file, volume.Length, scanner is not NtfsScanner);
         }
 
         return files;
     }
 
     /// <summary>Ce que tout fichier rendu doit respecter, quel que soit le contenu du support.</summary>
-    private static void CheckIsSafe(DeletedFile file, long length)
+    private static void CheckIsSafe(DeletedFile file, long length, bool cleanNames)
     {
         Assert.True(file.Size > 0);
-        Assert.DoesNotContain(file.Name, c => c is '\\' or '/' or ':' || char.IsControl(c));
-        Assert.All((file.Folder.Length == 0 ? [] : file.Folder.Split('\\')).Append(file.Name), part => Assert.True(part.Trim('.').Length > 0));
-        if (file.Extents.Count > 0)
+        if (cleanNames)
+        {
+            // Les noms NTFS sont nettoyés plus tard, par le service.
+            Assert.DoesNotContain(file.Name, c => c is '\\' or '/' or ':' || char.IsControl(c));
+            Assert.All((file.Folder.Length == 0 ? [] : file.Folder.Split('\\')).Append(file.Name), part => Assert.True(part.Trim('.').Length > 0));
+        }
+
+        if (file.Resident is not null)
+        {
+            Assert.Equal(file.Size, file.Resident.Length);
+        }
+        else if (file.Extents.Count > 0)
         {
             Assert.Equal(file.Size, file.Extents.Sum(e => e.Length));
         }

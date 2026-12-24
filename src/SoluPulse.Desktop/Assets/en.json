@@ -2519,5 +2519,6 @@
  "Bonne : l'emplacement semble intact, ouvrez le fichier pour vérifier.": "Good: the location looks intact, open the file to check.",
  "Partielle : une partie a pu être remplacée.": "Partial: part of it may have been replaced.",
  "Perdu : le contenu a été remplacé ou effacé.": "Lost: the content was replaced or erased.",
- "Le support a été débranché pendant la lecture.": "The drive was unplugged while it was being read."
+ "Le support a été débranché pendant la lecture.": "The drive was unplugged while it was being read.",
+ "Un autre fichier a pris la place de celui-ci depuis la recherche. Il n'est plus récupérable.": "Another file has taken this one's place since the search. It can no longer be recovered."
 }

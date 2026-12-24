@@ -44,10 +44,9 @@ internal sealed class FileRecoveryService(
     private const string AuditScan = "Recherche de fichiers supprimés";
     private const string AuditRecovery = "Récupération de fichiers supprimés";
     private const string RepairRunning = "Une réparation est en cours sur un disque branché. Attendez sa fin, puis réessayez.";
+    private const string Copying = "Des fichiers sont en cours de copie. Attendez la fin, puis relancez la recherche.";
     private const string Replaced = "Un autre support a pris la place de celui qui était affiché. Actualisez la page, puis choisissez le support.";
 
-    /// <summary>Une copie est terminée pour le journal après une minute entière sans lecture : le premier passage peut suivre de près.</summary>
-    private const int BatchPauseMinutes = 2;
     private static readonly TimeSpan SweepEvery = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan StopWait = TimeSpan.FromSeconds(10);
 
@@ -63,6 +62,12 @@ internal sealed class FileRecoveryService(
     internal long MemoryLimit { get; init; } = 192L * 1024 * 1024;
 
     internal int FileLimit { get; init; } = MaxFiles;
+
+    /// <summary>
+    /// Une copie est terminée après ce temps sans lecture. D'ici là, le support reste réservé : une réparation entre deux
+    /// fichiers écraserait les suivants. Une clé lente peut demander plusieurs secondes pour finir d'écrire un gros fichier.
+    /// </summary>
+    internal TimeSpan BatchPause { get; init; } = TimeSpan.FromSeconds(30);
 
     public RecoveryVolumeList Volumes()
     {
@@ -95,7 +100,7 @@ internal sealed class FileRecoveryService(
             throw new InvalidOperationException("La recherche approfondie n'est pas disponible dans cette version.");
         }
 
-        var session = new Session(caller, request.Letter, request.Deep);
+        var session = new Session(caller, request);
         Session? previous;
         lock (_gate)
         {
@@ -112,9 +117,10 @@ internal sealed class FileRecoveryService(
                     : "Une recherche lancée depuis un autre compte est en cours. Attendez sa fin, puis réessayez.");
             }
 
-            if (previous is { Readers: > 0 })
+            // Entre deux fichiers, seul le compte qui copie peut abandonner sa copie.
+            if (previous is { Readers: > 0 } || (previous is { Reserved: true } && previous.Owner != caller.UserSid))
             {
-                throw new InvalidOperationException("Des fichiers sont en cours de copie. Attendez la fin, puis relancez la recherche.");
+                throw new InvalidOperationException(Copying);
             }
 
             if (!activity.TryBeginRecovery())
@@ -132,6 +138,7 @@ internal sealed class FileRecoveryService(
             RecoverableVolume volume;
             (volume, source, session.Identity) = await Task.Run(() => OpenChecked(request), cancellationToken).ConfigureAwait(false);
             session.Ssd = volume.Ssd;
+            session.Readable = volume.FileSystem.Length > 0;
             session.AuditLabel = $"{volume.Letter} {volume.Disk}";
             await AppendAsync(AuditScan, caller.UserName, "Lancé", $"{(request.Deep ? "Approfondie" : "Rapide")} · {session.AuditLabel}", cancellationToken).ConfigureAwait(false);
         }
@@ -155,6 +162,12 @@ internal sealed class FileRecoveryService(
 
         if (previous is not null)
         {
+            lock (_gate)
+            {
+                previous.Pause?.Dispose();
+                Release(previous);
+            }
+
             await FinishBatchAsync(previous).ConfigureAwait(false);
             previous.Forget();
         }
@@ -232,7 +245,7 @@ internal sealed class FileRecoveryService(
                 throw new InvalidOperationException("Trop de fichiers sont demandés à la fois.");
             }
 
-            if (!activity.TryBeginRecovery())
+            if (!session.Reserved && !(session.Reserved = activity.TryBeginRecovery()))
             {
                 throw new InvalidOperationException(RepairRunning);
             }
@@ -253,11 +266,21 @@ internal sealed class FileRecoveryService(
         }
         finally
         {
-            activity.EndRecovery();
             lock (_gate)
             {
-                session.Readers--;
-                session.IdleMinutes = session.IdleReadMinutes = 0;
+                session.IdleMinutes = 0;
+                if (--session.Readers == 0)
+                {
+                    if (_session == session && session.BatchOpen)
+                    {
+                        session.Pause ??= time.CreateTimer(_ => _ = EndBatchAsync(session), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                        session.Pause.Change(BatchPause, Timeout.InfiniteTimeSpan);
+                    }
+                    else
+                    {
+                        Release(session);
+                    }
+                }
             }
         }
     }
@@ -278,11 +301,13 @@ internal sealed class FileRecoveryService(
         await ForgetAsync(session).ConfigureAwait(false);
     }
 
-    /// <summary>Appelée chaque minute. Oublie les résultats que plus personne ne demande, et termine l'entrée du journal d'une copie finie.</summary>
+    /// <summary>
+    /// Appelée chaque minute. Oublie ce que plus personne ne demande, même une recherche en cours : l'application demande
+    /// l'avancement chaque seconde, fenêtre fermée comprise, donc sans demande elle s'est arrêtée brusquement.
+    /// </summary>
     internal async Task SweepAsync()
     {
         Session? session;
-        bool expired, idle;
         lock (_gate)
         {
             session = _session;
@@ -291,20 +316,13 @@ internal sealed class FileRecoveryService(
                 return;
             }
 
-            session.IdleMinutes = _scanning ? 0 : session.IdleMinutes + 1;
-            session.IdleReadMinutes++;
-            expired = session.IdleMinutes > ExpiryMinutes;
-            idle = session.IdleReadMinutes >= BatchPauseMinutes;
+            if (++session.IdleMinutes <= ExpiryMinutes)
+            {
+                return;
+            }
         }
 
-        if (expired)
-        {
-            await ForgetAsync(session).ConfigureAwait(false);
-        }
-        else if (idle)
-        {
-            await FinishBatchAsync(session).ConfigureAwait(false);
-        }
+        await ForgetAsync(session).ConfigureAwait(false);
     }
 
     public override void Dispose()
@@ -389,7 +407,9 @@ internal sealed class FileRecoveryService(
             {
                 var token = session.Cancellation.Token;
                 token.ThrowIfCancellationRequested();
-                var scanner = session.Deep ? scanners.Content : scanners.FileSystems.FirstOrDefault(s => s.Recognizes(source));
+                var scanner = !session.Deep ? scanners.FileSystems.FirstOrDefault(s => s.Recognizes(source, token))
+                    : session.Readable ? scanners.Content
+                    : scanners.UnreadableContent ?? scanners.Content;
                 if (scanner is null)
                 {
                     message = "Le contenu de ce support n'est pas reconnu : il a peut-être été formaté ou abîmé. Essayez la recherche approfondie.";
@@ -398,6 +418,7 @@ internal sealed class FileRecoveryService(
                 {
                     scanner.Scan(source, file => Keep(session, source, file, ref message), session, token);
                     token.ThrowIfCancellationRequested();
+                    session.LowerShared();
                     state = RecoveryScanState.Terminee;
                 }
             }
@@ -442,11 +463,13 @@ internal sealed class FileRecoveryService(
             return true;
         }
 
+        var lost = !DeletedFileStream.HasContent(file)
+            || (session.Ssd && file.Chance != RecoveryChance.Perdu && DeletedFileStream.LooksErased(source, file));
         var kept = file with
         {
             Name = RecoveryText.CleanName(file.Name),
             Folder = session.Share(RecoveryText.CleanFolder(session.Letter, file.Folder)),
-            Chance = session.Ssd && file.Chance != RecoveryChance.Perdu && DeletedFileStream.LooksErased(source, file) ? RecoveryChance.Perdu : file.Chance,
+            Chance = lost ? RecoveryChance.Perdu : file.Chance,
         };
         if (!session.TryAdd(kept, MemoryLimit))
         {
@@ -467,9 +490,14 @@ internal sealed class FileRecoveryService(
     {
         var opened = await Task.Run(() => Open(session.Letter), cancellationToken).ConfigureAwait(false);
         using var source = opened.Source;
-        if (opened.Identity != session.Identity)
+        if (!await Task.Run(() => IsSameSupport(session, opened), cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException(Replaced);
+        }
+
+        if (await Task.Run(() => DeletedFileStream.IsOverwritten(source, file, cancellationToken), cancellationToken).ConfigureAwait(false))
+        {
+            throw new RecoveryContentException("Un autre fichier a pris la place de celui-ci depuis la recherche. Il n'est plus récupérable.");
         }
 
         await using var content = new DeletedFileStream(source, file, cancellationToken);
@@ -490,6 +518,12 @@ internal sealed class FileRecoveryService(
         }
     }
 
+    /// <summary>Premier secteur illisible : le support est reconnu par Windows (disque, numéro de série, volume), plus lentement.</summary>
+    private bool IsSameSupport(Session session, OpenedVolume opened) =>
+        opened.Identity.Length > 0 && session.Identity.Length > 0
+            ? opened.Identity == session.Identity
+            : platform.Find(session.Letter)?.Fingerprint == session.Fingerprint;
+
     /// <summary>Une entrée au journal avant le premier fichier d'une copie, une autre à la fin avec leur nombre : pas une par fichier.</summary>
     private async Task BeginBatchAsync(Session session, CancellationToken cancellationToken)
     {
@@ -508,14 +542,43 @@ internal sealed class FileRecoveryService(
         }
     }
 
+    private async Task EndBatchAsync(Session session)
+    {
+        lock (_gate)
+        {
+            if (session.Readers > 0)
+            {
+                return;
+            }
+
+            Release(session);
+        }
+
+        await FinishBatchAsync(session).ConfigureAwait(false);
+    }
+
+    /// <summary>Rend le support à une réparation. Appelé sous le verrou du service.</summary>
+    private void Release(Session session)
+    {
+        if (session.Reserved)
+        {
+            session.Reserved = false;
+            activity.EndRecovery();
+        }
+    }
+
     private async Task FinishBatchAsync(Session session)
     {
         await _batchGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (!session.BatchOpen)
+            lock (_gate)
             {
-                return;
+                // Une lecture vient de reprendre : la copie continue.
+                if (!session.BatchOpen || (session.Readers > 0 && _session == session))
+                {
+                    return;
+                }
             }
 
             var count = Interlocked.Exchange(ref session.Recovered, 0);
@@ -547,6 +610,12 @@ internal sealed class FileRecoveryService(
             if (_session == session)
             {
                 _session = null;
+            }
+
+            session.Pause?.Dispose();
+            if (session.Readers == 0)
+            {
+                Release(session); // Sinon, la dernière lecture s'en charge en s'arrêtant.
             }
         }
 
@@ -592,8 +661,8 @@ internal sealed class FileRecoveryService(
     /// Une recherche et ses résultats. Un seul fil ajoute des fichiers ; les autres lisent sans attendre la partie
     /// déjà remplie, qui ne change plus.
     /// </summary>
-    [SuppressMessage("Design", "CA1001", Justification = "La source d'annulation n'a ni minuterie ni handle ; une copie peut encore s'en servir à la fermeture.")]
-    private sealed class Session(CallerIdentity caller, string letter, bool deep) : IProgress<double>
+    [SuppressMessage("Design", "CA1001", Justification = "La source d'annulation n'a ni minuterie ni handle ; une copie peut encore s'en servir à la fermeture. La minuterie est rendue avec les résultats.")]
+    private sealed class Session(CallerIdentity caller, RecoveryScanRequest request) : IProgress<double>
     {
         private readonly Lock _lock = new();
         private readonly TaskCompletionSource _finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -604,6 +673,7 @@ internal sealed class FileRecoveryService(
         private double _progress;
         private RecoveryScanState _state = RecoveryScanState.EnCours;
         private string _message = "";
+        private bool _mayExist;
 
         public string Id { get; } = Guid.NewGuid().ToString("N");
 
@@ -611,9 +681,11 @@ internal sealed class FileRecoveryService(
 
         public string User { get; } = caller.UserName;
 
-        public string Letter { get; } = letter;
+        public string Letter { get; } = request.Letter;
 
-        public bool Deep { get; } = deep;
+        public string Fingerprint { get; } = request.Fingerprint;
+
+        public bool Deep { get; } = request.Deep;
 
         public CancellationTokenSource Cancellation { get; } = new();
 
@@ -625,13 +697,19 @@ internal sealed class FileRecoveryService(
 
         public bool Ssd { get; set; }
 
-        /// <summary>Minutes depuis la dernière demande. Lu et modifié sous le verrou du service, comme les deux suivants.</summary>
+        /// <summary>Windows reconnaît le système de fichiers du support.</summary>
+        public bool Readable { get; set; }
+
+        /// <summary>Minutes depuis la dernière demande. Lu et modifié sous le verrou du service, comme les trois suivants.</summary>
         public int IdleMinutes { get; set; }
 
-        /// <summary>Minutes depuis la dernière lecture d'un fichier.</summary>
-        public int IdleReadMinutes { get; set; }
-
         public int Readers { get; set; }
+
+        /// <summary>Le support est réservé à la copie en cours, y compris entre deux fichiers.</summary>
+        public bool Reserved { get; set; }
+
+        /// <summary>Termine la copie quand plus aucun fichier n'est demandé.</summary>
+        public ITimer? Pause { get; set; }
 
         /// <summary>Modifié par une seule copie à la fois.</summary>
         public bool BatchOpen { get; set; }
@@ -678,7 +756,24 @@ internal sealed class FileRecoveryService(
                 }
 
                 _files[_count++] = file;
+                _mayExist |= file.MayExist;
                 return true;
+            }
+        }
+
+        /// <summary>Deux fichiers au même endroit ne peuvent pas être tous les deux entiers.</summary>
+        public void LowerShared()
+        {
+            var shared = RecoveryOverlaps.Find(Files);
+            lock (_lock)
+            {
+                for (var i = 0; i < Math.Min(shared.Length, _count); i++)
+                {
+                    if (shared[i] && _files[i].Chance == RecoveryChance.Bonne)
+                    {
+                        _files[i] = _files[i] with { Chance = RecoveryChance.Partielle };
+                    }
+                }
             }
         }
 
@@ -715,7 +810,7 @@ internal sealed class FileRecoveryService(
         {
             lock (_lock)
             {
-                return new RecoveryScanInfo { Id = Id, Letter = Letter, State = _state, Percent = _progress * 100, Found = _count, Message = _message, Deep = Deep };
+                return new RecoveryScanInfo { Id = Id, Letter = Letter, State = _state, Percent = _progress * 100, Found = _count, Message = _message, Deep = Deep, MayIncludeExisting = _mayExist };
             }
         }
     }

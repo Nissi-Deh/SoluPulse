@@ -20,12 +20,18 @@ internal sealed class FakeRecoveryPlatform : IRecoveryPlatform
 
     public bool Plugged { get; set; } = true;
 
+    /// <summary>Vide : Windows ne sait plus lire le support.</summary>
+    public string FileSystem { get; set; } = "NTFS";
+
+    /// <summary>Le support est retiré pendant une lecture.</summary>
+    public bool Removed { get; set; }
+
     /// <summary>Appelé à chaque ouverture : le test peut échanger le support à ce moment.</summary>
     public Action? Opening { get; set; }
 
     public List<FakeSource> Opened { get; } = [];
 
-    public IReadOnlyList<RecoverableVolume> List() => Plugged ? [new RecoverableVolume(Letter, "CLE", "NTFS", 1000, "Clé de test", true, Ssd, false, Locked, Fingerprint)] : [];
+    public IReadOnlyList<RecoverableVolume> List() => Plugged ? [new RecoverableVolume(Letter, "CLE", FileSystem, 1000, "Clé de test", true, Ssd, false, Locked, Fingerprint)] : [];
 
     public RecoverableVolume? Find(string letter) => List().FirstOrDefault(v => v.Letter == letter);
 
@@ -37,7 +43,7 @@ internal sealed class FakeRecoveryPlatform : IRecoveryPlatform
             throw new FileNotFoundException("absent");
         }
 
-        var source = new FakeSource(Data);
+        var source = new FakeSource(this, Data);
         lock (Opened)
         {
             Opened.Add(source);
@@ -47,7 +53,7 @@ internal sealed class FakeRecoveryPlatform : IRecoveryPlatform
     }
 }
 
-internal sealed class FakeSource(byte[] data) : IVolumeSource
+internal sealed class FakeSource(FakeRecoveryPlatform platform, byte[] data) : IVolumeSource
 {
     public bool Disposed { get; private set; }
 
@@ -56,6 +62,11 @@ internal sealed class FakeSource(byte[] data) : IVolumeSource
     public int Read(long offset, Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(Disposed, this);
+        if (platform.Removed)
+        {
+            throw new VolumeRemovedException();
+        }
+
         var count = (int)Math.Clamp(data.Length - offset, 0, buffer.Length);
         data.AsSpan((int)Math.Min(offset, data.Length), count).CopyTo(buffer);
         return count;
@@ -82,7 +93,7 @@ internal sealed class FakeScanner : IDeletedFileScanner
 
     public int MostAtOnce { get; private set; }
 
-    public bool Recognizes(IVolumeSource source) => Known;
+    public bool Recognizes(IVolumeSource source, CancellationToken cancellationToken) => Known;
 
     public void Scan(IVolumeSource source, Func<DeletedFile, bool> found, IProgress<double> progress, CancellationToken cancellationToken)
     {

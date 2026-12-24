@@ -128,6 +128,11 @@ public sealed class PipeEndToEndTests
         // Un seul fichier est en cause : l'application passe au suivant au lieu d'arrêter la copie.
         Assert.Equal(StatusCode.DataLoss, await ReadStatusAsync(1));
 
+        // Support retiré : ce n'est pas le service qui ne répond pas.
+        platform.Removed = true;
+        Assert.Equal(StatusCode.FailedPrecondition, await ReadStatusAsync());
+        platform.Removed = false;
+
         authenticator.Caller = Callers.OtherAdmin;
         Assert.Equal(StatusCode.NotFound, await ReadStatusAsync());
         authenticator.Caller = Callers.Alice;

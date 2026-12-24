@@ -604,7 +604,8 @@ message RecoveryScanInfo {
   int32 found = 5;
   string message = 6;         // échec, ou limite atteinte
   bool deep = 7;              // recherche approfondie, pour la nommer quand elle est reprise
-  bool may_include_existing = 8; // support illisible : des fichiers encore présents peuvent être dans la liste
+  // Le système de fichiers du support est illisible : rien ne distingue les fichiers supprimés de ceux encore présents.
+  bool may_include_existing = 8;
 }
 
 enum RecoveryChance {

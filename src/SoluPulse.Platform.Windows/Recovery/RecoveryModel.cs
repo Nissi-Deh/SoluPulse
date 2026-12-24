@@ -34,13 +34,20 @@ public sealed record DeletedFile(
     DateTimeOffset? ModifiedAt,
     RecoveryChance Chance,
     IReadOnlyList<Extent> Extents,
-    byte[]? Resident = null);
+    byte[]? Resident = null)
+{
+    /// <summary>Une partie de sa place était déjà reprise par un fichier présent, ou rien ne permettait de le savoir.</summary>
+    public bool Reused { get; init; }
+
+    /// <summary>Trouvé par son contenu sur un support dont le système de fichiers est illisible : il est peut-être encore présent.</summary>
+    public bool MayExist { get; init; }
+}
 
 /// <summary>Cherche les fichiers supprimés d'un système de fichiers, ou par leur contenu.</summary>
 public interface IDeletedFileScanner
 {
     /// <summary>Le support contient-il ce que cet analyseur sait lire ? Ne lève rien sur un contenu quelconque.</summary>
-    bool Recognizes(IVolumeSource source);
+    bool Recognizes(IVolumeSource source, CancellationToken cancellationToken);
 
     /// <param name="found">Appelé pour chaque fichier ; rend <c>false</c> pour arrêter, la limite étant atteinte.</param>
     /// <param name="progress">De 0 à 1.</param>

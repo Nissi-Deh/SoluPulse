@@ -9,8 +9,8 @@ public sealed class RecoveryExFatTests
     private static List<DeletedFile> Scan(ExFatImage image, params long[] badSectors)
     {
         using var volume = new MemoryVolume(image.Bytes, badSectors);
-        Assert.True(new ExFatScanner().Recognizes(volume));
-        Assert.False(new FatScanner().Recognizes(volume));
+        Assert.True(new ExFatScanner().Recognizes(volume, default));
+        Assert.False(new FatScanner().Recognizes(volume, default));
         return RecoveryRun.Scan(new ExFatScanner(), volume);
     }
 
@@ -107,6 +107,19 @@ public sealed class RecoveryExFatTests
         var file = Assert.Single(Scan(image));
 
         Assert.Equal([new Extent(image.Offset(100), 1500), new Extent(-1, 2000)], file.Extents);
+    }
+
+    [Fact]
+    public void ASpaceReservedButNeverWrittenIsLost()
+    {
+        var image = new ExFatImage();
+        image.Write(Data, false, 100, 101, 102, 103);
+        image.Add(ExFatImage.Root, "réservé.bin", 100, (ulong)Data.Length, true, true, valid: 0);
+
+        var file = Assert.Single(Scan(image));
+
+        Assert.Equal(RecoveryChance.Perdu, file.Chance);
+        Assert.Empty(file.Extents);
     }
 
     [Fact]

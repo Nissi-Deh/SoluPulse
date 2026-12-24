@@ -20,7 +20,7 @@ public sealed class RecoverySignatureTests
     private static List<DeletedFile> Scan(byte[] image, params long[] badSectors)
     {
         using var volume = new MemoryVolume(image, badSectors);
-        Assert.True(new SignatureScanner().Recognizes(volume));
+        Assert.True(new SignatureScanner().Recognizes(volume, default));
         return RecoveryRun.Scan(new SignatureScanner(), volume);
     }
 
@@ -93,7 +93,7 @@ public sealed class RecoverySignatureTests
         var file = Assert.Single(Scan(image));
 
         Assert.Equal(name, file.Name);
-        Assert.Equal(RecoveryChance.Bonne, file.Chance);
+        Assert.Equal(name.StartsWith("Vidéo", StringComparison.Ordinal) ? RecoveryChance.Partielle : RecoveryChance.Bonne, file.Chance);
         Assert.Equal(content, RecoveryRun.Content(file, image));
         // Coupé par la fin du support : rien n'est inventé au-delà.
         Assert.All(Scan(image[..((33 * 512) + (content.Length / 2))]), f => Assert.NotEqual(RecoveryChance.Bonne, f.Chance));

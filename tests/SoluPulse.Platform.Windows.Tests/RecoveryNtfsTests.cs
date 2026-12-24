@@ -285,7 +285,7 @@ public sealed class RecoveryNtfsTests
         var data = _image.WithBackupBoot();
         "MSDOS5.0"u8.CopyTo(data.AsSpan(3));
 
-        Assert.False(new NtfsScanner().Recognizes(new NtfsTestVolume(data)));
+        Assert.False(new NtfsScanner().Recognizes(new NtfsTestVolume(data), default));
     }
 
     [Theory]
@@ -294,8 +294,8 @@ public sealed class RecoveryNtfsTests
     [InlineData(100_000)]
     public void AnythingElseIsNotRecognized(int length)
     {
-        Assert.False(new NtfsScanner().Recognizes(new NtfsTestVolume(new byte[length])));
-        Assert.False(new NtfsScanner().Recognizes(new NtfsTestVolume(NtfsImage.Random(length, 5))));
+        Assert.False(new NtfsScanner().Recognizes(new NtfsTestVolume(new byte[length]), default));
+        Assert.False(new NtfsScanner().Recognizes(new NtfsTestVolume(NtfsImage.Random(length, 5)), default));
     }
 
     [Fact]
@@ -357,6 +357,46 @@ public sealed class RecoveryNtfsTests
         Assert.InRange(volume.BytesRead, 0, 2_000_000);
     }
 
+    /// <summary>Chaque fichier cite la même longue liste, rangée hors de la table : 256 Ko relus par fichier.</summary>
+    [Fact]
+    public void ManyFilesCitingAHugeListDoNotMultiplyTheWork()
+    {
+        const int size = 256 * 1024;
+        for (var i = 0; i < size; i += 0x20)
+        {
+            ListEntry(0x10, 0, 0).CopyTo(_image.Data, (1000 * Cluster) + i);
+        }
+
+        for (var i = 40; i < 256; i++)
+        {
+            _image.Deleted(i, "a", Root, Content([(1000, size / Cluster)], size, type: 0x20), Content([1]));
+        }
+
+        var volume = new NtfsTestVolume(_image.Data);
+
+        Assert.Equal(216, Scan(volume).Count);
+        Assert.InRange(volume.BytesRead, 0, 20_000_000);
+    }
+
+    /// <summary>La table des fichiers décrit ses morceaux dans des enregistrements qui se citent en chaîne : leur lecture s'arrête sur demande.</summary>
+    [Fact]
+    public void OpeningStopsWhenCancelled()
+    {
+        _image.Put(0, 1, inUse: true, directory: false, Resident(0x20, ListEntry(0x80, 64, Reference(50, 1))), Content([(4, 32), (120, 32)], 256 * RecordSize));
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => new NtfsScanner().Recognizes(new NtfsTestVolume(_image.Data), source.Token));
+    }
+
+    [Fact]
+    public void TheFragmentsOfTheTableAreLimited()
+    {
+        // Cette table est en deux morceaux.
+        Assert.NotNull(NtfsVolume.TryOpen(new NtfsTestVolume(_image.Data), default, maxMftFragments: 2));
+        Assert.Null(NtfsVolume.TryOpen(new NtfsTestVolume(_image.Data), default, maxMftFragments: 1));
+    }
+
     /// <summary>
     /// Des milliers de supports abîmés au hasard, toujours les mêmes : jamais d'autre erreur que « illisible », jamais
     /// de morceau hors du support, et le contenu annoncé se lit jusqu'au bout.
@@ -380,7 +420,7 @@ public sealed class RecoveryNtfsTests
             }
 
             var volume = new NtfsTestVolume(data);
-            if (new NtfsScanner().Recognizes(volume))
+            if (new NtfsScanner().Recognizes(volume, default))
             {
                 Scan(volume).ForEach(f => AssertReadable(volume, f));
             }
