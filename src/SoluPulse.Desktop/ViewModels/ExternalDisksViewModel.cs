@@ -196,6 +196,7 @@ public sealed partial class DiskCard : ObservableObject
         Fingerprint = disk.Fingerprint;
         Title = disk.Model;
         Subtitle = $"{ExternalDisksViewModel.Size(disk.Size)} · {disk.Media} · {disk.Bus}" + (disk.Serial.Length > 0 ? $" · n° {disk.Serial}" : "");
+        _health = disk.Health;
         HealthLabel = ExternalDisksViewModel.VerdictLabel(disk.Health);
         HealthBrush = ExternalDisksViewModel.Brush(disk.Health);
         HealthSummary = disk.Offline ? "Disque hors ligne dans Windows (souvent un clone du disque de ce PC) : ouvrez « Gestion des disques » et mettez-le en ligne pour l'analyser." : disk.HealthSummary;
@@ -224,7 +225,13 @@ public sealed partial class DiskCard : ObservableObject
 
     public string Subtitle { get; }
 
+    private readonly DiskCondition _health;
+
     public string HealthLabel { get; }
+
+    /// <summary>Un test réussi n'efface pas ce que le disque garde dans son historique : la fiche le dit, sinon les deux semblent se contredire.</summary>
+    [ObservableProperty]
+    private bool _hasTestNote;
 
     public IBrush HealthBrush { get; }
 
@@ -275,6 +282,7 @@ public sealed partial class DiskCard : ObservableObject
         if (test is null)
         {
             HasTestResult = false;
+            HasTestNote = false;
             return;
         }
 
@@ -286,8 +294,10 @@ public sealed partial class DiskCard : ObservableObject
             DiskTestState.EnCours => "En cours",
             DiskTestState.Annulee => "Arrêté",
             DiskTestState.Echouee => "Échec",
+            _ when test.Verdict == DiskCondition.Bon => "Test réussi",
             _ => ExternalDisksViewModel.VerdictLabel(test.Verdict),
         };
+        HasTestNote = test.State == DiskTestState.Terminee && test.Verdict == DiskCondition.Bon && _health is DiskCondition.Attention or DiskCondition.Mauvais;
         TestBrush = TestRunning ? ExternalDisksViewModel.Brush("information") : ExternalDisksViewModel.Brush(test.Verdict);
         HasTestResult = true;
     }

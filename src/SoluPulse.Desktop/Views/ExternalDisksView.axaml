@@ -105,6 +105,7 @@
                               Command="{Binding $parent[UserControl].((vm:ExternalDisksViewModel)DataContext).CancelTestCommand}" CommandParameter="{Binding}" />
                     </StackPanel>
                     <TextBlock Text="{Binding TestResult}" TextWrapping="Wrap" IsVisible="{Binding !TestRunning}" />
+                    <TextBlock Text="Ce test regarde le disque maintenant. L'avertissement plus haut vient de son historique : il reste valable même si le test est réussi." Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasTestNote}" />
                   </StackPanel>
                 </Border>
 
