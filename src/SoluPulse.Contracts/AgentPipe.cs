@@ -16,13 +16,17 @@ public static class AgentPipe
     /// Crée un client gRPC sur le canal nommé. Le niveau d'emprunt d'identité « Identification » permet
     /// au service de connaître l'utilisateur appelant, sans pouvoir agir en son nom.
     /// </summary>
-    public static GrpcChannel CreateChannel()
+    public static GrpcChannel CreateChannel() => CreateChannel(Name);
+
+    internal static GrpcChannel CreateChannel(string pipeName)
     {
         var handler = new SocketsHttpHandler
         {
+            // Canal local : un proxy réglé dans Windows (Psiphon, VPN, entreprise) couperait l'application du service.
+            UseProxy = false,
             ConnectCallback = async (_, cancellationToken) =>
             {
-                var pipe = new NamedPipeClientStream(".", Name, PipeDirection.InOut, PipeOptions.WriteThrough | PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
+                var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.WriteThrough | PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
                 try
                 {
                     await pipe.ConnectAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
@@ -40,6 +44,7 @@ public static class AgentPipe
         return GrpcChannel.ForAddress("http://solupulse.local", new GrpcChannelOptions
         {
             HttpHandler = handler,
+            DisposeHttpClient = true,
             MaxReceiveMessageSize = 16 * 1024 * 1024,
         });
     }

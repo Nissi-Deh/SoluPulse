@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using System.Security.Claims;
 using System.Security.Principal;
 using Grpc.Net.Client;
@@ -27,7 +26,7 @@ internal sealed class PipeHost : IAsyncDisposable
     {
         _folder = folder;
         _app = app;
-        _channel = CreateChannel(pipeName);
+        _channel = AgentPipe.CreateChannel(pipeName);
         Client = new AgentService.AgentServiceClient(_channel);
     }
 
@@ -79,29 +78,6 @@ internal sealed class PipeHost : IAsyncDisposable
         await _app.DisposeAsync();
         _folder.Dispose();
     }
-
-    /// <summary>Comme <see cref="AgentPipe.CreateChannel"/>, dont le nom de canal est fixe.</summary>
-    private static GrpcChannel CreateChannel(string pipeName) => GrpcChannel.ForAddress("http://solupulse.local", new GrpcChannelOptions
-    {
-        HttpHandler = new SocketsHttpHandler
-        {
-            ConnectCallback = async (_, cancellationToken) =>
-            {
-                var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.WriteThrough | PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
-                try
-                {
-                    await pipe.ConnectAsync(TimeSpan.FromSeconds(5), cancellationToken);
-                    return pipe;
-                }
-                catch
-                {
-                    await pipe.DisposeAsync();
-                    throw;
-                }
-            },
-        },
-        DisposeHttpClient = true,
-    });
 }
 
 /// <summary>
